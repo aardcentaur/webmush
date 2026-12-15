@@ -1,0 +1,234 @@
+{
+  "format": "webmush-conversation",
+  "protocol": 1,
+  "name": "echo-off",
+  "covers": "the MUD turns echo off for a password and on again: the page masks the line, sends the password, keeps it out of the history",
+  "steps": [
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "start",
+        "stopSignal": {
+          "$shared": 12
+        },
+        "answerWindow": {
+          "$shared": 65600
+        },
+        "servedFrom": "https://webmush.example/",
+        "found": {
+          "crossOriginIsolated": true,
+          "privateFileSystem": true,
+          "workers": true
+        },
+        "page": {
+          "output": {
+            "width": 1024,
+            "height": 640,
+            "columns": 120,
+            "rows": 36
+          },
+          "font": {
+            "family": "monospace",
+            "size": 14,
+            "charWidth": 8,
+            "lineHeight": 17
+          },
+          "focused": true,
+          "colourScheme": "dark",
+          "devicePixelRatio": 2
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "ready",
+        "worlds": [
+          {
+            "file": {
+              "$bytes": "worlds\\Example.mcl"
+            },
+            "name": {
+              "$bytes": "Example MUD"
+            },
+            "target": {
+              "$bytes": "example"
+            }
+          }
+        ],
+        "degraded": []
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "openWorld",
+        "file": {
+          "$bytes": "worlds\\Example.mcl"
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "opening",
+          "file": {
+            "$bytes": "worlds\\Example.mcl"
+          },
+          "progress": "loading plugins"
+        },
+        "connection": {
+          "state": "disconnected"
+        },
+        "lines": 0
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "open",
+          "file": {
+            "$bytes": "worlds\\Example.mcl"
+          },
+          "name": {
+            "$bytes": "Example MUD"
+          },
+          "encoding": "windows-1252"
+        },
+        "connection": {
+          "state": "disconnected"
+        },
+        "lines": 0
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "connect"
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "open",
+          "file": {
+            "$bytes": "worlds\\Example.mcl"
+          },
+          "name": {
+            "$bytes": "Example MUD"
+          },
+          "encoding": "windows-1252"
+        },
+        "connection": {
+          "state": "connecting"
+        },
+        "lines": 0
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "open",
+          "file": {
+            "$bytes": "worlds\\Example.mcl"
+          },
+          "name": {
+            "$bytes": "Example MUD"
+          },
+          "encoding": "windows-1252"
+        },
+        "connection": {
+          "state": "connected",
+          "since": 1796000000000
+        },
+        "lines": 0
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "effect",
+        "effect": {
+          "effect": "noEcho",
+          "on": true
+        }
+      },
+      "note": "the MUD sent IAC WILL ECHO before its password prompt"
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "command",
+        "text": {
+          "$bytes": "s3cret"
+        },
+        "origin": "typed",
+        "secret": true
+      },
+      "note": "the player typed the password into the masked line"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "effect",
+        "effect": {
+          "effect": "noEcho",
+          "on": false
+        }
+      },
+      "note": "IAC WONT ECHO after the reply"
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "disconnect"
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "open",
+          "file": {
+            "$bytes": "worlds\\Example.mcl"
+          },
+          "name": {
+            "$bytes": "Example MUD"
+          },
+          "encoding": "windows-1252"
+        },
+        "connection": {
+          "state": "closed",
+          "reason": {
+            "kind": "client-closed",
+            "code": 1000
+          },
+          "at": 1796000060000
+        },
+        "lines": 0
+      }
+    }
+  ]
+}

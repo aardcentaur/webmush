@@ -1,0 +1,11 @@
+{
+  "aboutLead": "WebMUSH Test Client is an invented lead for the single-MUD binary's tests, given in place of a named build's lines.",
+  "client": {
+    "target": "testmud",
+    "title": "Test MUD",
+    "world": "worlds\\Test MUD.mcl",
+    "skipPlugins": ["Skipped_Plugin.xml", "Other Plugin.xml"],
+    "maskTypingDefault": true
+  },
+  "proxy": { "listen": "127.0.0.1:8798", "address": "127.0.0.1:4000" }
+}

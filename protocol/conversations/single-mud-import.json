@@ -1,0 +1,237 @@
+{
+  "format": "webmush-conversation",
+  "protocol": 1,
+  "name": "single-mud-import",
+  "covers": "a client for one MUD whose build has no preloaded files: nothing opens; the player imports a world file naming another host (the plan gives its site), chooses it as the client's world, and the page opens it",
+  "steps": [
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "start",
+        "stopSignal": {
+          "$shared": 12
+        },
+        "answerWindow": {
+          "$shared": 65600
+        },
+        "servedFrom": "https://webmush.example/",
+        "found": {
+          "crossOriginIsolated": true,
+          "privateFileSystem": true,
+          "workers": true
+        },
+        "page": {
+          "output": {
+            "width": 1024,
+            "height": 640,
+            "columns": 120,
+            "rows": 36
+          },
+          "font": {
+            "family": "monospace",
+            "size": 14,
+            "charWidth": 8,
+            "lineHeight": 17
+          },
+          "focused": true,
+          "colourScheme": "dark",
+          "devicePixelRatio": 2
+        },
+        "client": {
+          "target": "amethyst",
+          "world": {
+            "$bytes": "worlds\\Amethyst.mcl"
+          },
+          "skipPlugins": [
+            {
+              "$bytes": "Automatic_Backup.xml"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "ready",
+        "worlds": [],
+        "degraded": [],
+        "client": {
+          "world": {
+            "$bytes": "worlds\\Amethyst.mcl"
+          },
+          "exists": false,
+          "chosen": false
+        }
+      },
+      "note": "the configured world file is not in the store: the page says so and offers to import it"
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "request",
+        "id": 1,
+        "request": {
+          "op": "planImport",
+          "files": [
+            {
+              "name": {
+                "$bytes": "Mine.mcl"
+              },
+              "data": {
+                "$bytes": "<muclient/>"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "reply",
+        "id": 1,
+        "op": "planImport",
+        "outcome": "ok",
+        "result": {
+          "files": [
+            {
+              "source": {
+                "$bytes": "Mine.mcl"
+              },
+              "target": {
+                "$bytes": "C:\\MUSHclient\\worlds\\Mine.mcl"
+              },
+              "status": "new",
+              "reason": null,
+              "size": 11,
+              "site": {
+                "$bytes": "amethyst.example"
+              }
+            }
+          ],
+          "folders": [],
+          "topFolders": []
+        }
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "request",
+        "id": 2,
+        "request": {
+          "op": "importFiles",
+          "files": [
+            {
+              "name": {
+                "$bytes": "Mine.mcl"
+              },
+              "data": {
+                "$bytes": "<muclient/>"
+              }
+            }
+          ],
+          "replace": []
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "reply",
+        "id": 2,
+        "op": "importFiles",
+        "outcome": "ok",
+        "result": {
+          "written": [
+            {
+              "$bytes": "C:\\MUSHclient\\worlds\\Mine.mcl"
+            }
+          ],
+          "kept": [],
+          "failed": []
+        }
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "request",
+        "id": 3,
+        "request": {
+          "op": "useWorld",
+          "file": {
+            "$bytes": "worlds\\Mine.mcl"
+          }
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "reply",
+        "id": 3,
+        "op": "useWorld",
+        "outcome": "ok",
+        "result": {
+          "world": {
+            "$bytes": "worlds\\Mine.mcl"
+          },
+          "exists": true,
+          "chosen": true
+        }
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "openWorld",
+        "file": {
+          "$bytes": "worlds\\Mine.mcl"
+        }
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "request",
+        "id": 4,
+        "request": {
+          "op": "createWorld",
+          "name": {
+            "$bytes": "Another"
+          },
+          "target": {
+            "$bytes": "amethyst"
+          }
+        }
+      },
+      "note": "a stale or scripted page asking anyway: the engine refuses"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "reply",
+        "id": 4,
+        "op": "createWorld",
+        "outcome": "error",
+        "error": {
+          "code": "rejected",
+          "message": "This client plays one MUD with its own world file: it does not make new worlds."
+        }
+      }
+    }
+  ]
+}

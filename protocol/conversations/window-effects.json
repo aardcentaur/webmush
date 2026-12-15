@@ -1,0 +1,308 @@
+{
+  "format": "webmush-conversation",
+  "protocol": 1,
+  "name": "window-effects",
+  "covers": "what scripts do to MUSHclient's windows that the page shows: the output's and the page's background colours, the title flashing, coming forward, a bar's place kept, and Menu's word list by the input line answered with the item chosen",
+  "steps": [
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "start",
+        "stopSignal": {
+          "$shared": 12
+        },
+        "answerWindow": {
+          "$shared": 65600
+        },
+        "servedFrom": "https://webmush.example/",
+        "found": {
+          "crossOriginIsolated": true,
+          "privateFileSystem": true,
+          "workers": true
+        },
+        "page": {
+          "output": {
+            "width": 1024,
+            "height": 640,
+            "columns": 120,
+            "rows": 36
+          },
+          "font": {
+            "family": "monospace",
+            "size": 14,
+            "charWidth": 8,
+            "lineHeight": 17
+          },
+          "focused": true,
+          "colourScheme": "dark",
+          "devicePixelRatio": 2
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "ready",
+        "worlds": [
+          {
+            "file": {
+              "$bytes": "worlds\\Example.mcl"
+            },
+            "name": {
+              "$bytes": "Example MUD"
+            },
+            "target": {
+              "$bytes": "example"
+            }
+          }
+        ],
+        "degraded": []
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "openWorld",
+        "file": {
+          "$bytes": "worlds\\Example.mcl"
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "opening",
+          "file": {
+            "$bytes": "worlds\\Example.mcl"
+          },
+          "progress": "loading plugins"
+        },
+        "connection": {
+          "state": "disconnected"
+        },
+        "lines": 0
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "open",
+          "file": {
+            "$bytes": "worlds\\Example.mcl"
+          },
+          "name": {
+            "$bytes": "Example MUD"
+          },
+          "encoding": "windows-1252"
+        },
+        "connection": {
+          "state": "disconnected"
+        },
+        "lines": 0
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "effect",
+        "effect": {
+          "effect": "window",
+          "action": {
+            "op": "outputBackground",
+            "colour": 3351057
+          }
+        }
+      },
+      "note": "SetBackgroundColour: the output area's fill behind its text"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "effect",
+        "effect": {
+          "effect": "window",
+          "action": {
+            "op": "frameBackground",
+            "colour": 4210752
+          }
+        }
+      },
+      "note": "SetFrameBackgroundColour: the page behind the world"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "effect",
+        "effect": {
+          "effect": "window",
+          "action": {
+            "op": "flash"
+          }
+        }
+      },
+      "note": "FlashIcon while the player is in another tab"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "effect",
+        "effect": {
+          "effect": "window",
+          "action": {
+            "op": "activate"
+          }
+        }
+      },
+      "note": "ActivateClient"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "effect",
+        "effect": {
+          "effect": "window",
+          "action": {
+            "op": "toolbar",
+            "which": 4,
+            "float": false,
+            "side": 2,
+            "top": 0,
+            "left": 0
+          }
+        }
+      },
+      "note": "SetToolBarPosition, already checked by the engine: kept for the page's bars"
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "command",
+        "text": {
+          "$bytes": "pick"
+        },
+        "origin": "typed"
+      },
+      "note": "an alias whose script calls Menu (\"west|east|north\", \"nor\")"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "ask",
+        "id": 1,
+        "from": {
+          "plugin": null
+        },
+        "request": {
+          "type": "menu",
+          "surface": 0,
+          "x": 0,
+          "y": 0,
+          "align": {
+            "horizontal": "left",
+            "vertical": "top"
+          },
+          "entries": [
+            {
+              "type": "item",
+              "label": {
+                "$bytes": "east"
+              },
+              "checked": false,
+              "disabled": false
+            },
+            {
+              "type": "item",
+              "label": {
+                "$bytes": "north"
+              },
+              "checked": false,
+              "disabled": false
+            },
+            {
+              "type": "item",
+              "label": {
+                "$bytes": "west"
+              },
+              "checked": false,
+              "disabled": false
+            }
+          ],
+          "place": "input",
+          "selected": 2
+        }
+      },
+      "note": "the items without repeats and in byte order; the one the default starts has the focus first"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "paused",
+        "ask": 1
+      }
+    },
+    {
+      "from": "page",
+      "answer": {
+        "ask": 1,
+        "status": "answered",
+        "value": 2
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "resumed",
+        "ask": 1,
+        "status": "answered"
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "lines",
+        "changes": [
+          {
+            "op": "finish",
+            "line": {
+              "id": 1,
+              "kind": "note",
+              "text": {
+                "$bytes": "Chose north"
+              },
+              "runs": [
+                {
+                  "length": 11,
+                  "fore": 12632256,
+                  "back": 0,
+                  "flags": 512,
+                  "link": null
+                }
+              ],
+              "ended": true,
+              "time": 1796000000000
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

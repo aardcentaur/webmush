@@ -1,0 +1,443 @@
+{
+  "format": "webmush-conversation",
+  "protocol": 1,
+  "name": "session-lines",
+  "covers": "a short session: lines finished, a prompt opened, updated and finished, a note, a line dropped by a trigger after being shown open, a delete",
+  "steps": [
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "start",
+        "stopSignal": {
+          "$shared": 12
+        },
+        "answerWindow": {
+          "$shared": 65600
+        },
+        "servedFrom": "https://webmush.example/",
+        "found": {
+          "crossOriginIsolated": true,
+          "privateFileSystem": true,
+          "workers": true
+        },
+        "page": {
+          "output": {
+            "width": 1024,
+            "height": 640,
+            "columns": 120,
+            "rows": 36
+          },
+          "font": {
+            "family": "monospace",
+            "size": 14,
+            "charWidth": 8,
+            "lineHeight": 17
+          },
+          "focused": true,
+          "colourScheme": "dark",
+          "devicePixelRatio": 2
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "ready",
+        "worlds": [
+          {
+            "file": {
+              "$bytes": "worlds\\Example.mcl"
+            },
+            "name": {
+              "$bytes": "Example MUD"
+            },
+            "target": {
+              "$bytes": "example"
+            }
+          }
+        ],
+        "degraded": []
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "openWorld",
+        "file": {
+          "$bytes": "worlds\\Example.mcl"
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "opening",
+          "file": {
+            "$bytes": "worlds\\Example.mcl"
+          },
+          "progress": "loading plugins"
+        },
+        "connection": {
+          "state": "disconnected"
+        },
+        "lines": 0
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "open",
+          "file": {
+            "$bytes": "worlds\\Example.mcl"
+          },
+          "name": {
+            "$bytes": "Example MUD"
+          },
+          "encoding": "windows-1252"
+        },
+        "connection": {
+          "state": "disconnected"
+        },
+        "lines": 0
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "connect"
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "open",
+          "file": {
+            "$bytes": "worlds\\Example.mcl"
+          },
+          "name": {
+            "$bytes": "Example MUD"
+          },
+          "encoding": "windows-1252"
+        },
+        "connection": {
+          "state": "connecting"
+        },
+        "lines": 0
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "open",
+          "file": {
+            "$bytes": "worlds\\Example.mcl"
+          },
+          "name": {
+            "$bytes": "Example MUD"
+          },
+          "encoding": "windows-1252"
+        },
+        "connection": {
+          "state": "connected",
+          "since": 1796000000000
+        },
+        "lines": 0
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "lines",
+        "changes": [
+          {
+            "op": "finish",
+            "line": {
+              "id": 1,
+              "kind": "mud",
+              "text": {
+                "$bytes": "Welcome to the Example MUD."
+              },
+              "runs": [
+                {
+                  "length": 11,
+                  "fore": 12632256,
+                  "back": 0,
+                  "flags": 512,
+                  "link": null
+                },
+                {
+                  "length": 16,
+                  "fore": 65280,
+                  "back": 0,
+                  "flags": 513,
+                  "link": null
+                }
+              ],
+              "ended": true,
+              "time": 1796000000000
+            }
+          },
+          {
+            "op": "open",
+            "line": {
+              "id": 2,
+              "kind": "mud",
+              "text": {
+                "$bytes": "<100hp "
+              },
+              "runs": [
+                {
+                  "length": 7,
+                  "fore": 12632256,
+                  "back": 0,
+                  "flags": 512,
+                  "link": null
+                }
+              ],
+              "ended": false,
+              "time": 1796000000000
+            }
+          }
+        ]
+      },
+      "note": "a prompt arrives in two parts; the first is shown at once"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "lines",
+        "changes": [
+          {
+            "op": "open",
+            "line": {
+              "id": 2,
+              "kind": "mud",
+              "text": {
+                "$bytes": "<100hp 50mn> "
+              },
+              "runs": [
+                {
+                  "length": 13,
+                  "fore": 12632256,
+                  "back": 0,
+                  "flags": 512,
+                  "link": null
+                }
+              ],
+              "ended": false,
+              "time": 1796000000000
+            }
+          }
+        ]
+      },
+      "note": "the same line, updated"
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "command",
+        "text": {
+          "$bytes": "look"
+        },
+        "origin": "typed"
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "lines",
+        "changes": [
+          {
+            "op": "finish",
+            "line": {
+              "id": 2,
+              "kind": "mud",
+              "text": {
+                "$bytes": "<100hp 50mn> "
+              },
+              "runs": [
+                {
+                  "length": 13,
+                  "fore": 12632256,
+                  "back": 0,
+                  "flags": 512,
+                  "link": null
+                }
+              ],
+              "ended": false,
+              "time": 1796000000000
+            }
+          },
+          {
+            "op": "finish",
+            "line": {
+              "id": 3,
+              "kind": "input",
+              "text": {
+                "$bytes": "look"
+              },
+              "runs": [
+                {
+                  "length": 4,
+                  "fore": 12632256,
+                  "back": 0,
+                  "flags": 512,
+                  "link": null
+                }
+              ],
+              "ended": true,
+              "time": 1796000000000
+            }
+          },
+          {
+            "op": "finish",
+            "line": {
+              "id": 4,
+              "kind": "mud",
+              "text": {
+                "$bytes": "A dark room."
+              },
+              "runs": [
+                {
+                  "length": 12,
+                  "fore": 12632256,
+                  "back": 0,
+                  "flags": 512,
+                  "link": null
+                }
+              ],
+              "ended": true,
+              "time": 1796000000000
+            }
+          },
+          {
+            "op": "finish",
+            "line": {
+              "id": 5,
+              "kind": "note",
+              "text": {
+                "$bytes": "[mapper] room 1234"
+              },
+              "runs": [
+                {
+                  "length": 18,
+                  "fore": 255,
+                  "back": 0,
+                  "flags": 512,
+                  "link": null
+                }
+              ],
+              "ended": true,
+              "time": 1796000000000
+            }
+          },
+          {
+            "op": "open",
+            "line": {
+              "id": 6,
+              "kind": "mud",
+              "text": {
+                "$bytes": "You hear a spammer"
+              },
+              "runs": [
+                {
+                  "length": 18,
+                  "fore": 12632256,
+                  "back": 0,
+                  "flags": 512,
+                  "link": null
+                }
+              ],
+              "ended": false,
+              "time": 1796000000000
+            }
+          }
+        ]
+      },
+      "note": "the prompt is finished without a line ending (ended false); the echoed command, two lines and a script's note follow"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "lines",
+        "changes": [
+          {
+            "op": "drop",
+            "id": 6
+          },
+          {
+            "op": "finish",
+            "line": {
+              "id": 7,
+              "kind": "mud",
+              "text": {
+                "$bytes": "Exits: north."
+              },
+              "runs": [
+                {
+                  "length": 13,
+                  "fore": 12632256,
+                  "back": 0,
+                  "flags": 512,
+                  "link": null
+                }
+              ],
+              "ended": true,
+              "time": 1796000000000
+            }
+          }
+        ]
+      },
+      "note": "a trigger omitted line 6 from the output after it was shown open"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "lines",
+        "changes": [
+          {
+            "op": "delete",
+            "from": 7
+          }
+        ]
+      },
+      "note": "a script called DeleteLines(1)"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "effect",
+        "effect": {
+          "effect": "clipboard",
+          "text": {
+            "$bytes": "copied by a script"
+          }
+        }
+      },
+      "note": "a script called SetClipboard(\"copied by a script\"); the script did not wait"
+    }
+  ]
+}

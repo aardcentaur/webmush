@@ -1,0 +1,1 @@
+Invented third-party notices for the single-MUD binary's tests.

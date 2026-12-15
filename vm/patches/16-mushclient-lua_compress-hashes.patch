@@ -1,0 +1,71 @@
+Copyright (c) 2026 aardcentaur
+SPDX-License-Identifier: MIT
+The context lines of this patch belong to MUSHclient (Copyright Nick Gammon), under its licence.
+
+WebMUSH VM patch 16 -- MUSHclient lua_compress.c: utils.md5 and utils.sha256
+  on public-domain hash code
+
+Applies to: MUSHclient 5.07 source, scripting/lua_compress.c (CRLF file),
+  after patch 01
+What: utils.md5 calls Alexander Peslyak's public-domain MD5 (MD5_CTX,
+  MD5_Init, MD5_Update, MD5_Final; openwall-md5/md5.h) and utils.sha256
+  calls Brad Conte's public-domain SHA-256 (SHA256_CTX, sha256_init,
+  sha256_update, sha256_final; crypto-algorithms/sha256.h) in place of the
+  hash files MUSHclient ships, which are not compiled. The two comments
+  that pointed at the old files' home page name the new sources instead.
+  Both new files are compiled unchanged; their headers have the names
+  this file already includes ("md5.h", "sha256.h").
+Why: MUSHclient's md5.c and sha256.c are under the GNU General Public
+  License, and the module is distributed under the MIT licence. The
+  results are the same: both functions still return the raw digest bytes
+  (16 and 32), checked against RFC 1321's and FIPS 180's test vectors.
+Apply: from the scratch source root with  patch -p1 -F0, after patch 01.
+--- a/mushclient/scripting/lua_compress.c
++++ b/mushclient/scripting/lua_compress.c
+@@ -191,7 +191,7 @@
+   } // end of myhash
+ 
+ // SHA 256-bit hashing algorithm
+-// see: http://www.cr0.net:8040/code/crypto/sha256/
++// WebMUSH: Brad Conte's public-domain sha256.c (crypto-algorithms)
+ 
+ static int utils_sha256 (lua_State *L)
+   {
+@@ -200,10 +200,10 @@
+   size_t textLength;
+   const char * text = luaL_checklstring (L, 1, &textLength);
+ 
+-  sha256_context ctx;
+-  sha256_starts (&ctx);
++  SHA256_CTX ctx;
++  sha256_init (&ctx);
+   sha256_update (&ctx, (UC *) text, textLength);
+-  sha256_finish (&ctx, digest);
++  sha256_final (&ctx, digest);
+ 
+   lua_pushlstring (L, digest, sizeof digest);
+ 
+@@ -211,7 +211,7 @@
+   } // end of utils_sha256
+ 
+ // MD5 128-bit hashing algorithm
+-// see: http://www.cr0.net:8040/code/crypto/md5/
++// WebMUSH: Alexander Peslyak's public-domain md5.c (openwall.info)
+ 
+ static int utils_md5 (lua_State *L)
+   {
+@@ -220,10 +220,10 @@
+   size_t textLength;
+   const char * text = luaL_checklstring (L, 1, &textLength);
+ 
+-  md5_context ctx;
+-  md5_starts (&ctx);
+-  md5_update (&ctx, (UC *) text, textLength);
+-  md5_finish (&ctx, digest);
++  MD5_CTX ctx;
++  MD5_Init (&ctx);
++  MD5_Update (&ctx, text, textLength);
++  MD5_Final (digest, &ctx);
+ 
+   lua_pushlstring (L, digest, sizeof digest);
+ 

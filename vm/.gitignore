@@ -1,0 +1,5 @@
+# Copyright (c) 2026 aardcentaur
+# SPDX-License-Identifier: MIT
+
+build/
+dist/

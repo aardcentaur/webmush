@@ -1,0 +1,246 @@
+{
+  "format": "webmush-conversation",
+  "protocol": 1,
+  "name": "macro-edit",
+  "covers": "the world's macros read with its options, one changed and saved, a send-now macro's command",
+  "steps": [
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "start",
+        "stopSignal": {
+          "$shared": 12
+        },
+        "answerWindow": {
+          "$shared": 65600
+        },
+        "servedFrom": "https://webmush.example/",
+        "found": {
+          "crossOriginIsolated": true,
+          "privateFileSystem": true,
+          "workers": true
+        },
+        "page": {
+          "output": {
+            "width": 1024,
+            "height": 640,
+            "columns": 120,
+            "rows": 36
+          },
+          "font": {
+            "family": "monospace",
+            "size": 14,
+            "charWidth": 8,
+            "lineHeight": 17
+          },
+          "focused": true,
+          "colourScheme": "dark",
+          "devicePixelRatio": 2
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "ready",
+        "worlds": [
+          {
+            "file": {
+              "$bytes": "worlds\\Example.mcl"
+            },
+            "name": {
+              "$bytes": "Example MUD"
+            },
+            "target": {
+              "$bytes": "example"
+            }
+          }
+        ],
+        "degraded": []
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "openWorld",
+        "file": {
+          "$bytes": "worlds\\Example.mcl"
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "opening",
+          "file": {
+            "$bytes": "worlds\\Example.mcl"
+          },
+          "progress": "loading plugins"
+        },
+        "connection": {
+          "state": "disconnected"
+        },
+        "lines": 0
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "open",
+          "file": {
+            "$bytes": "worlds\\Example.mcl"
+          },
+          "name": {
+            "$bytes": "Example MUD"
+          },
+          "encoding": "windows-1252"
+        },
+        "connection": {
+          "state": "disconnected"
+        },
+        "lines": 0
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "request",
+        "id": 1,
+        "request": {
+          "op": "getOptions",
+          "owner": null
+        }
+      },
+      "note": "the Macros tab reads the world's macros among its options"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "reply",
+        "id": 1,
+        "op": "getOptions",
+        "outcome": "ok",
+        "result": {
+          "options": {
+            "macro:F5": {
+              "$bytes": ""
+            },
+            "macro_type:F5": 1,
+            "macro:north": {
+              "$bytes": "north"
+            },
+            "macro_type:north": 1
+          }
+        }
+      },
+      "note": "two of the 69 macros shown here"
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "request",
+        "id": 2,
+        "request": {
+          "op": "setOptions",
+          "owner": null,
+          "options": {
+            "macro:F5": {
+              "$bytes": "look"
+            },
+            "macro_type:F5": 0
+          }
+        }
+      },
+      "note": "F5 made to replace the command line with look"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "reply",
+        "id": 2,
+        "op": "setOptions",
+        "outcome": "ok",
+        "result": {
+          "options": {
+            "macro:F5": {
+              "$bytes": "look"
+            },
+            "macro_type:F5": 0,
+            "macro:north": {
+              "$bytes": "north"
+            },
+            "macro_type:north": 1
+          }
+        }
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "request",
+        "id": 3,
+        "request": {
+          "op": "saveWorld"
+        }
+      },
+      "note": "saved with the world"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "reply",
+        "id": 3,
+        "op": "saveWorld",
+        "outcome": "ok",
+        "result": {
+          "savedAt": 1796000000000
+        }
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "command",
+        "text": {
+          "$bytes": "score"
+        },
+        "origin": "macro"
+      },
+      "note": "a send-now macro key pressed"
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "commandLine",
+        "text": {
+          "$bytes": ""
+        },
+        "selectionStart": 0,
+        "selectionEnd": 0,
+        "history": [
+          {
+            "$bytes": "score"
+          }
+        ]
+      },
+      "note": "the page reports its history, now with the macro's line; the typed line is left as it was"
+    }
+  ]
+}

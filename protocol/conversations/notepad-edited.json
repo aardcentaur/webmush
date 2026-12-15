@@ -1,0 +1,404 @@
+{
+  "format": "webmush-conversation",
+  "protocol": 1,
+  "name": "notepad-edited",
+  "covers": "the player types in a notepad (an edit in bytes, a typed line break as CR LF) and a script reads the text back; a script appends while the player types, and the player's next edit names the revision it was made on; an edit made on text a script has since replaced is dropped",
+  "steps": [
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "start",
+        "stopSignal": {
+          "$shared": 12
+        },
+        "answerWindow": {
+          "$shared": 65600
+        },
+        "servedFrom": "https://webmush.example/",
+        "found": {
+          "crossOriginIsolated": true,
+          "privateFileSystem": true,
+          "workers": true
+        },
+        "page": {
+          "output": {
+            "width": 1024,
+            "height": 640,
+            "columns": 120,
+            "rows": 36
+          },
+          "font": {
+            "family": "monospace",
+            "size": 14,
+            "charWidth": 8,
+            "lineHeight": 17
+          },
+          "focused": true,
+          "colourScheme": "dark",
+          "devicePixelRatio": 2
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "ready",
+        "worlds": [
+          {
+            "file": {
+              "$bytes": "worlds\\Example.mcl"
+            },
+            "name": {
+              "$bytes": "Example MUD"
+            },
+            "target": {
+              "$bytes": "example"
+            }
+          }
+        ],
+        "degraded": []
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "openWorld",
+        "file": {
+          "$bytes": "worlds\\Example.mcl"
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "opening",
+          "file": {
+            "$bytes": "worlds\\Example.mcl"
+          },
+          "progress": "loading plugins"
+        },
+        "connection": {
+          "state": "disconnected"
+        },
+        "lines": 0
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "open",
+          "file": {
+            "$bytes": "worlds\\Example.mcl"
+          },
+          "name": {
+            "$bytes": "Example MUD"
+          },
+          "encoding": "windows-1252"
+        },
+        "connection": {
+          "state": "disconnected"
+        },
+        "lines": 0
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "command",
+        "text": {
+          "$bytes": "/AppendToNotepad ('Notes', 'ab')"
+        },
+        "origin": "typed"
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "notepad",
+        "changes": [
+          {
+            "op": "create",
+            "id": 1,
+            "title": {
+              "$bytes": "Notes"
+            },
+            "text": {
+              "$bytes": "ab"
+            },
+            "properties": {
+              "readOnly": false,
+              "modified": true,
+              "path": null,
+              "textColour": 0,
+              "backColour": 16777215,
+              "font": {
+                "name": {
+                  "$bytes": "FixedSys"
+                },
+                "size": 12,
+                "weight": 0,
+                "italic": false,
+                "underline": false,
+                "strikeout": false,
+                "charset": 0
+              },
+              "place": {
+                "left": 0,
+                "top": 0,
+                "width": 1024,
+                "height": 640
+              },
+              "asksToSave": true,
+              "related": true
+            },
+            "front": false
+          }
+        ]
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "notepadAction",
+        "action": {
+          "op": "edit",
+          "id": 1,
+          "revision": 1,
+          "start": 1,
+          "end": 1,
+          "text": {
+            "$bytes": "\r\n"
+          }
+        }
+      },
+      "note": "the player pressed Enter between a and b"
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "command",
+        "text": {
+          "$bytes": "/Note (GetNotepadLength ('Notes'))"
+        },
+        "origin": "typed"
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "lines",
+        "changes": [
+          {
+            "op": "finish",
+            "line": {
+              "id": 1,
+              "kind": "note",
+              "text": {
+                "$bytes": "4"
+              },
+              "runs": [
+                {
+                  "length": 1,
+                  "fore": 12632256,
+                  "back": 0,
+                  "flags": 512,
+                  "link": null
+                }
+              ],
+              "ended": true,
+              "time": 1796000000000
+            }
+          }
+        ]
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "command",
+        "text": {
+          "$bytes": "/AppendToNotepad ('Notes', 'CD')"
+        },
+        "origin": "typed"
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "notepadAction",
+        "action": {
+          "op": "edit",
+          "id": 1,
+          "revision": 1,
+          "start": 4,
+          "end": 4,
+          "text": {
+            "$bytes": "!"
+          }
+        }
+      },
+      "note": "typed at the end before the page heard of the append: the engine puts it before CD, where the page has it once CD is drawn at the end"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "notepad",
+        "changes": [
+          {
+            "op": "append",
+            "id": 1,
+            "revision": 2,
+            "text": {
+              "$bytes": "CD"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "command",
+        "text": {
+          "$bytes": "/Note ((string.gsub (GetNotepadText ('Notes'), '\\r\\n', '|')))"
+        },
+        "origin": "typed"
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "lines",
+        "changes": [
+          {
+            "op": "finish",
+            "line": {
+              "id": 2,
+              "kind": "note",
+              "text": {
+                "$bytes": "a|b!CD"
+              },
+              "runs": [
+                {
+                  "length": 6,
+                  "fore": 12632256,
+                  "back": 0,
+                  "flags": 512,
+                  "link": null
+                }
+              ],
+              "ended": true,
+              "time": 1796000000000
+            }
+          }
+        ]
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "command",
+        "text": {
+          "$bytes": "/ReplaceNotepad ('Notes', 'fresh')"
+        },
+        "origin": "typed"
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "notepadAction",
+        "action": {
+          "op": "edit",
+          "id": 1,
+          "revision": 2,
+          "start": 0,
+          "end": 1,
+          "text": {
+            "$bytes": ""
+          }
+        }
+      },
+      "note": "typed before the page heard of the replace: the engine drops it, and the replacement overwrites it on the page"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "notepad",
+        "changes": [
+          {
+            "op": "replace",
+            "id": 1,
+            "revision": 3,
+            "text": {
+              "$bytes": "fresh"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "command",
+        "text": {
+          "$bytes": "/Note (GetNotepadText ('Notes'))"
+        },
+        "origin": "typed"
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "lines",
+        "changes": [
+          {
+            "op": "finish",
+            "line": {
+              "id": 3,
+              "kind": "note",
+              "text": {
+                "$bytes": "fresh"
+              },
+              "runs": [
+                {
+                  "length": 5,
+                  "fore": 12632256,
+                  "back": 0,
+                  "flags": 512,
+                  "link": null
+                }
+              ],
+              "ended": true,
+              "time": 1796000000000
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

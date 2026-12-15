@@ -1,0 +1,286 @@
+{
+  "format": "webmush-conversation",
+  "protocol": 1,
+  "name": "request-late",
+  "covers": "a request made while the engine is busy is answered when its turn comes",
+  "steps": [
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "start",
+        "stopSignal": {
+          "$shared": 12
+        },
+        "answerWindow": {
+          "$shared": 65600
+        },
+        "servedFrom": "https://webmush.example/",
+        "found": {
+          "crossOriginIsolated": true,
+          "privateFileSystem": true,
+          "workers": true
+        },
+        "page": {
+          "output": {
+            "width": 1024,
+            "height": 640,
+            "columns": 120,
+            "rows": 36
+          },
+          "font": {
+            "family": "monospace",
+            "size": 14,
+            "charWidth": 8,
+            "lineHeight": 17
+          },
+          "focused": true,
+          "colourScheme": "dark",
+          "devicePixelRatio": 2
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "ready",
+        "worlds": [
+          {
+            "file": {
+              "$bytes": "worlds\\Example.mcl"
+            },
+            "name": {
+              "$bytes": "Example MUD"
+            },
+            "target": {
+              "$bytes": "example"
+            }
+          }
+        ],
+        "degraded": []
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "openWorld",
+        "file": {
+          "$bytes": "worlds\\Example.mcl"
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "opening",
+          "file": {
+            "$bytes": "worlds\\Example.mcl"
+          },
+          "progress": "loading plugins"
+        },
+        "connection": {
+          "state": "disconnected"
+        },
+        "lines": 0
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "open",
+          "file": {
+            "$bytes": "worlds\\Example.mcl"
+          },
+          "name": {
+            "$bytes": "Example MUD"
+          },
+          "encoding": "windows-1252"
+        },
+        "connection": {
+          "state": "disconnected"
+        },
+        "lines": 0
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "connect"
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "open",
+          "file": {
+            "$bytes": "worlds\\Example.mcl"
+          },
+          "name": {
+            "$bytes": "Example MUD"
+          },
+          "encoding": "windows-1252"
+        },
+        "connection": {
+          "state": "connecting"
+        },
+        "lines": 0
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "open",
+          "file": {
+            "$bytes": "worlds\\Example.mcl"
+          },
+          "name": {
+            "$bytes": "Example MUD"
+          },
+          "encoding": "windows-1252"
+        },
+        "connection": {
+          "state": "connected",
+          "since": 1796000000000
+        },
+        "lines": 0
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "command",
+        "text": {
+          "$bytes": "bigjob"
+        },
+        "origin": "typed"
+      },
+      "note": "an alias whose script runs for seconds"
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "request",
+        "id": 1,
+        "request": {
+          "op": "listItems",
+          "type": "trigger",
+          "owner": null
+        }
+      },
+      "note": "the player opens the trigger list meanwhile"
+    },
+    {
+      "wait": {
+        "ms": 3000
+      },
+      "note": "the engine is busy; the page carries on"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "lines",
+        "changes": [
+          {
+            "op": "finish",
+            "line": {
+              "id": 1,
+              "kind": "note",
+              "text": {
+                "$bytes": "Big job done"
+              },
+              "runs": [
+                {
+                  "length": 12,
+                  "fore": 12632256,
+                  "back": 0,
+                  "flags": 512,
+                  "link": null
+                }
+              ],
+              "ended": true,
+              "time": 1796000000000
+            }
+          }
+        ]
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "reply",
+        "id": 1,
+        "op": "listItems",
+        "outcome": "ok",
+        "result": {
+          "names": [
+            {
+              "$bytes": "prompt"
+            },
+            {
+              "$bytes": "hp_low"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "request",
+        "id": 2,
+        "request": {
+          "op": "enableItem",
+          "type": "trigger",
+          "owner": null,
+          "name": {
+            "$bytes": "hp_low"
+          },
+          "enabled": false
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "reply",
+        "id": 2,
+        "op": "enableItem",
+        "outcome": "ok",
+        "result": {
+          "item": {
+            "name": {
+              "$bytes": "hp_low"
+            },
+            "match": {
+              "$bytes": "^HP: (\\d+)$"
+            },
+            "enabled": false,
+            "sequence": 100
+          }
+        }
+      },
+      "note": "the reply says what the engine now holds"
+    }
+  ]
+}

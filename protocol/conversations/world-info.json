@@ -1,0 +1,258 @@
+{
+  "format": "webmush-conversation",
+  "protocol": 1,
+  "name": "world-info",
+  "covers": "The Info page's figures for the open world, read when it is shown, before and after connecting",
+  "steps": [
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "start",
+        "stopSignal": {
+          "$shared": 12
+        },
+        "answerWindow": {
+          "$shared": 65600
+        },
+        "servedFrom": "https://webmush.example/",
+        "found": {
+          "crossOriginIsolated": true,
+          "privateFileSystem": true,
+          "workers": true
+        },
+        "page": {
+          "output": {
+            "width": 1024,
+            "height": 640,
+            "columns": 120,
+            "rows": 36
+          },
+          "font": {
+            "family": "monospace",
+            "size": 14,
+            "charWidth": 8,
+            "lineHeight": 17
+          },
+          "focused": true,
+          "colourScheme": "dark",
+          "devicePixelRatio": 2
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "ready",
+        "worlds": [
+          {
+            "file": {
+              "$bytes": "worlds\\Example.mcl"
+            },
+            "name": {
+              "$bytes": "Example MUD"
+            },
+            "target": {
+              "$bytes": "example"
+            }
+          }
+        ],
+        "degraded": []
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "openWorld",
+        "file": {
+          "$bytes": "worlds\\Example.mcl"
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "opening",
+          "file": {
+            "$bytes": "worlds\\Example.mcl"
+          },
+          "progress": "loading plugins"
+        },
+        "connection": {
+          "state": "disconnected"
+        },
+        "lines": 0
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "open",
+          "file": {
+            "$bytes": "worlds\\Example.mcl"
+          },
+          "name": {
+            "$bytes": "Example MUD"
+          },
+          "encoding": "windows-1252"
+        },
+        "connection": {
+          "state": "disconnected"
+        },
+        "lines": 0
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "request",
+        "id": 1,
+        "request": {
+          "op": "worldInfo"
+        }
+      },
+      "note": "Game > Configure > Info...: the page asks for the figures each time the page is shown"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "reply",
+        "id": 1,
+        "op": "worldInfo",
+        "outcome": "ok",
+        "result": {
+          "address": "mud.example.org",
+          "lines": 1,
+          "maxLines": 5000,
+          "bufferBytes": 0,
+          "styles": 1,
+          "connected": false,
+          "connectTime": 0,
+          "connectedSeconds": 0,
+          "triggers": 2,
+          "triggersMatched": 0,
+          "triggerSeconds": 0,
+          "aliases": 1,
+          "aliasesMatched": 0,
+          "timers": 0,
+          "timersFired": 0,
+          "bytesReceived": 0,
+          "bytesSent": 0,
+          "compressing": false,
+          "mccpVersion": 0,
+          "compressedBytes": 0,
+          "uncompressedBytes": 0,
+          "compressionSeconds": 0
+        }
+      },
+      "note": "not connected and no address told yet: the world's site as entered, no connection time, no compression"
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "connect"
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "open",
+          "file": {
+            "$bytes": "worlds\\Example.mcl"
+          },
+          "name": {
+            "$bytes": "Example MUD"
+          },
+          "encoding": "windows-1252"
+        },
+        "connection": {
+          "state": "connecting"
+        },
+        "lines": 0
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "open",
+          "file": {
+            "$bytes": "worlds\\Example.mcl"
+          },
+          "name": {
+            "$bytes": "Example MUD"
+          },
+          "encoding": "windows-1252"
+        },
+        "connection": {
+          "state": "connected",
+          "since": 1796000000000
+        },
+        "lines": 0
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "request",
+        "id": 2,
+        "request": {
+          "op": "worldInfo"
+        }
+      },
+      "note": "the page shown again: the figures read again"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "reply",
+        "id": 2,
+        "op": "worldInfo",
+        "outcome": "ok",
+        "result": {
+          "address": "192.0.2.10",
+          "lines": 42,
+          "maxLines": 5000,
+          "bufferBytes": 2310,
+          "styles": 57,
+          "connected": true,
+          "connectTime": 1796000000000,
+          "connectedSeconds": 3725,
+          "triggers": 2,
+          "triggersMatched": 17,
+          "triggerSeconds": 0.001234,
+          "aliases": 1,
+          "aliasesMatched": 3,
+          "timers": 0,
+          "timersFired": 0,
+          "bytesReceived": 1532,
+          "bytesSent": 96,
+          "compressing": true,
+          "mccpVersion": 2,
+          "compressedBytes": 1400,
+          "uncompressedBytes": 5600,
+          "compressionSeconds": 0.0005
+        }
+      },
+      "note": "connected for an hour and more, with MCCP version 2 compressing to a quarter; the address the proxy told for the connection"
+    }
+  ]
+}

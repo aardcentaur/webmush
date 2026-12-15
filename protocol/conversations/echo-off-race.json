@@ -1,0 +1,238 @@
+{
+  "format": "webmush-conversation",
+  "protocol": 1,
+  "name": "echo-off-race",
+  "covers": "a password typed as echo turns off: the page had not heard, the engine takes the line as secret and tells the page to forget it; a line typed into the masked line is marked secret",
+  "steps": [
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "start",
+        "stopSignal": {
+          "$shared": 12
+        },
+        "answerWindow": {
+          "$shared": 65600
+        },
+        "servedFrom": "https://webmush.example/",
+        "found": {
+          "crossOriginIsolated": true,
+          "privateFileSystem": true,
+          "workers": true
+        },
+        "page": {
+          "output": {
+            "width": 1024,
+            "height": 640,
+            "columns": 120,
+            "rows": 36
+          },
+          "font": {
+            "family": "monospace",
+            "size": 14,
+            "charWidth": 8,
+            "lineHeight": 17
+          },
+          "focused": true,
+          "colourScheme": "dark",
+          "devicePixelRatio": 2
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "ready",
+        "worlds": [
+          {
+            "file": {
+              "$bytes": "worlds\\Example.mcl"
+            },
+            "name": {
+              "$bytes": "Example MUD"
+            },
+            "target": {
+              "$bytes": "example"
+            }
+          }
+        ],
+        "degraded": []
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "openWorld",
+        "file": {
+          "$bytes": "worlds\\Example.mcl"
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "opening",
+          "file": {
+            "$bytes": "worlds\\Example.mcl"
+          },
+          "progress": "loading plugins"
+        },
+        "connection": {
+          "state": "disconnected"
+        },
+        "lines": 0
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "open",
+          "file": {
+            "$bytes": "worlds\\Example.mcl"
+          },
+          "name": {
+            "$bytes": "Example MUD"
+          },
+          "encoding": "windows-1252"
+        },
+        "connection": {
+          "state": "disconnected"
+        },
+        "lines": 0
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "connect"
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "open",
+          "file": {
+            "$bytes": "worlds\\Example.mcl"
+          },
+          "name": {
+            "$bytes": "Example MUD"
+          },
+          "encoding": "windows-1252"
+        },
+        "connection": {
+          "state": "connecting"
+        },
+        "lines": 0
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "open",
+          "file": {
+            "$bytes": "worlds\\Example.mcl"
+          },
+          "name": {
+            "$bytes": "Example MUD"
+          },
+          "encoding": "windows-1252"
+        },
+        "connection": {
+          "state": "connected",
+          "since": 1796000000000
+        },
+        "lines": 0
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "command",
+        "text": {
+          "$bytes": "s3cret"
+        },
+        "origin": "typed"
+      },
+      "note": "the player pressed Enter before the page heard that the MUD had sent IAC WILL ECHO"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "effect",
+        "effect": {
+          "effect": "noEcho",
+          "on": true
+        }
+      },
+      "note": "sent as soon as the engine read IAC WILL ECHO, before the typed line was taken"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "effect",
+        "effect": {
+          "effect": "forgetCommand"
+        }
+      },
+      "note": "the engine took the unmarked line as secret: the page drops it from its history and its input line"
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "commandLine",
+        "text": {
+          "$bytes": ""
+        },
+        "selectionStart": 0,
+        "selectionEnd": 0,
+        "history": []
+      },
+      "note": "the page reports its line and its history, now without the password"
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "command",
+        "text": {
+          "$bytes": "s3cret"
+        },
+        "origin": "typed",
+        "secret": true
+      },
+      "note": "typed again into the masked line, which echo turned off before the line was taken: nothing to forget"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "effect",
+        "effect": {
+          "effect": "noEcho",
+          "on": false
+        }
+      },
+      "note": "IAC WONT ECHO; a line the page marked is still secret if it reaches the engine after this"
+    }
+  ]
+}

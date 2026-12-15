@@ -1,0 +1,65 @@
+Copyright (c) 2026 aardcentaur
+SPDX-License-Identifier: MIT
+The context lines of this patch belong to Lua 5.1.4 (Copyright Lua.org, PUC-Rio) and lsqlite3 (Copyright Tiago Dionizio, Doug Currie), under their own MIT licences.
+
+WebMUSH VM patch 14 -- lsqlite3: callbacks on the state's main thread
+
+Applies to: Lua 5.1.4 src/ldo.c after patch 09; lsqlite3 (MUSHclient 5.07's
+  copy) lsqlite/lsqlite3.c after patch 09
+What: lsqlite3 calls back into Lua (functions, aggregates, collations,
+  progress, busy, trace and commit handlers) on the thread it kept when the
+  database or collation was made; it now keeps the state's main thread
+  (webmush_mainthread, added to ldo.c) instead of the thread that made it.
+Why: the kept thread may be a coroutine that has ended and been collected;
+  the next callback then pushes onto freed memory and kills the module
+  (memory access out of bounds). The main thread lives as long as the state.
+  How deep the callback may nest is unchanged: patch 09's
+  webmush_pcallcharged starts it from the thread that called into SQLite.
+Apply: from the scratch source root with  patch -p1 -F0, after patch 13.
+--- a/lua-5.1.4/src/ldo.c
++++ b/lua-5.1.4/src/ldo.c
+@@ -78,6 +78,9 @@
+ }
+ LUA_API int webmush_get_cbweight (void) { return webmush_cbweight; }
+ 
++/* WebMUSH: the main thread of L's state, which lives as long as the state */
++LUA_API lua_State *webmush_mainthread (lua_State *L) { return G(L)->mainthread; }
++
+ void luaD_chargeccalls (lua_State *L, int n);
+ void luaD_unchargeccalls (lua_State *L, int n);
+ LUA_API int webmush_pcallcharged (lua_State *L, int nargs, int nresults,
+--- a/mushclient/lsqlite/lsqlite3.c
++++ b/mushclient/lsqlite/lsqlite3.c
+@@ -52,6 +52,14 @@
+    webmush_pcallcharged (patched ldo.c) instead of lua_pcall, so it counts
+    webmush_cbweight levels of nesting (default 2) instead of one. */
+ LUA_API int webmush_pcallcharged (lua_State *L, int nargs, int nresults, int errfunc);
++
++/* WebMUSH: the thread a database (and a collation) calls back on. lsqlite3
++   kept the thread that opened it, which may be a coroutine that has since
++   ended and been collected: a callback then wrote into freed memory. The
++   state's main thread lives as long as the state. How deep a callback may
++   nest is decided by webmush_pcallcharged from the thread that called into
++   SQLite, whichever thread the callback runs on. */
++LUA_API lua_State *webmush_mainthread (lua_State *L);
+ 
+ /* WebMUSH: SQLite's expression depth for every database this library
+    opens (sqlite3_limit SQLITE_LIMIT_EXPR_DEPTH); 0 = leave SQLite's default
+@@ -596,7 +604,7 @@
+ */
+ static sdb *newdb (lua_State *L) {
+     sdb *db = (sdb*)lua_newuserdata(L, sizeof(sdb));
+-    db->L = L;
++    db->L = webmush_mainthread(L);
+     db->db = NULL;  /* database handle is currently `closed' */
+     db->func = NULL;
+ 
+@@ -1159,7 +1167,7 @@
+         co=(scc *)malloc(sizeof(scc)); /* userdata is a no-no as it
+                                           will be garbage-collected */
+         if (co) {
+-            co->L=L;
++            co->L=webmush_mainthread(L);
+             /* lua_settop(L,3) above means we don't need: lua_pushvalue(L,3); */
+             co->ref=luaL_ref(L,LUA_REGISTRYINDEX);
+         }

@@ -1,0 +1,4 @@
+INVENTED LICENSE TEXT
+
+A stand-in for the license of a build as a whole, for the single-MUD
+binary's tests. It grants nothing and binds no one.

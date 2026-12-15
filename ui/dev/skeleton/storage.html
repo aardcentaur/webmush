@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <!-- The storage measurement: what this browser's private file system allows, measured in a worker. -->
+  <title>WebMUSH storage measurement</title>
+  <link rel="icon" href="../../icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./skeleton.css">
+  <script type="module" src="./storage.js"></script>
+</head>
+<body class="skeleton-page">
+  <aside id="guide" class="guide auto" aria-live="polite">
+    <p class="guide-mode">STORAGE MEASUREMENT: hands off</p>
+    <p id="guide-main" class="guide-main">Storage measurement in progress. Do not type or click anything on this page.</p>
+    <p id="guide-detail" class="guide-detail">Starting…</p>
+  </aside>
+  <section class="skeleton">
+    <h1>WebMUSH storage measurement</h1>
+    <p id="banner">Starting…</p>
+    <table>
+      <thead><tr><th>Row</th><th>What</th><th>Result</th><th>Observed</th></tr></thead>
+      <tbody id="results"></tbody>
+    </table>
+    <p><button type="button" id="copy">Copy the results</button></p>
+    <textarea id="json" rows="12" readonly spellcheck="false"></textarea>
+  </section>
+</body>
+</html>

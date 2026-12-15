@@ -1,0 +1,285 @@
+{
+  "format": "webmush-conversation",
+  "protocol": 1,
+  "name": "info-bar",
+  "covers": "a script shows the info bar and writes in two colours and fonts, the page reports the bar's size, the bar is cleared and hidden, and it stays as it is when the world closes",
+  "steps": [
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "start",
+        "stopSignal": {
+          "$shared": 12
+        },
+        "answerWindow": {
+          "$shared": 65600
+        },
+        "servedFrom": "https://webmush.example/",
+        "found": {
+          "crossOriginIsolated": true,
+          "privateFileSystem": true,
+          "workers": true
+        },
+        "page": {
+          "output": {
+            "width": 1024,
+            "height": 640,
+            "columns": 120,
+            "rows": 36
+          },
+          "font": {
+            "family": "monospace",
+            "size": 14,
+            "charWidth": 8,
+            "lineHeight": 17
+          },
+          "focused": true,
+          "colourScheme": "dark",
+          "devicePixelRatio": 2,
+          "infoBar": {
+            "width": 1024,
+            "height": 21
+          }
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "ready",
+        "worlds": [
+          {
+            "file": {
+              "$bytes": "worlds\\Example.mcl"
+            },
+            "name": {
+              "$bytes": "Example MUD"
+            },
+            "target": {
+              "$bytes": "example"
+            }
+          }
+        ],
+        "degraded": []
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "openWorld",
+        "file": {
+          "$bytes": "worlds\\Example.mcl"
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "opening",
+          "file": {
+            "$bytes": "worlds\\Example.mcl"
+          },
+          "progress": "loading plugins"
+        },
+        "connection": {
+          "state": "disconnected"
+        },
+        "lines": 0
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "open",
+          "file": {
+            "$bytes": "worlds\\Example.mcl"
+          },
+          "name": {
+            "$bytes": "Example MUD"
+          },
+          "encoding": "windows-1252"
+        },
+        "connection": {
+          "state": "disconnected"
+        },
+        "lines": 0
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "effect",
+        "effect": {
+          "effect": "infoBar",
+          "visible": true,
+          "background": 12632256,
+          "runs": [
+            {
+              "text": {
+                "$bytes": "Example MUD"
+              },
+              "colour": 8388736,
+              "font": {
+                "$bytes": "Arial"
+              },
+              "size": 12,
+              "style": 1
+            },
+            {
+              "text": {
+                "$bytes": "  HP: "
+              },
+              "colour": 0,
+              "font": {
+                "$bytes": "Arial"
+              },
+              "size": 10,
+              "style": 0
+            },
+            {
+              "text": {
+                "$bytes": "gggg"
+              },
+              "colour": 25600,
+              "font": {
+                "$bytes": "Webdings"
+              },
+              "size": 10,
+              "style": 0
+            }
+          ]
+        }
+      },
+      "note": "ShowInfoBar, InfoFont, InfoColour and Info: the whole bar, once for the script's turn"
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "pageState",
+        "page": {
+          "output": {
+            "width": 1024,
+            "height": 616,
+            "columns": 120,
+            "rows": 36
+          },
+          "font": {
+            "family": "monospace",
+            "size": 14,
+            "charWidth": 8,
+            "lineHeight": 17
+          },
+          "focused": true,
+          "colourScheme": "dark",
+          "devicePixelRatio": 2,
+          "infoBar": {
+            "width": 1024,
+            "height": 21
+          },
+          "frame": {
+            "width": 1024,
+            "height": 640
+          }
+        }
+      },
+      "note": "the bar appeared under the input line: the output is shorter and the bar's own size is reported (GetInfo 257 and 258)"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "effect",
+        "effect": {
+          "effect": "infoBar",
+          "visible": true,
+          "background": 12632256,
+          "runs": []
+        }
+      },
+      "note": "InfoClear: the text gone; the background stays"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "effect",
+        "effect": {
+          "effect": "infoBar",
+          "visible": false,
+          "background": 12632256,
+          "runs": []
+        }
+      },
+      "note": "ShowInfoBar (false)"
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "pageState",
+        "page": {
+          "output": {
+            "width": 1024,
+            "height": 640,
+            "columns": 120,
+            "rows": 37
+          },
+          "font": {
+            "family": "monospace",
+            "size": 14,
+            "charWidth": 8,
+            "lineHeight": 17
+          },
+          "focused": true,
+          "colourScheme": "dark",
+          "devicePixelRatio": 2,
+          "infoBar": {
+            "width": 1024,
+            "height": 21
+          },
+          "frame": {
+            "width": 1024,
+            "height": 640
+          }
+        }
+      },
+      "note": "the bar hidden: the output has its height back; the bar keeps the size it last had"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "effect",
+        "effect": {
+          "effect": "outputFont",
+          "name": {
+            "$bytes": "Courier New"
+          },
+          "points": 12,
+          "weight": 0,
+          "pixelOffset": 1,
+          "lineSpacing": 0
+        }
+      },
+      "note": "a script set output_font_height to 12"
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "closeWorld"
+      }
+    }
+  ]
+}

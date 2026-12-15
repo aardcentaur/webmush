@@ -1,0 +1,365 @@
+{
+  "format": "webmush-conversation",
+  "protocol": 1,
+  "name": "notepad-made",
+  "covers": "a script makes a notepad, appends to it a hundred times in one turn (sent as one append), sets its colours and font and makes it read-only, then brings it to the front with the keyboard; a trigger's send-to target 5 makes a second notepad, which stays behind",
+  "steps": [
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "start",
+        "stopSignal": {
+          "$shared": 12
+        },
+        "answerWindow": {
+          "$shared": 65600
+        },
+        "servedFrom": "https://webmush.example/",
+        "found": {
+          "crossOriginIsolated": true,
+          "privateFileSystem": true,
+          "workers": true
+        },
+        "page": {
+          "output": {
+            "width": 1024,
+            "height": 640,
+            "columns": 120,
+            "rows": 36
+          },
+          "font": {
+            "family": "monospace",
+            "size": 14,
+            "charWidth": 8,
+            "lineHeight": 17
+          },
+          "focused": true,
+          "colourScheme": "dark",
+          "devicePixelRatio": 2
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "ready",
+        "worlds": [
+          {
+            "file": {
+              "$bytes": "worlds\\Example.mcl"
+            },
+            "name": {
+              "$bytes": "Example MUD"
+            },
+            "target": {
+              "$bytes": "example"
+            }
+          }
+        ],
+        "degraded": []
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "openWorld",
+        "file": {
+          "$bytes": "worlds\\Example.mcl"
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "opening",
+          "file": {
+            "$bytes": "worlds\\Example.mcl"
+          },
+          "progress": "loading plugins"
+        },
+        "connection": {
+          "state": "disconnected"
+        },
+        "lines": 0
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "open",
+          "file": {
+            "$bytes": "worlds\\Example.mcl"
+          },
+          "name": {
+            "$bytes": "Example MUD"
+          },
+          "encoding": "windows-1252"
+        },
+        "connection": {
+          "state": "disconnected"
+        },
+        "lines": 0
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "command",
+        "text": {
+          "$bytes": "/SendToNotepad ('Review', 'one\\r\\n')"
+        },
+        "origin": "typed"
+      },
+      "note": "the script prefix: Lua typed"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "notepad",
+        "changes": [
+          {
+            "op": "create",
+            "id": 1,
+            "title": {
+              "$bytes": "Review"
+            },
+            "text": {
+              "$bytes": "one\r\n"
+            },
+            "properties": {
+              "readOnly": false,
+              "modified": true,
+              "path": null,
+              "textColour": 0,
+              "backColour": 16777215,
+              "font": {
+                "name": {
+                  "$bytes": "FixedSys"
+                },
+                "size": 12,
+                "weight": 0,
+                "italic": false,
+                "underline": false,
+                "strikeout": false,
+                "charset": 0
+              },
+              "place": {
+                "left": 0,
+                "top": 0,
+                "width": 1024,
+                "height": 640
+              },
+              "asksToSave": true,
+              "related": true
+            },
+            "front": true
+          }
+        ]
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "command",
+        "text": {
+          "$bytes": "/for i = 1, 100 do AppendToNotepad ('Review', 'x') end"
+        },
+        "origin": "typed"
+      },
+      "note": "a hundred appends in one turn"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "notepad",
+        "changes": [
+          {
+            "op": "append",
+            "id": 1,
+            "revision": 101,
+            "text": {
+              "$bytes": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "command",
+        "text": {
+          "$bytes": "/NotepadColour ('Review', 'white', 'navy') NotepadFont ('Review', 'Courier New', 10, 1) NotepadReadOnly ('Review')"
+        },
+        "origin": "typed"
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "notepad",
+        "changes": [
+          {
+            "op": "properties",
+            "id": 1,
+            "properties": {
+              "readOnly": true,
+              "modified": true,
+              "path": null,
+              "textColour": 16777215,
+              "backColour": 8388608,
+              "font": {
+                "name": {
+                  "$bytes": "Courier New"
+                },
+                "size": 10,
+                "weight": 700,
+                "italic": false,
+                "underline": false,
+                "strikeout": false,
+                "charset": 0
+              },
+              "place": {
+                "left": 0,
+                "top": 0,
+                "width": 1024,
+                "height": 640
+              },
+              "asksToSave": true,
+              "related": true
+            }
+          }
+        ]
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "command",
+        "text": {
+          "$bytes": "/ActivateNotepad ('review')"
+        },
+        "origin": "typed"
+      },
+      "note": "titles are found in any case"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "notepad",
+        "changes": [
+          {
+            "op": "activate",
+            "id": 1,
+            "focus": true
+          }
+        ]
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "command",
+        "text": {
+          "$bytes": "/Simulate ('tell: hello\\r\\n')"
+        },
+        "origin": "typed"
+      },
+      "note": "a trigger with send-to 5 (append to notepad)"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "lines",
+        "changes": [
+          {
+            "op": "finish",
+            "line": {
+              "id": 1,
+              "kind": "note",
+              "text": {
+                "$bytes": "tell: hello"
+              },
+              "runs": [
+                {
+                  "length": 11,
+                  "fore": 12632256,
+                  "back": 0,
+                  "flags": 512,
+                  "link": null
+                }
+              ],
+              "ended": true,
+              "time": 1796000000000
+            }
+          }
+        ]
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "notepad",
+        "changes": [
+          {
+            "op": "create",
+            "id": 2,
+            "title": {
+              "$bytes": "Trigger: tells"
+            },
+            "text": {
+              "$bytes": "tell: hello\r\n"
+            },
+            "properties": {
+              "readOnly": false,
+              "modified": true,
+              "path": null,
+              "textColour": 0,
+              "backColour": 16777215,
+              "font": {
+                "name": {
+                  "$bytes": "FixedSys"
+                },
+                "size": 12,
+                "weight": 0,
+                "italic": false,
+                "underline": false,
+                "strikeout": false,
+                "charset": 0
+              },
+              "place": {
+                "left": 0,
+                "top": 0,
+                "width": 1024,
+                "height": 640
+              },
+              "asksToSave": true,
+              "related": true
+            },
+            "front": false
+          }
+        ]
+      }
+    }
+  ]
+}

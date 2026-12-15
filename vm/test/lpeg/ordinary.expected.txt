@@ -1,0 +1,67 @@
+literal                      n=1 6
+literal fail                 n=1 nil
+any n                        n=2 4 nil
+neg n                        n=2 1 1
+set range                    n=1 6
+ordered choice               n=2 3 2
+predicates                   n=2 2 nil
+lookbehind                   n=1 "b"
+init position                n=2 "bbb" 3
+type                         n=3 "pattern" nil "1.0.0"
+simple C                     n=2 "aaa" "bb"
+nested C                     n=3 "ab" "a" "b"
+Cc multi                     n=3 1 "two" true
+Cp                           n=2 1 3
+Carg                         n=2 "B" "A"
+Carg absent                  error: ordinary.lua:78: reference to absent extra argument #3
+Ct list                      n=1 {[1]="ab",[2]="cd",[3]="ef"}
+Ct named                     n=1 {["k"]="x",["v"]=42}
+Cs subst                     n=1 "a dog and a dog"
+string cap                   n=1 "b-a-ab"
+num cap                      n=1 "b"
+num cap 0                    n=1 "z"
+query cap                    n=1 2
+query miss                   n=1 4
+func cap                     n=2 42 "x"
+func cap none                n=1 "after"
+fold sum                     n=1 46
+fold to table                n=1 {["a"]="b",["c"]="d",["e"]="f"}
+anon group                   n=3 "a" "b" "c"
+named group no value         n=1 "b"
+back ref                     n=1 " a ]] ]=] b "
+back ref missing             error: ordinary.lua:103: back reference 'nope' not found
+Cmt values                   n=2 120 "m"
+Cmt false                    n=1 "alt"
+Cmt true                     n=1 2
+Cmt position                 n=1 "c"
+Cmt bad pos                  error: ordinary.lua:108: invalid position returned by match-time capture
+Cmt nested Cmt               n=1 "a1b"
+fold no initial              error: ordinary.lua:112: no initial value for fold capture
+invalid cap index            error: ordinary.lua:113: invalid capture index (3)
+no capture n                 error: ordinary.lua:114: no capture '4'
+balanced                     n=2 13 nil
+find anywhere                n=2 7 12
+arith eval                   n=2 13.5 nil
+csv                          n=1 {[1]="a",[2]="b \"q\" c",[3]="",[4]="d"}
+utf8 decode                  n=1 {[1]=97,[2]=233,[3]=8364}
+split                        n=1 {[1]="a",[2]="",[3]="b",[4]="c",[5]=""}
+left recursion err           n=2 false "rule 'A' may be left recursive"
+grammar rules                n=5 "a" "a" "b" "b" "b"
+undefined rule               n=2 false "rule 'T' undefined in given grammar"
+wide Ct 10000                n=3 10000 "a" "a"
+wide values 300              n=3 300 "y" "y"
+wide gsub 5000               n=2 10000 "X-X-X-X-X-X-"
+long Cs pieces               n=1 900300
+backtrack deep grammar       n=1 302
+backtrack overflow           error: ordinary.lua:179: backtrack stack overflow (current limit is 400)
+setmaxstack                  n=1 true
+re.match                     n=2 "hello" "world"
+re.find                      n=2 12 14
+re.gsub                      n=1 "hell0 w0rld"
+re.compile grammar           n=1 {[1]="b",["key"]="c",["val"]=3}
+re back ref                  n=1 "x"
+re fold                      n=1 "<1> <2> <3> <4>"
+re string cap                n=1 "ba"
+re func cap                  n=1 5
+re error                     n=2 false "pattern error near '('"
+cases 66

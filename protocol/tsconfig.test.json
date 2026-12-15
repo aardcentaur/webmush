@@ -1,0 +1,10 @@
+{
+  // The tests, with Node's types; they run in Node. tsconfig.json checks the
+  // product code without them, so it cannot use Node by accident.
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["es2023"],
+    "types": ["node"]
+  },
+  "include": ["."]
+}

@@ -1,0 +1,240 @@
+Copyright (c) 2026 aardcentaur
+SPDX-License-Identifier: MIT
+The context lines of this patch belong to SQLite, which is in the public domain.
+
+WebMUSH VM patch 15 -- SQLite: one depth limit for SQL that nests through names
+
+Applies to: SQLite 3.50.1 as shipped in MUSHclient 5.07, sqlite3/sqlite3.c
+  (the amalgamation, CRLF file)
+What: SQLite bounds the height of every expression the parser builds, but
+  several kinds of nesting are compiled by recursion with no limit: views
+  on views (each one's column names are first worked out by a recursion
+  through every view below it, then the view is expanded by another),
+  common table expressions that name one another, subqueries in the FROM
+  clause, triggers that fire other triggers and foreign key actions that
+  cascade from table to table (each coded inside the one that fires it),
+  and generated columns computed from one another. Each of these now adds
+  the height of its own expressions and two levels for itself
+  (WEBMUSH_NEST_WEIGHT) to Parse.nHeight, which SQLite already uses to
+  count the expressions of a subquery when it generates its code, and the
+  total is held to SQLITE_LIMIT_EXPR_DEPTH: beyond it the statement fails
+  with "Expression tree is too large (maximum depth N)". The SELECT a
+  statement starts from adds only its own expressions, so an expression
+  alone keeps its full depth. And the parser's stack, which grows without
+  limit, stops at three entries per level of that limit plus 100: text
+  nested in parentheses builds a tree as deep as the nesting before
+  anything else counts it, and SQLite frees the tree by recursion. Beyond
+  it the statement fails with "parser stack overflow". Nothing else
+  changes; a statement within the limits compiles to the same program.
+Why: 500 views stacked on one another, queried once from deep Lua nesting,
+  exhausted Chromium's worker stack and killed the module; so do, in Node
+  with a browser worker's stack, chains of a few hundred triggers, foreign
+  keys, generated columns, named subqueries or nested FROM clauses. The
+  limit is the expression depth the host sets per browser engine.
+Apply: from the scratch source root with  patch -p1 -F0.
+--- a/mushclient/sqlite3/sqlite3.c
++++ b/mushclient/sqlite3/sqlite3.c
+@@ -111233,6 +111233,48 @@
+ }
+ #define exprSetHeight(y)
+ #endif /* SQLITE_MAX_EXPR_DEPTH>0 */
++
++/*
++** WebMUSH: one depth limit for SQL that nests through names. The parser
++** bounds the height of every expression it builds, subqueries written in
++** the expression included, but a view, a common table expression, a
++** subquery in the FROM clause, a trigger that fires another trigger (or a
++** foreign key action that cascades into another table) and a generated
++** column computed from another are each compiled by recursion with no
++** limit of their own: a chain of them as long as the schema allows
++** exhausts the native stack. The compiler counts them in Parse.nHeight,
++** as it already counts a subquery's expressions when it generates its
++** code: each one adds the height of its own expressions and
++** WEBMUSH_NEST_WEIGHT levels for itself to the height of what encloses it,
++** and the total is held to SQLITE_LIMIT_EXPR_DEPTH. Beyond it the
++** statement fails with the error of an expression that is too deep.
++*/
++#define WEBMUSH_NEST_WEIGHT 2
++static int webmushNestAdd(Parse *pParse, int nAdd){
++#if SQLITE_MAX_EXPR_DEPTH>0
++  pParse->nHeight += nAdd;
++  return sqlite3ExprCheckHeight(pParse, pParse->nHeight);
++#else
++  return SQLITE_OK;
++#endif
++}
++
++/*
++** WebMUSH: the most entries the parser's stack may grow to: three for each
++** level of the expression depth limit, and 100 more. Text nested in
++** parentheses (a subquery in the FROM clause, a parenthesised join) builds
++** a tree as deep as the nesting before anything else can count it, and
++** SQLite frees that tree by recursion. The parser's stack holds about three
++** entries for each level of a nested function call, two for each level of
++** a parenthesised join and six for each level of a FROM clause subquery,
++** so the ceiling leaves expressions their full depth and bounds every
++** other kind of nesting in the text. Beyond it the statement fails with
++** "parser stack overflow", SQLite's own message for a parser stack that
++** cannot grow.
++*/
++static int webmushParserStackMax(Parse *pParse){
++  return 3*pParse->db->aLimit[SQLITE_LIMIT_EXPR_DEPTH] + 100;
++}
+ 
+ /*
+ ** Set the error offset for an Expr node, if possible.
+@@ -114604,7 +114646,16 @@
+   }else{
+     iAddr = 0;
+   }
+-  sqlite3ExprCodeCopy(pParse, sqlite3ColumnExpr(pTab,pCol), regOut);
++  {
++    /* WebMUSH: a generated column computed from another nests */
++    Expr *pGen = sqlite3ColumnExpr(pTab,pCol);
++    int nSaved = pParse->nHeight;
++    int h = pGen && !ExprHasProperty(pGen, EP_TokenOnly) ? pGen->nHeight : 1;
++    if( webmushNestAdd(pParse, h+WEBMUSH_NEST_WEIGHT)==SQLITE_OK ){
++      sqlite3ExprCodeCopy(pParse, pGen, regOut);
++    }
++    pParse->nHeight = nSaved;
++  }
+   if( pCol->affinity>=SQLITE_AFF_TEXT ){
+     sqlite3VdbeAddOp4(v, OP_Affinity, regOut, 1, 0, &pCol->affinity, 1);
+   }
+@@ -150685,14 +150736,25 @@
+       assert( (pRecTerm->pNext->selFlags & SF_Recursive)!=0 );
+       assert( pRecTerm->pWith==0 );
+       pRecTerm->pWith = pSel->pWith;
+-      rc = sqlite3WalkSelect(pWalker, pRecTerm);
++      {
++        /* WebMUSH: a common table expression nests */
++        int nSaved = pParse->nHeight;
++        rc = webmushNestAdd(pParse, sqlite3SelectExprHeight(pRecTerm)+WEBMUSH_NEST_WEIGHT)
++          || sqlite3WalkSelect(pWalker, pRecTerm);
++        pParse->nHeight = nSaved;
++      }
+       pRecTerm->pWith = 0;
+       if( rc ){
+         pParse->pWith = pSavedWith;
+         return 2;
+       }
+     }else{
+-      if( sqlite3WalkSelect(pWalker, pSel) ){
++      /* WebMUSH: a common table expression nests */
++      int nSaved = pParse->nHeight;
++      int rcNest = webmushNestAdd(pParse, sqlite3SelectExprHeight(pSel)+WEBMUSH_NEST_WEIGHT)
++                || sqlite3WalkSelect(pWalker, pSel);
++      pParse->nHeight = nSaved;
++      if( rcNest ){
+         pParse->pWith = pSavedWith;
+         return 2;
+       }
+@@ -150896,7 +150958,14 @@
+       /* A sub-query in the FROM clause of a SELECT */
+       assert( pSel!=0 );
+       assert( pFrom->pSTab==0 );
+-      if( sqlite3WalkSelect(pWalker, pSel) ) return WRC_Abort;
++      {
++        /* WebMUSH: a subquery in the FROM clause nests */
++        int nSaved = pParse->nHeight;
++        int rcNest = webmushNestAdd(pParse, sqlite3SelectExprHeight(pSel)+WEBMUSH_NEST_WEIGHT)
++                  || sqlite3WalkSelect(pWalker, pSel);
++        pParse->nHeight = nSaved;
++        if( rcNest ) return WRC_Abort;
++      }
+       if( sqlite3ExpandSubquery(pParse, pFrom) ) return WRC_Abort;
+ #endif
+ #ifndef SQLITE_OMIT_CTE
+@@ -150924,7 +150993,15 @@
+       if( !IsOrdinaryTable(pTab) ){
+         i16 nCol;
+         u8 eCodeOrig = pWalker->eCode;
+-        if( sqlite3ViewGetColumnNames(pParse, pTab) ) return WRC_Abort;
++        {
++          /* WebMUSH: a view nests; the view's own expressions are counted
++          ** where its copy is expanded, inside this call */
++          int nSaved = pParse->nHeight;
++          int rcNest = webmushNestAdd(pParse, IsView(pTab) ? WEBMUSH_NEST_WEIGHT : 0)
++                    || sqlite3ViewGetColumnNames(pParse, pTab);
++          pParse->nHeight = nSaved;
++          if( rcNest ) return WRC_Abort;
++        }
+         assert( pFrom->fg.isSubquery==0 );
+         if( IsView(pTab) ){
+           if( (db->flags & SQLITE_EnableView)==0
+@@ -150950,7 +151027,14 @@
+         pTab->nCol = -1;
+         pWalker->eCode = 1;  /* Turn on Select.selId renumbering */
+         if( pFrom->fg.isSubquery ){
+-          sqlite3WalkSelect(pWalker, pFrom->u4.pSubq->pSelect);
++          /* WebMUSH: a view nests */
++          Select *pView = pFrom->u4.pSubq->pSelect;
++          int nSaved = pParse->nHeight;
++          if( webmushNestAdd(pParse, sqlite3SelectExprHeight(pView)+WEBMUSH_NEST_WEIGHT)
++              ==SQLITE_OK ){
++            sqlite3WalkSelect(pWalker, pView);
++          }
++          pParse->nHeight = nSaved;
+         }
+         pWalker->eCode = eCodeOrig;
+         pTab->nCol = nCol;
+@@ -151262,7 +151346,17 @@
+   w.xSelectCallback = selectExpander;
+   w.xSelectCallback2 = sqlite3SelectPopWith;
+   w.eCode = 0;
+-  sqlite3WalkSelect(&w, pSelect);
++  if( (pSelect->selFlags & SF_Expanded)==0 ){
++    /* WebMUSH: the SELECT itself counts its expressions on top of whatever
++    ** encloses it (a trigger, or an expression being resolved) */
++    int nSaved = pParse->nHeight;
++    if( webmushNestAdd(pParse, sqlite3SelectExprHeight(pSelect))==SQLITE_OK ){
++      sqlite3WalkSelect(&w, pSelect);
++    }
++    pParse->nHeight = nSaved;
++  }else{
++    sqlite3WalkSelect(&w, pSelect);
++  }
+ }
+ 
+ 
+@@ -155098,6 +155192,8 @@
+   sSubParse.prepFlags = pParse->prepFlags;
+   sSubParse.oldmask = 0;
+   sSubParse.newmask = 0;
++  /* WebMUSH: a trigger program nests in the statement that fires it */
++  sSubParse.nHeight = pParse->nHeight + WEBMUSH_NEST_WEIGHT;
+ 
+   v = sqlite3GetVdbe(&sSubParse);
+   if( v ){
+@@ -155132,7 +155228,9 @@
+     }
+ 
+     /* Code the trigger program into the sub-vdbe. */
+-    codeTriggerProgram(&sSubParse, pTrigger->step_list, orconf);
++    if( webmushNestAdd(&sSubParse, 0)==SQLITE_OK ){  /* WebMUSH */
++      codeTriggerProgram(&sSubParse, pTrigger->step_list, orconf);
++    }
+ 
+     /* Insert an OP_Halt at the end of the sub-program. */
+     if( iEndTrigger ){
+@@ -177521,6 +177619,20 @@
+   yyStackEntry *pNew;
+ 
+   newSize = oldSize*2 + 100;
++  {
++    /* WebMUSH: the parser's stack has a ceiling. At it, the statement
++    ** fails; the stack still grows a little, so that the token being
++    ** parsed completes before the parser stops at the error */
++    int mx = webmushParserStackMax(p->pParse);
++    if( newSize>mx ){
++      if( oldSize>=mx ){
++        if( p->pParse->nErr==0 ) sqlite3ErrorMsg(p->pParse, "parser stack overflow");
++        newSize = oldSize + 10;
++      }else{
++        newSize = mx;
++      }
++    }
++  }
+   idx = (int)(p->yytos - p->yystack);
+   if( p->yystack==p->yystk0 ){
+     pNew = YYREALLOC(0, newSize*sizeof(pNew[0]));

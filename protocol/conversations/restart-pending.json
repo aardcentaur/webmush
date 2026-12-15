@@ -1,0 +1,321 @@
+{
+  "format": "webmush-conversation",
+  "protocol": 1,
+  "name": "restart-pending",
+  "covers": "the module dies with two requests pending; they are answered 'restarted', the world reloads, the item that was running is disabled",
+  "steps": [
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "start",
+        "stopSignal": {
+          "$shared": 12
+        },
+        "answerWindow": {
+          "$shared": 65600
+        },
+        "servedFrom": "https://webmush.example/",
+        "found": {
+          "crossOriginIsolated": true,
+          "privateFileSystem": true,
+          "workers": true
+        },
+        "page": {
+          "output": {
+            "width": 1024,
+            "height": 640,
+            "columns": 120,
+            "rows": 36
+          },
+          "font": {
+            "family": "monospace",
+            "size": 14,
+            "charWidth": 8,
+            "lineHeight": 17
+          },
+          "focused": true,
+          "colourScheme": "dark",
+          "devicePixelRatio": 2
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "ready",
+        "worlds": [
+          {
+            "file": {
+              "$bytes": "worlds\\Example.mcl"
+            },
+            "name": {
+              "$bytes": "Example MUD"
+            },
+            "target": {
+              "$bytes": "example"
+            }
+          }
+        ],
+        "degraded": []
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "openWorld",
+        "file": {
+          "$bytes": "worlds\\Example.mcl"
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "opening",
+          "file": {
+            "$bytes": "worlds\\Example.mcl"
+          },
+          "progress": "loading plugins"
+        },
+        "connection": {
+          "state": "disconnected"
+        },
+        "lines": 0
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "open",
+          "file": {
+            "$bytes": "worlds\\Example.mcl"
+          },
+          "name": {
+            "$bytes": "Example MUD"
+          },
+          "encoding": "windows-1252"
+        },
+        "connection": {
+          "state": "disconnected"
+        },
+        "lines": 0
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "connect"
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "open",
+          "file": {
+            "$bytes": "worlds\\Example.mcl"
+          },
+          "name": {
+            "$bytes": "Example MUD"
+          },
+          "encoding": "windows-1252"
+        },
+        "connection": {
+          "state": "connecting"
+        },
+        "lines": 0
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "open",
+          "file": {
+            "$bytes": "worlds\\Example.mcl"
+          },
+          "name": {
+            "$bytes": "Example MUD"
+          },
+          "encoding": "windows-1252"
+        },
+        "connection": {
+          "state": "connected",
+          "since": 1796000000000
+        },
+        "lines": 0
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "request",
+        "id": 1,
+        "request": {
+          "op": "getItem",
+          "type": "alias",
+          "owner": null,
+          "name": {
+            "$bytes": "bigjob"
+          }
+        }
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "request",
+        "id": 2,
+        "request": {
+          "op": "saveWorld"
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "engineRestarting",
+        "running": {
+          "plugin": null,
+          "item": {
+            "type": "trigger",
+            "name": {
+              "$bytes": "deep_recursion"
+            }
+          }
+        },
+        "description": "RangeError: Maximum call stack size exceeded"
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "reply",
+        "id": 1,
+        "op": "getItem",
+        "outcome": "restarted"
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "reply",
+        "id": 2,
+        "op": "saveWorld",
+        "outcome": "restarted"
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "lines",
+        "changes": [
+          {
+            "op": "finish",
+            "line": {
+              "id": 1,
+              "kind": "mud",
+              "text": {
+                "$bytes": "The rain falls."
+              },
+              "runs": [
+                {
+                  "length": 15,
+                  "fore": 12632256,
+                  "back": 0,
+                  "flags": 512,
+                  "link": null
+                }
+              ],
+              "ended": true,
+              "time": 1796000000000
+            }
+          }
+        ]
+      },
+      "note": "while reloading, lines still arrive as plain styled text"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "engineRestarted",
+        "disabled": {
+          "plugin": null,
+          "item": {
+            "type": "trigger",
+            "name": {
+              "$bytes": "deep_recursion"
+            }
+          }
+        },
+        "lastSaved": 1795999700000
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "notify",
+        "notice": {
+          "notice": "disabled",
+          "because": "module-died",
+          "source": {
+            "plugin": null,
+            "item": {
+              "type": "trigger",
+              "name": {
+                "$bytes": "deep_recursion"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "request",
+        "id": 3,
+        "request": {
+          "op": "saveWorld"
+        }
+      },
+      "note": "the player tries again"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "reply",
+        "id": 3,
+        "op": "saveWorld",
+        "outcome": "ok",
+        "result": {
+          "savedAt": 1796000001000
+        }
+      }
+    }
+  ]
+}

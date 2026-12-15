@@ -1,0 +1,93 @@
+# Copyright (c) 2026 aardcentaur
+# SPDX-License-Identifier: MIT
+
+# The proxy: one binary that serves the client, sets the isolation headers and
+# relays WebSocket frames to a MUD's TCP port, bytes only.
+#
+# Crate layering is strictly one-way: `webmush-wire` holds the pure rules of
+# the wire protocol (no I/O, no async) and depends on nothing in the workspace;
+# `webmush-proxy` is the server and depends on it; `webmush-single`, a binary
+# for one MUD with the client and its preloaded files built in, depends on
+# both. `webmush-embed` is used by build scripts only and depends on nothing in
+# the workspace.
+[workspace]
+resolver = "3"
+# Listed one by one rather than by a pattern, so that a stray folder under
+# crates/ is not taken for a crate.
+members = [
+    "crates/webmush-embed",
+    "crates/webmush-proxy",
+    "crates/webmush-single",
+    "crates/webmush-wire",
+]
+# `cargo build` without `-p` builds the proxy alone. The single-MUD binary
+# (webmush-single) embeds whatever folder its build is given, a whole
+# preloaded bundle for a release, so only a release build of a named edition
+# (built with this repository's tools, possibly from another repository)
+# builds it for real; the gate builds and tests it with a small invented
+# folder.
+default-members = ["crates/webmush-wire", "crates/webmush-proxy"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97.1"
+publish = false
+license = "MIT"
+
+# Shared dependency versions. Add each with a comment saying why it is the one
+# chosen; every crate must pass deny.toml. All of these were in the local
+# cargo cache when chosen.
+[workspace.dependencies]
+webmush-wire = { path = "crates/webmush-wire" }
+webmush-proxy = { path = "crates/webmush-proxy" }
+webmush-embed = { path = "crates/webmush-embed" }
+# The HTTP server: hyper itself, not a framework over it. Four routes and one
+# header rule do not need a router, and leaving axum out leaves out its
+# router, tower and their crates. Only HTTP/1: the reverse proxy in front
+# speaks HTTP/2 to browsers.
+hyper = { version = "1.13.0", default-features = false, features = ["http1", "server"] }
+# Only `TokioIo`, which joins hyper's I/O traits to tokio's.
+hyper-util = { version = "0.1.21", default-features = false, features = ["tokio"] }
+# `Full`, the body type of every response (one buffer, length known).
+http-body-util = "0.1.5"
+# The WebSocket protocol over an upgraded hyper connection. `handshake` only
+# for `derive_accept_key`; no `connect` (the proxy is never a WebSocket
+# client). Its `tungstenite` re-export is used to tell a "message too long"
+# read error (close code 1009) from other errors.
+tokio-tungstenite = { version = "0.29.0", default-features = false, features = ["handshake"] }
+# The runtime. `signal` for SIGTERM/SIGINT (close code 1001), `sync` for the
+# shutdown broadcast, `fs` for record_dir and --static.
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "net", "io-util", "fs", "time", "signal", "sync"] }
+# Splitting the WebSocket into its two directions.
+futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
+# The configuration file is TOML. `toml` (reading only, no
+# writer or preserved formatting); basic-toml, smaller, carries an
+# unmaintained advisory (RUSTSEC-2026-0374) that cargo deny refuses.
+serde = { version = "1.0.229", features = ["derive"] }
+toml = { version = "1.2.3", default-features = false, features = ["parse", "serde", "std"] }
+# Build scripts only (through webmush-embed): gzip copies of the embedded
+# client files.
+flate2 = { version = "1.1.11", default-features = false, features = ["rust_backend"] }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_debug_implementations = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "debuginfo"
+# Not panic = "abort": one connection's panic must not take the relay down.
+
+# The build scripts gzip the client files; unoptimised that takes seconds,
+# and minutes for a release that embeds a preloaded bundle.
+[profile.dev.build-override]
+opt-level = 3
+
+[profile.release.build-override]
+opt-level = 3

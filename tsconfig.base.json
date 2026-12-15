@@ -1,0 +1,41 @@
+{
+  // Shared compiler settings. tsc only checks; it never emits. Node 24 runs
+  // the sources by stripping types, and `make build` strips them for browsers
+  // with Node's own stripper (tools/build/strip-types.mjs).
+  "compilerOptions": {
+    "noEmit": true,
+
+    // Strictness.
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noImplicitOverride": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "noPropertyAccessFromIndexSignature": true,
+    "useUnknownInCatchVariables": true,
+    "forceConsistentCasingInFileNames": true,
+
+    // Only syntax that type stripping can erase: no enums, namespaces,
+    // parameter properties or `import x = require()`; type-only imports
+    // spelt `import type`.
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+
+    // Native ES modules with explicit `.ts` extensions on relative imports,
+    // as Node's type stripping requires. The build rewrites them to `.js`.
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": false,
+
+    "target": "es2022",
+    "lib": ["es2023"],
+    // No ambient packages here: product code sees only its own folder's
+    // standard library. The test configs (tsconfig.test.json) and tools/ add
+    // Node's types.
+    "types": [],
+    "skipLibCheck": false
+  }
+}

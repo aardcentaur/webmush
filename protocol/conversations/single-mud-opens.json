@@ -1,0 +1,162 @@
+{
+  "format": "webmush-conversation",
+  "protocol": 1,
+  "name": "single-mud-opens",
+  "covers": "a client built for one MUD: start names the MUD, its world file and a plugin to leave out; ready names the world file it opens; the page opens it by itself and connects once it is open",
+  "steps": [
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "start",
+        "stopSignal": {
+          "$shared": 12
+        },
+        "answerWindow": {
+          "$shared": 65600
+        },
+        "servedFrom": "https://webmush.example/",
+        "found": {
+          "crossOriginIsolated": true,
+          "privateFileSystem": true,
+          "workers": true
+        },
+        "page": {
+          "output": {
+            "width": 1024,
+            "height": 640,
+            "columns": 120,
+            "rows": 36
+          },
+          "font": {
+            "family": "monospace",
+            "size": 14,
+            "charWidth": 8,
+            "lineHeight": 17
+          },
+          "focused": true,
+          "colourScheme": "dark",
+          "devicePixelRatio": 2
+        },
+        "client": {
+          "target": "amethyst",
+          "world": {
+            "$bytes": "worlds\\Amethyst.mcl"
+          },
+          "skipPlugins": [
+            {
+              "$bytes": "Automatic_Backup.xml"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "ready",
+        "worlds": [
+          {
+            "file": {
+              "$bytes": "worlds\\Amethyst.mcl"
+            },
+            "name": {
+              "$bytes": "Amethyst"
+            },
+            "target": {
+              "$bytes": "amethystmud.example"
+            }
+          }
+        ],
+        "degraded": [],
+        "client": {
+          "world": {
+            "$bytes": "worlds\\Amethyst.mcl"
+          },
+          "exists": true,
+          "chosen": false
+        }
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "openWorld",
+        "file": {
+          "$bytes": "worlds\\Amethyst.mcl"
+        }
+      },
+      "note": "sent by the page itself: the client's world opens without a click"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "opening",
+          "file": {
+            "$bytes": "worlds\\Amethyst.mcl"
+          },
+          "progress": "loading the world and its plugins"
+        },
+        "connection": {
+          "state": "disconnected"
+        },
+        "lines": 0
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "open",
+          "file": {
+            "$bytes": "worlds\\Amethyst.mcl"
+          },
+          "name": {
+            "$bytes": "Amethyst"
+          },
+          "encoding": "windows-1252"
+        },
+        "connection": {
+          "state": "disconnected"
+        },
+        "lines": 0
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "connect"
+      },
+      "note": "sent by the page itself, as MUSHclient connects a world it opens; the engine connects to the client's target whatever the world's site says"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "open",
+          "file": {
+            "$bytes": "worlds\\Amethyst.mcl"
+          },
+          "name": {
+            "$bytes": "Amethyst"
+          },
+          "encoding": "windows-1252"
+        },
+        "connection": {
+          "state": "connecting"
+        },
+        "lines": 0
+      }
+    }
+  ]
+}

@@ -1,0 +1,327 @@
+{
+  "format": "webmush-conversation",
+  "protocol": 1,
+  "name": "output-font-file",
+  "covers": "a font file for the output: the page asks for the world's output font it lacks, the engine sends the file a plugin added, the columns change once it loads; a bitmap font named and not sent",
+  "steps": [
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "start",
+        "stopSignal": {
+          "$shared": 12
+        },
+        "answerWindow": {
+          "$shared": 65600
+        },
+        "servedFrom": "https://webmush.example/",
+        "found": {
+          "crossOriginIsolated": true,
+          "privateFileSystem": true,
+          "workers": true
+        },
+        "page": {
+          "output": {
+            "width": 1024,
+            "height": 640,
+            "columns": 120,
+            "rows": 36
+          },
+          "font": {
+            "family": "monospace",
+            "size": 14,
+            "charWidth": 8,
+            "lineHeight": 17
+          },
+          "focused": true,
+          "colourScheme": "dark",
+          "devicePixelRatio": 2
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "ready",
+        "worlds": [
+          {
+            "file": {
+              "$bytes": "worlds\\Example.mcl"
+            },
+            "name": {
+              "$bytes": "Example MUD"
+            },
+            "target": {
+              "$bytes": "example"
+            }
+          }
+        ],
+        "degraded": []
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "openWorld",
+        "file": {
+          "$bytes": "worlds\\Example.mcl"
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "opening",
+          "file": {
+            "$bytes": "worlds\\Example.mcl"
+          },
+          "progress": "loading plugins"
+        },
+        "connection": {
+          "state": "disconnected"
+        },
+        "lines": 0
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "effect",
+        "effect": {
+          "effect": "outputFont",
+          "name": {
+            "$bytes": "WebMUSH Test Wide"
+          },
+          "points": 10,
+          "weight": 0,
+          "pixelOffset": 1,
+          "lineSpacing": 0
+        }
+      },
+      "note": "the world names a font this browser does not have"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "open",
+          "file": {
+            "$bytes": "worlds\\Example.mcl"
+          },
+          "name": {
+            "$bytes": "Example MUD"
+          },
+          "encoding": "windows-1252"
+        },
+        "connection": {
+          "state": "disconnected"
+        },
+        "lines": 0
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "fontWanted",
+        "family": {
+          "$bytes": "WebMUSH Test Wide"
+        },
+        "bold": false,
+        "italic": false
+      },
+      "note": "measuring showed the browser lacks it: the face the text is drawn in"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "fontFile",
+        "family": {
+          "$bytes": "WebMUSH Test Wide"
+        },
+        "bold": false,
+        "italic": false,
+        "answer": {
+          "kind": "file",
+          "path": {
+            "$bytes": "C:\\MUSHclient\\worlds\\plugins\\wide.ttf"
+          },
+          "data": {
+            "$bytes": "\u0000\u0001\u0000\u0000\u0000\n\u0000"
+          },
+          "format": "truetype"
+        }
+      },
+      "note": "a file a plugin added with AddFont provides the family (its own name table says so); the whole file is handed over (shortened here)"
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "fontWanted",
+        "family": {
+          "$bytes": "WebMUSH Test Wide"
+        },
+        "bold": true,
+        "italic": false
+      },
+      "note": "its answer came: then the bold face, for bold text"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "fontFile",
+        "family": {
+          "$bytes": "WebMUSH Test Wide"
+        },
+        "bold": true,
+        "italic": false,
+        "answer": {
+          "kind": "none"
+        }
+      },
+      "note": "no bold face: the browser makes the plain one bold"
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "pageState",
+        "page": {
+          "output": {
+            "width": 1024,
+            "height": 640,
+            "columns": 76,
+            "rows": 36
+          },
+          "font": {
+            "family": "\"WebMUSH Test Wide\", monospace",
+            "size": 13,
+            "charWidth": 13,
+            "lineHeight": 17
+          },
+          "focused": true,
+          "colourScheme": "dark",
+          "devicePixelRatio": 2
+        }
+      },
+      "note": "the browser loaded the file: the output measured again, its columns reported once"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "effect",
+        "effect": {
+          "effect": "outputFont",
+          "name": {
+            "$bytes": "FixedSys"
+          },
+          "points": 9,
+          "weight": 0,
+          "pixelOffset": 1,
+          "lineSpacing": 0
+        }
+      },
+      "note": "a script set output_font_name to FixedSys"
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "fontWanted",
+        "family": {
+          "$bytes": "FixedSys"
+        },
+        "bold": false,
+        "italic": false
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "fontFile",
+        "family": {
+          "$bytes": "FixedSys"
+        },
+        "bold": false,
+        "italic": false,
+        "answer": {
+          "kind": "bitmap",
+          "path": {
+            "$bytes": "C:\\Windows\\Fonts\\vgafix.fon"
+          }
+        }
+      },
+      "note": "only a bitmap font provides it: the page logs that a browser cannot draw it as text and keeps its own font"
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "fontWanted",
+        "family": {
+          "$bytes": "FixedSys"
+        },
+        "bold": true,
+        "italic": false
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "fontFile",
+        "family": {
+          "$bytes": "FixedSys"
+        },
+        "bold": true,
+        "italic": false,
+        "answer": {
+          "kind": "bitmap",
+          "path": {
+            "$bytes": "C:\\Windows\\Fonts\\vgafix.fon"
+          }
+        }
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "closeWorld"
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "none"
+        },
+        "connection": {
+          "state": "closed",
+          "reason": {
+            "kind": "client-closed",
+            "code": 1000
+          },
+          "at": 1796000060000
+        },
+        "lines": 0
+      }
+    }
+  ]
+}

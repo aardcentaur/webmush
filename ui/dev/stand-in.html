@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <!-- The page shrinks to the space above an on-screen keyboard, so the bars, the output
+       and the input line all stay in view. Left to slide the page up instead, a phone
+       hides the bars, and Firefox for Android then leaves parts of the screen undrawn
+       for some seconds after the keyboard closes. -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+  <meta name="color-scheme" content="dark light">
+  <!-- The page with a scripted stand-in for the engine, for checking the page in a browser. -->
+  <meta name="webmush-worker" content="./stand-in-worker.js">
+  <!-- A fixed list of MUDs; the stand-in makes and keeps worlds in its memory until a reload. -->
+  <meta name="webmush-targets" content="./targets.json">
+  <!-- Where the server says how this client is set up, relative to this page. -->
+  <meta name="webmush-client" content="./client.json">
+  <!-- The client's root (build.json, the license and the notices), relative to this page. -->
+  <meta name="webmush-root" content="../../">
+  <!-- "?platform=mac" or "?platform=windows" picks which platform's keys the page uses. -->
+  <meta name="webmush-platform-query" content="platform">
+  <title>WebMUSH (stand-in engine)</title>
+  <link rel="icon" href="../icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../page.css">
+  <script type="module" src="../main.js"></script>
+</head>
+<body>
+  <div id="webmush" class="app"></div>
+</body>
+</html>

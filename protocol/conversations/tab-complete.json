@@ -1,0 +1,268 @@
+{
+  "format": "webmush-conversation",
+  "protocol": 1,
+  "name": "tab-complete",
+  "covers": "Tab in the input line completed by the engine, and the page saying when the output view is back at its end",
+  "steps": [
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "start",
+        "stopSignal": {
+          "$shared": 12
+        },
+        "answerWindow": {
+          "$shared": 65600
+        },
+        "servedFrom": "https://webmush.example/",
+        "found": {
+          "crossOriginIsolated": true,
+          "privateFileSystem": true,
+          "workers": true
+        },
+        "page": {
+          "output": {
+            "width": 1024,
+            "height": 640,
+            "columns": 120,
+            "rows": 36
+          },
+          "font": {
+            "family": "monospace",
+            "size": 14,
+            "charWidth": 8,
+            "lineHeight": 17
+          },
+          "focused": true,
+          "colourScheme": "dark",
+          "devicePixelRatio": 2
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "ready",
+        "worlds": [
+          {
+            "file": {
+              "$bytes": "worlds\\Example.mcl"
+            },
+            "name": {
+              "$bytes": "Example MUD"
+            },
+            "target": {
+              "$bytes": "example"
+            }
+          }
+        ],
+        "degraded": []
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "openWorld",
+        "file": {
+          "$bytes": "worlds\\Example.mcl"
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "opening",
+          "file": {
+            "$bytes": "worlds\\Example.mcl"
+          },
+          "progress": "loading plugins"
+        },
+        "connection": {
+          "state": "disconnected"
+        },
+        "lines": 0
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "open",
+          "file": {
+            "$bytes": "worlds\\Example.mcl"
+          },
+          "name": {
+            "$bytes": "Example MUD"
+          },
+          "encoding": "windows-1252"
+        },
+        "connection": {
+          "state": "disconnected"
+        },
+        "lines": 0
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "lines",
+        "changes": [
+          {
+            "op": "finish",
+            "line": {
+              "id": 1,
+              "kind": "mud",
+              "text": {
+                "$bytes": "A goblin snarls at you."
+              },
+              "runs": [
+                {
+                  "length": 23,
+                  "fore": 12632256,
+                  "back": 0,
+                  "flags": 512,
+                  "link": null
+                }
+              ],
+              "ended": true,
+              "time": 1796000000000
+            }
+          }
+        ]
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "request",
+        "id": 1,
+        "request": {
+          "op": "tabComplete",
+          "line": {
+            "$bytes": "kill gob"
+          },
+          "caret": 8
+        }
+      },
+      "note": "Tab with a word before the caret: the line and the caret as a byte offset"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "reply",
+        "id": 1,
+        "op": "tabComplete",
+        "outcome": "ok",
+        "result": {
+          "completion": {
+            "line": {
+              "$bytes": "kill goblin"
+            },
+            "caret": 11
+          }
+        }
+      },
+      "note": "the first longer word from the newest line back; the page puts it in place of the word"
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "request",
+        "id": 2,
+        "request": {
+          "op": "tabComplete",
+          "line": {
+            "$bytes": "kill zz"
+          },
+          "caret": 7
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "reply",
+        "id": 2,
+        "op": "tabComplete",
+        "outcome": "ok",
+        "result": {
+          "completion": null
+        }
+      },
+      "note": "nothing found: the line stays as it was"
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "pageState",
+        "page": {
+          "output": {
+            "width": 1024,
+            "height": 640,
+            "columns": 120,
+            "rows": 36
+          },
+          "font": {
+            "family": "monospace",
+            "size": 14,
+            "charWidth": 8,
+            "lineHeight": 17
+          },
+          "focused": true,
+          "colourScheme": "dark",
+          "devicePixelRatio": 2,
+          "scroll": {
+            "top": 120,
+            "frozen": true,
+            "atEnd": false
+          }
+        }
+      },
+      "note": "scrolled back: the view is paused short of the end"
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "pageState",
+        "page": {
+          "output": {
+            "width": 1024,
+            "height": 640,
+            "columns": 120,
+            "rows": 36
+          },
+          "font": {
+            "family": "monospace",
+            "size": 14,
+            "charWidth": 8,
+            "lineHeight": 17
+          },
+          "focused": true,
+          "colourScheme": "dark",
+          "devicePixelRatio": 2,
+          "scroll": {
+            "top": 131,
+            "frozen": false,
+            "atEnd": true
+          }
+        }
+      },
+      "note": "back at the end, whatever the page's pixels: the engine answers MUSHclient's last scroll position"
+    }
+  ]
+}

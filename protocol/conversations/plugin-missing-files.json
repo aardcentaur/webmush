@@ -1,0 +1,167 @@
+{
+  "format": "webmush-conversation",
+  "protocol": 1,
+  "name": "plugin-missing-files",
+  "covers": "a plugin that did not load names the files its script asked for as it loaded and did not get: a module by its name and the first folder searched, a file as asked and as the store resolved it",
+  "steps": [
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "start",
+        "stopSignal": {
+          "$shared": 12
+        },
+        "answerWindow": {
+          "$shared": 65600
+        },
+        "servedFrom": "https://webmush.example/",
+        "found": {
+          "crossOriginIsolated": true,
+          "privateFileSystem": true,
+          "workers": true
+        },
+        "page": {
+          "output": {
+            "width": 1024,
+            "height": 640,
+            "columns": 120,
+            "rows": 36
+          },
+          "font": {
+            "family": "monospace",
+            "size": 14,
+            "charWidth": 8,
+            "lineHeight": 17
+          },
+          "focused": true,
+          "colourScheme": "dark",
+          "devicePixelRatio": 2
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "ready",
+        "worlds": [
+          {
+            "file": {
+              "$bytes": "worlds\\Example.mcl"
+            },
+            "name": {
+              "$bytes": "Example MUD"
+            },
+            "target": {
+              "$bytes": "example"
+            }
+          }
+        ],
+        "degraded": []
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "openWorld",
+        "file": {
+          "$bytes": "worlds\\Example.mcl"
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "opening",
+          "file": {
+            "$bytes": "worlds\\Example.mcl"
+          },
+          "progress": "loading the world and its plugins"
+        },
+        "connection": {
+          "state": "disconnected"
+        },
+        "lines": 0
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "notify",
+        "notice": {
+          "notice": "pluginNotLoaded",
+          "report": {
+            "file": {
+              "$bytes": "C:\\MUSHclient\\worlds\\plugins\\gizmo.xml"
+            },
+            "failure": {
+              "file": {
+                "$bytes": "C:\\MUSHclient\\worlds\\plugins\\gizmo.xml"
+              },
+              "line": 0,
+              "type": {
+                "$bytes": "Cannot load"
+              },
+              "message": {
+                "$bytes": "Could not find all required script routines"
+              }
+            },
+            "warnings": [],
+            "missing": {
+              "files": [
+                {
+                  "kind": "module",
+                  "name": {
+                    "$bytes": "gizmo_core"
+                  },
+                  "folder": {
+                    "$bytes": "C:\\MUSHclient\\worlds\\plugins\\gizmo_lib\\"
+                  }
+                },
+                {
+                  "kind": "file",
+                  "use": "open",
+                  "asked": {
+                    "$bytes": "gizmo_lib\\colours.txt"
+                  },
+                  "resolved": {
+                    "$bytes": "C:\\MUSHclient\\gizmo_lib\\colours.txt"
+                  }
+                }
+              ],
+              "total": 2
+            }
+          }
+        }
+      },
+      "note": "the plugin's script required a module from a folder beside it that is not there, and read a file that is not there; the load was refused for a routine that module would have defined"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "open",
+          "file": {
+            "$bytes": "worlds\\Example.mcl"
+          },
+          "name": {
+            "$bytes": "Example MUD"
+          },
+          "encoding": "windows-1252"
+        },
+        "connection": {
+          "state": "disconnected"
+        },
+        "lines": 2
+      }
+    }
+  ]
+}

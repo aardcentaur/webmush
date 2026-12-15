@@ -1,0 +1,330 @@
+{
+  "format": "webmush-conversation",
+  "protocol": 1,
+  "name": "wrapped-lines",
+  "covers": "lines the engine wrapped at the wrap column: a line from the MUD in three pieces, an open prompt that grows past the column, a command echo; each carries where its pieces start",
+  "steps": [
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "start",
+        "stopSignal": {
+          "$shared": 12
+        },
+        "answerWindow": {
+          "$shared": 65600
+        },
+        "servedFrom": "https://webmush.example/",
+        "found": {
+          "crossOriginIsolated": true,
+          "privateFileSystem": true,
+          "workers": true
+        },
+        "page": {
+          "output": {
+            "width": 1024,
+            "height": 640,
+            "columns": 120,
+            "rows": 36
+          },
+          "font": {
+            "family": "monospace",
+            "size": 14,
+            "charWidth": 8,
+            "lineHeight": 17
+          },
+          "focused": true,
+          "colourScheme": "dark",
+          "devicePixelRatio": 2
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "ready",
+        "worlds": [
+          {
+            "file": {
+              "$bytes": "worlds\\Example.mcl"
+            },
+            "name": {
+              "$bytes": "Example MUD"
+            },
+            "target": {
+              "$bytes": "example"
+            }
+          }
+        ],
+        "degraded": []
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "openWorld",
+        "file": {
+          "$bytes": "worlds\\Example.mcl"
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "opening",
+          "file": {
+            "$bytes": "worlds\\Example.mcl"
+          },
+          "progress": "loading plugins"
+        },
+        "connection": {
+          "state": "disconnected"
+        },
+        "lines": 0
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "open",
+          "file": {
+            "$bytes": "worlds\\Example.mcl"
+          },
+          "name": {
+            "$bytes": "Example MUD"
+          },
+          "encoding": "windows-1252"
+        },
+        "connection": {
+          "state": "disconnected"
+        },
+        "lines": 0
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "connect"
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "open",
+          "file": {
+            "$bytes": "worlds\\Example.mcl"
+          },
+          "name": {
+            "$bytes": "Example MUD"
+          },
+          "encoding": "windows-1252"
+        },
+        "connection": {
+          "state": "connecting"
+        },
+        "lines": 0
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "open",
+          "file": {
+            "$bytes": "worlds\\Example.mcl"
+          },
+          "name": {
+            "$bytes": "Example MUD"
+          },
+          "encoding": "windows-1252"
+        },
+        "connection": {
+          "state": "connected",
+          "since": 1796000000000
+        },
+        "lines": 0
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "lines",
+        "changes": [
+          {
+            "op": "finish",
+            "line": {
+              "id": 1,
+              "kind": "mud",
+              "text": {
+                "$bytes": "the quick brown fox jumps over the lazy dog"
+              },
+              "runs": [
+                {
+                  "length": 4,
+                  "fore": 12632256,
+                  "back": 0,
+                  "flags": 512,
+                  "link": null
+                },
+                {
+                  "length": 39,
+                  "fore": 65280,
+                  "back": 0,
+                  "flags": 513,
+                  "link": null
+                }
+              ],
+              "breaks": [
+                19,
+                34
+              ],
+              "ended": true,
+              "time": 1796000000000
+            }
+          },
+          {
+            "op": "open",
+            "line": {
+              "id": 2,
+              "kind": "mud",
+              "text": {
+                "$bytes": "<100hp 50mn "
+              },
+              "runs": [
+                {
+                  "length": 12,
+                  "fore": 12632256,
+                  "back": 0,
+                  "flags": 512,
+                  "link": null
+                }
+              ],
+              "ended": false,
+              "time": 1796000000000
+            }
+          }
+        ]
+      },
+      "note": "wrap column 20: a line from the MUD wrapped at its last spaces into three pieces, the second run crossing both breaks; a prompt shown open"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "lines",
+        "changes": [
+          {
+            "op": "open",
+            "line": {
+              "id": 2,
+              "kind": "mud",
+              "text": {
+                "$bytes": "<100hp 50mn 999mv 1000xp> "
+              },
+              "runs": [
+                {
+                  "length": 26,
+                  "fore": 12632256,
+                  "back": 0,
+                  "flags": 512,
+                  "link": null
+                }
+              ],
+              "breaks": [
+                17
+              ],
+              "ended": false,
+              "time": 1796000000000
+            }
+          }
+        ]
+      },
+      "note": "the prompt grows past the column while still open and is sent again with its break"
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "command",
+        "text": {
+          "$bytes": "say the quick brown fox jumps over"
+        },
+        "origin": "typed"
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "lines",
+        "changes": [
+          {
+            "op": "finish",
+            "line": {
+              "id": 2,
+              "kind": "mud",
+              "text": {
+                "$bytes": "<100hp 50mn 999mv 1000xp> "
+              },
+              "runs": [
+                {
+                  "length": 26,
+                  "fore": 12632256,
+                  "back": 0,
+                  "flags": 512,
+                  "link": null
+                }
+              ],
+              "breaks": [
+                17
+              ],
+              "ended": false,
+              "time": 1796000000000
+            }
+          },
+          {
+            "op": "finish",
+            "line": {
+              "id": 3,
+              "kind": "input",
+              "text": {
+                "$bytes": "say the quick brown fox jumps over"
+              },
+              "runs": [
+                {
+                  "length": 34,
+                  "fore": 8421376,
+                  "back": 0,
+                  "flags": 0,
+                  "link": null
+                }
+              ],
+              "breaks": [
+                19
+              ],
+              "ended": true,
+              "time": 1796000000000
+            }
+          }
+        ]
+      },
+      "note": "the prompt finished with its break, and the command's echo wrapped at the space before the column"
+    }
+  ]
+}

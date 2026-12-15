@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <!-- The walking skeleton: the real page and the real engine, checked end to end by this page. -->
+  <title>WebMUSH walking skeleton</title>
+  <link rel="icon" href="../../icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../../page.css">
+  <link rel="stylesheet" href="./skeleton.css">
+  <script type="module" src="./skeleton.js"></script>
+</head>
+<body class="skeleton-page">
+  <aside id="guide" class="guide" aria-live="polite">
+    <p id="guide-mode" class="guide-mode"></p>
+    <p id="guide-main" class="guide-main">Starting…</p>
+    <p id="guide-counter" class="guide-counter" hidden></p>
+    <p id="guide-detail" class="guide-detail"></p>
+    <p id="guide-warning" class="guide-warning" hidden></p>
+    <p id="guide-step" class="guide-step"></p>
+  </aside>
+  <section class="skeleton">
+    <h1>WebMUSH walking skeleton</h1>
+    <p id="banner">Starting…</p>
+    <table>
+      <thead><tr><th>Step</th><th>What</th><th>Result</th><th>Mode</th><th>ms</th><th>Observed</th></tr></thead>
+      <tbody id="results"></tbody>
+    </table>
+    <p><button type="button" id="copy">Copy the results</button></p>
+    <textarea id="json" rows="12" readonly spellcheck="false"></textarea>
+  </section>
+  <div id="webmush" class="app"></div>
+</body>
+</html>

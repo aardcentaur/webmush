@@ -1,0 +1,48 @@
+Copyright (c) 2026 aardcentaur
+SPDX-License-Identifier: MIT
+The context lines of this patch belong to PCRE 8.45 (Copyright University of Cambridge), under its own BSD licence.
+
+WebMUSH VM patch 05 -- PCRE pcre_exec.c: the hybrid matcher gate
+
+Applies to: PCRE 8.45 (MUSHclient 5.07's copy), pcre_exec.c (CRLF file)
+What: with WEBMUSH_HYBRID defined, match() recurses natively for its first
+  webmush_hybrid_depth (32) levels and hands anything deeper to the
+  NO_RECURSE build of the same matcher, which keeps its frames on the heap.
+  Without WEBMUSH_HYBRID the file compiles exactly as stock.
+Why: as MUSHclient builds PCRE, every level of match() is a native C frame,
+  and a match over about 940 characters exhausts the WebAssembly stack and
+  kills the module in Chromium.
+The heap half is the added file vm/src/pcre_match_heap.c. The recursion
+  limit (200,000, a memory bound of about 62 MB) is applied by
+  vm/src/pcre_glue.c.
+Apply: from the scratch source root with  patch -p1 -F0
+--- a/mushclient/pcre/pcre_exec.c
++++ b/mushclient/pcre/pcre_exec.c
+@@ -49,7 +49,16 @@
+ #define PSSTART start_subject  /* Field containing processed string start */
+ #define PSEND   end_subject    /* Field containing processed string end */
+ 
++#ifdef WEBMUSH_HYBRID
++#define NO_RECURSE   /* match_data gets match_frames_base, as in the heap TU */
++#endif
+ #include "pcre_internal.h"
++#ifdef WEBMUSH_HYBRID
++#undef NO_RECURSE
++extern unsigned int webmush_hybrid_depth;
++int webmush_match_heap(PCRE_PUCHAR, const pcre_uchar *, PCRE_PUCHAR, int,
++  match_data *, eptrblock *, unsigned int);
++#endif
+ 
+ /* Undefine some potentially clashing cpp symbols */
+ 
+@@ -673,6 +682,10 @@
+     return (len > 0)? -len : len;
+     }
+   }
++#ifdef WEBMUSH_HYBRID
++if (rdepth >= webmush_hybrid_depth)
++  return webmush_match_heap(eptr, ecode, mstart, offset_top, md, eptrb, rdepth);
++#endif
+ #endif     /* NO_RECURSE */
+ 
+ /* To save space on the stack and in the heap frame, I have doubled up on some

@@ -1,0 +1,28 @@
+# Copyright (c) 2026 aardcentaur
+# SPDX-License-Identifier: MIT
+
+# Made by tools/release/defaults.mjs from proxy/crates/webmush-single/testdata/rules.json; not edited by hand.
+# The settings built into the single-MUD binary.
+
+[binary]
+name = "webmush-testmud"
+product = "WebMUSH Test Edition"
+license = "an invented test license"
+source = "https://example.org/webmush-source"
+lead = ["WebMUSH Test Edition is licensed under an invented test license.", "WebMUSH's own source code is under the MIT license.", "This program comes with no warranty. You may redistribute it under the terms of an invented test license, reproduced below.", "Source code: https://example.org/webmush-source"]
+placeholder_address = "mud.example.org:4000"
+page_built = "2026-01-01T00:00:00.000Z"
+bundle_bytes = 0
+bundle_sha256 = ""
+license_text_bytes = 144
+license_text_sha256 = "0482567d6f6df9d415fe2f35258464cd63d85ddd2c35e5b126ed639c6a0a3b8f"
+
+[client]
+target = "testmud"
+title = "Test MUD"
+world = "worlds\\Test MUD.mcl"
+skip_plugins = ["Skipped_Plugin.xml", "Other Plugin.xml"]
+mask_typing_default = true
+
+[relay]
+listen = "127.0.0.1:8799"

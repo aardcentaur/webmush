@@ -1,0 +1,57 @@
+Copyright (c) 2026 aardcentaur
+SPDX-License-Identifier: MIT
+The context lines of this patch belong to LPeg 1.0.0 (Copyright Lua.org, PUC-Rio), under its own MIT licence.
+
+WebMUSH VM patch 12 -- lpeg 1.0.0 lpvm.c: doublecap copies only the entries in use
+
+Applies to: lpeg 1.0.0 (MUSHclient 5.07's copy), scripting/lpeg/lpvm.c (CRLF file)
+What: doublecap takes the number of new entries and copies only the old ones
+  (one copied-length line, plus the extra parameter at the definition and its
+  two call sites). The open group entry is kept, because adddyncaptures
+  reuses it.
+Why: when a match-time capture returns n > 0 values and the capture array
+  must grow, doublecap copied captop entries, where captop already counts the
+  n + 2 new ones: it read past the end of the old array (the 32-entry array
+  on lp_match's C stack, or a heap userdata). The data read is overwritten
+  straight after, so the visible effect is a crash only when the read runs
+  off mapped memory. lpeg 1.1.0 does not have the fault.
+Apply: from the scratch source root with  patch -p1 -F0
+--- a/mushclient/scripting/lpeg/lpvm.c
++++ b/mushclient/scripting/lpeg/lpvm.c
+@@ -53,13 +53,16 @@
+ 
+ /*
+ ** Double the size of the array of captures
++** (WebMUSH: only the first captop - n entries of the old array are in use;
++** copying captop entries read past its end when a match-time capture
++** added n > 0 values)
+ */
+-static Capture *doublecap (lua_State *L, Capture *cap, int captop, int ptop) {
++static Capture *doublecap (lua_State *L, Capture *cap, int captop, int n, int ptop) {
+   Capture *newc;
+   if (captop >= INT_MAX/((int)sizeof(Capture) * 2))
+     luaL_error(L, "too many captures");
+   newc = (Capture *)lua_newuserdata(L, captop * 2 * sizeof(Capture));
+-  memcpy(newc, cap, captop * sizeof(Capture));
++  memcpy(newc, cap, (captop - n) * sizeof(Capture));
+   lua_replace(L, caplistidx(ptop));
+   return newc;
+ }
+@@ -309,7 +312,7 @@
+         ndyncap += n - rem;  /* update number of dynamic captures */
+         if (n > 0) {  /* any new capture? */
+           if ((captop += n + 2) >= capsize) {
+-            capture = doublecap(L, capture, captop, ptop);
++            capture = doublecap(L, capture, captop, n + 1, ptop);  /* keep the group entry */
+             capsize = 2 * captop;
+           }
+           /* add new captures to 'capture' list */
+@@ -346,7 +349,7 @@
+         capture[captop].idx = p->i.key;
+         capture[captop].kind = getkind(p);
+         if (++captop >= capsize) {
+-          capture = doublecap(L, capture, captop, ptop);
++          capture = doublecap(L, capture, captop, 0, ptop);
+           capsize = 2 * captop;
+         }
+         p++;

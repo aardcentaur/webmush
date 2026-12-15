@@ -1,0 +1,168 @@
+# Copyright (c) 2026 aardcentaur
+# SPDX-License-Identifier: MIT
+
+# WebMUSH: the gate and the build. A change is done when `make check` passes.
+#
+#   make check [STRICT=1] [VERBOSE=1]
+#                       every stage in order, stopping at the first failure.
+#                       STRICT=1 counts SKIP as failure; VERBOSE=1 shows the
+#                       output of passing stages
+#   make build          VM module, browser modules and bundle into dist/web,
+#                       release proxy
+#   make serve [SECONDS=n]
+#                       build, then the fake MUD and the proxy on 127.0.0.1
+#   make client         build, then the proxy for the MUDs named in
+#                       webmush-proxy.local.toml (made on the first run)
+#   make midgaardlocal [LAN=1]
+#                       a client preloaded for Only Midgaard at 127.0.0.1:4000
+#   make midgaardrelease [TARGET=<triple>] [SOURCE=<tree>]
+#                       that client as the single-MUD program with its
+#                       license, README.txt and SHA256SUMS in dist/release
+#                       (dist/release/<triple> with TARGET; from git HEAD
+#                       unless SOURCE)
+#   make midgaardservice HOST=<host> [TARGET=<triple>] [DISTRO=debian|rhel]
+#                       [SERVICE_USER=..] [INSTALL_DIR=..] [SOURCE=<tree>]
+#                       that program as a folder to install on a Linux server
+#                       behind nginx, in dist/service/midgaard (on macOS
+#                       TARGET is required; from git HEAD unless SOURCE)
+#   make midgaardcheck HOST=<host>
+#                       HTTPS checks against the deployed service
+#   make record MUD=host:port [LAN=1] [PORT=n]
+#                       record a MUD session into session-recordings/
+#   make replay [ARGS=..]
+#                       replay session-recordings/ through the decoder
+#   make external [CHECK=1]
+#                       fetch the pinned sources in external.json into external/
+#   make toolchain      install the pinned Emscripten into .toolchain/emsdk
+#                       (after make external); with make external, the only
+#                       targets that download
+#   make deps           install the pinned npm packages
+#   make clean          remove build outputs
+#
+# Not part of `make check`:
+#   make skeleton-run | skeleton-measure | skeleton-storage
+#                       [BROWSERS="firefox safari chrome"]
+#                       runs and measurements in real browsers
+
+SHELL := /bin/sh
+.DEFAULT_GOAL := check
+.PHONY: check build serve client midgaardlocal midgaardrelease midgaardservice midgaardcheck skeleton-run skeleton-measure skeleton-storage record replay external toolchain deps clean
+
+STAGE := tools/gate/stage.sh
+NODE := node --disable-warning=ExperimentalWarning
+TSC := node_modules/.bin/tsc
+CARGO_FLAGS := --offline --locked
+export NO_COLOR := 1
+
+# Biome formats and lints the TypeScript and JavaScript of protocol/, engine/,
+# ui/ and tools/ (the files biome.json names). vm/ checks its own files.
+BIOME := node_modules/.bin/biome
+TEST_GLOBS := 'protocol/**/*.test.ts' 'engine/**/*.test.ts' 'ui/**/*.test.ts'
+# The bundle the engine fetches before its store starts: the test world.
+BUNDLE_SOURCE := ui/dev/skeleton/world
+BUNDLE := dist/web/bundle/webmush.bundle
+PACK_BUNDLE := $(NODE) tools/bundle/pack.mjs $(BUNDLE_SOURCE) $(BUNDLE) \
+                 --notices tools/bundle/test-bundle-notices.txt
+
+# Runs `make -C $(1) check` if $(1)/Makefile exists, otherwise skips.
+sub_check = sh -c 'if [ -f $(1)/Makefile ]; then exec $(MAKE) --no-print-directory -C $(1) check; \
+                   else echo "not present yet"; exit 77; fi'
+
+check:
+	@$(STAGE) "tools: node, cargo and the npm packages present" tools/gate/toolchain.sh
+	@$(STAGE) "format: TypeScript and JavaScript (biome format)" $(BIOME) format
+	@$(STAGE) "lint: TypeScript and JavaScript (biome lint)" $(BIOME) lint
+	@$(STAGE) "lint: the lint rules' own tests (tools/)" $(NODE) --test 'tools/**/*.test.mjs'
+	@$(STAGE) "lint: dependency direction" $(NODE) tools/lint/deps.mjs
+	@$(STAGE) "lint: licenses of npm packages and vendored sources" $(NODE) tools/lint/licenses.mjs
+	@$(STAGE) "types: tsc --noEmit, strict (protocol)" $(TSC) -p protocol
+	@$(STAGE) "types: tsc --noEmit, strict (engine)" $(TSC) -p engine
+	@$(STAGE) "types: tsc --noEmit, strict (ui)" $(TSC) -p ui
+	@$(STAGE) "types: the tests, with Node's types" sh -c '$(TSC) -p protocol/tsconfig.test.json && $(TSC) -p engine/tsconfig.test.json && $(TSC) -p ui/tsconfig.test.json'
+	@$(STAGE) "types: tools/ (JavaScript, checkJs)" $(TSC) -p tools
+	@$(STAGE) "vm: make -C vm check" $(call sub_check,vm)
+	@$(STAGE) "tests: protocol, engine, ui (node --test)" $(NODE) --test $(TEST_GLOBS)
+	@$(STAGE) "build: strip types into dist/web" $(NODE) tools/build/strip-types.mjs
+	@$(STAGE) "build: pack the bundle into dist/web" $(PACK_BUNDLE)
+	@$(STAGE) "proxy: cargo fmt --check" sh -c 'cd proxy && cargo fmt --all -- --check'
+	@$(STAGE) "proxy: cargo clippy -D warnings" sh -c 'cd proxy && cargo clippy $(CARGO_FLAGS) --workspace --all-targets -- -D warnings'
+	@$(STAGE) "proxy: cargo test" sh -c 'cd proxy && cargo test $(CARGO_FLAGS) --workspace'
+	@$(STAGE) "proxy: wire conformance suite (built binary, fake MUD)" $(MAKE) --no-print-directory -C proxy conformance
+	@$(STAGE) "proxy: cargo deny (licenses, bans, sources, cached advisories)" tools/gate/cargo-deny.sh
+	@echo "make check: all stages passed"
+
+build:
+	$(MAKE) --no-print-directory -C vm build
+	$(NODE) tools/build/strip-types.mjs dist/web
+	$(PACK_BUNDLE)
+	cd proxy && cargo build $(CARGO_FLAGS) --release
+
+serve: build
+	$(NODE) tools/serve/serve.mjs $(if $(SECONDS),--seconds $(SECONDS),)
+
+skeleton-run: build
+	$(NODE) tools/serve/run.mjs $(if $(BROWSERS),--browsers "$(BROWSERS)",)
+
+skeleton-measure: build
+	$(NODE) tools/serve/run.mjs --measure $(if $(BROWSERS),--browsers "$(BROWSERS)",)
+
+skeleton-storage: build
+	$(NODE) tools/serve/run.mjs --storage $(if $(BROWSERS),--browsers "$(BROWSERS)",)
+
+CLIENT_CONFIG := webmush-proxy.local.toml
+
+client: build
+	@$(NODE) tools/serve/client.mjs $(CLIENT_CONFIG)
+	@exec proxy/target/release/webmush-proxy --config $(CLIENT_CONFIG) --static dist/web
+
+MIDGAARD_RULES := tools/bundle/midgaard.json
+MIDGAARD_CONFIG := webmush-midgaard.local.toml
+# LAN=1: made from MIDGAARD_CONFIG on every run, listening on every interface.
+MIDGAARD_LAN_CONFIG := webmush-midgaard-lan.local.toml
+
+midgaardlocal:
+	@$(NODE) tools/bundle/preloaded-client.mjs --check $(MIDGAARD_RULES) --as midgaardlocal
+	@$(MAKE) --no-print-directory build
+	@$(NODE) tools/bundle/preloaded-client.mjs $(MIDGAARD_RULES) $(MIDGAARD_CONFIG) --as midgaardlocal --out dist/midgaard $(if $(LAN),--lan $(MIDGAARD_LAN_CONFIG) --binary-as midgaardrelease,)
+	@exec proxy/target/release/webmush-proxy --config $(if $(LAN),$(MIDGAARD_LAN_CONFIG),$(MIDGAARD_CONFIG)) --static dist/midgaard/web
+
+# The release and the service folder build in their own folder from the
+# committed tree (or SOURCE), with that tree's own tools, so the working
+# files and the running clients' folders are never part of them.
+FROM_TREE = $(NODE) tools/release/from-tree.mjs $(1) $(if $(SOURCE),--source '$(SOURCE)',) -- \
+  --rules $(MIDGAARD_RULES) --local-as midgaardlocal $(if $(TARGET),--target '$(TARGET)',)
+SERVICE_USER := webmush
+INSTALL_DIR := /opt/webmush-midgaard
+
+midgaardrelease:
+	@$(call FROM_TREE,release) --as midgaardrelease --out dist/release
+
+midgaardservice:
+	@$(call FROM_TREE,service) --as midgaardservice --out dist/service/midgaard \
+	  $(if $(HOST),--host '$(HOST)',) $(if $(DISTRO),--distro '$(DISTRO)',) \
+	  --user '$(SERVICE_USER)' --dir '$(INSTALL_DIR)' --check-as midgaardcheck
+
+midgaardcheck:
+	@sh tools/release/check.sh '$(HOST)'
+
+record:
+	@if [ -z "$(MUD)" ]; then echo "usage: make record MUD=host:port [LAN=1] [PORT=n]"; exit 2; fi
+	@$(NODE) tools/record/relay.mjs --mud '$(MUD)' $(if $(LAN),--lan,) $(if $(PORT),--port $(PORT),)
+
+replay:
+	@$(NODE) tools/record/replay.mjs $(ARGS)
+
+# NODE_USE_ENV_PROXY: Node's fetch goes through the proxy that HTTPS_PROXY
+# names, as curl and git do.
+external:
+	@NODE_USE_ENV_PROXY=1 $(NODE) tools/external/fetch.mjs $(if $(CHECK),--check,) external.json external
+
+toolchain:
+	@sh tools/toolchain/emsdk.sh
+
+deps:
+	npm ci --ignore-scripts --no-audit --no-fund
+
+clean:
+	rm -rf dist
+	cd proxy && cargo clean

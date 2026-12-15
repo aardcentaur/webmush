@@ -1,0 +1,239 @@
+{
+  "format": "webmush-conversation",
+  "protocol": 1,
+  "name": "worlds-managed",
+  "covers": "the page lists, makes and deletes worlds with no world open",
+  "steps": [
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "start",
+        "stopSignal": {
+          "$shared": 12
+        },
+        "answerWindow": {
+          "$shared": 65600
+        },
+        "servedFrom": "https://webmush.example/",
+        "found": {
+          "crossOriginIsolated": true,
+          "privateFileSystem": true,
+          "workers": true
+        },
+        "page": {
+          "output": {
+            "width": 1024,
+            "height": 640,
+            "columns": 120,
+            "rows": 36
+          },
+          "font": {
+            "family": "monospace",
+            "size": 14,
+            "charWidth": 8,
+            "lineHeight": 17
+          },
+          "focused": true,
+          "colourScheme": "dark",
+          "devicePixelRatio": 2
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "ready",
+        "worlds": [],
+        "degraded": []
+      },
+      "note": "a new player: no worlds yet"
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "request",
+        "id": 1,
+        "request": {
+          "op": "createWorld",
+          "name": {
+            "$bytes": "Dragon/Lands"
+          },
+          "target": {
+            "$bytes": "amethyst"
+          }
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "reply",
+        "id": 1,
+        "op": "createWorld",
+        "outcome": "error",
+        "error": {
+          "code": "rejected",
+          "message": "a world name cannot hold any of \\ / : * ? \" < > |"
+        }
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "request",
+        "id": 2,
+        "request": {
+          "op": "createWorld",
+          "name": {
+            "$bytes": "Dragon Lands"
+          },
+          "target": {
+            "$bytes": "amethyst"
+          },
+          "encoding": "utf-8"
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "reply",
+        "id": 2,
+        "op": "createWorld",
+        "outcome": "ok",
+        "result": {
+          "world": {
+            "file": {
+              "$bytes": "worlds\\Dragon Lands.mcl"
+            },
+            "name": {
+              "$bytes": "Dragon Lands"
+            },
+            "target": {
+              "$bytes": "amethyst"
+            }
+          }
+        }
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "request",
+        "id": 3,
+        "request": {
+          "op": "listWorlds"
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "reply",
+        "id": 3,
+        "op": "listWorlds",
+        "outcome": "ok",
+        "result": {
+          "worlds": [
+            {
+              "file": {
+                "$bytes": "worlds\\Dragon Lands.mcl"
+              },
+              "name": {
+                "$bytes": "Dragon Lands"
+              },
+              "target": {
+                "$bytes": "amethyst"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "request",
+        "id": 4,
+        "request": {
+          "op": "deleteWorld",
+          "file": {
+            "$bytes": "worlds\\Nowhere.mcl"
+          }
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "reply",
+        "id": 4,
+        "op": "deleteWorld",
+        "outcome": "error",
+        "error": {
+          "code": "not-found",
+          "message": "there is no world file worlds\\Nowhere.mcl"
+        }
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "request",
+        "id": 5,
+        "request": {
+          "op": "deleteWorld",
+          "file": {
+            "$bytes": "worlds\\Dragon Lands.mcl"
+          }
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "reply",
+        "id": 5,
+        "op": "deleteWorld",
+        "outcome": "ok",
+        "result": {}
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "request",
+        "id": 6,
+        "request": {
+          "op": "listWorlds"
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "reply",
+        "id": 6,
+        "op": "listWorlds",
+        "outcome": "ok",
+        "result": {
+          "worlds": []
+        }
+      }
+    }
+  ]
+}

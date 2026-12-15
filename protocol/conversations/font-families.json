@@ -1,0 +1,104 @@
+{
+  "format": "webmush-conversation",
+  "protocol": 1,
+  "name": "font-families",
+  "covers": "The font families the engine holds, each with its pitch, asked for the font lists of the Output and Commands pages",
+  "steps": [
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "start",
+        "stopSignal": {
+          "$shared": 12
+        },
+        "answerWindow": {
+          "$shared": 65600
+        },
+        "servedFrom": "https://webmush.example/",
+        "found": {
+          "crossOriginIsolated": true,
+          "privateFileSystem": true,
+          "workers": true
+        },
+        "page": {
+          "output": {
+            "width": 1024,
+            "height": 640,
+            "columns": 120,
+            "rows": 36
+          },
+          "font": {
+            "family": "monospace",
+            "size": 14,
+            "charWidth": 8,
+            "lineHeight": 17
+          },
+          "focused": true,
+          "colourScheme": "dark",
+          "devicePixelRatio": 2
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "ready",
+        "worlds": [
+          {
+            "file": {
+              "$bytes": "worlds\\Example.mcl"
+            },
+            "name": {
+              "$bytes": "Example MUD"
+            },
+            "target": {
+              "$bytes": "example"
+            }
+          }
+        ],
+        "degraded": []
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "request",
+        "id": 1,
+        "request": {
+          "op": "fontFamilies"
+        }
+      },
+      "note": "the Output page is shown: the fonts to choose from, before any world is open"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "reply",
+        "id": 1,
+        "op": "fontFamilies",
+        "outcome": "ok",
+        "result": {
+          "families": [
+            {
+              "name": "Dina",
+              "fixedPitch": true
+            },
+            {
+              "name": "Tahoma",
+              "fixedPitch": false
+            },
+            {
+              "name": "Tiny Fixed",
+              "fixedPitch": true
+            }
+          ]
+        }
+      },
+      "note": "the families of the files in C:\\Windows\\Fonts, each once, sorted without regard to case; the page keeps the fixed-pitch ones"
+    }
+  ]
+}

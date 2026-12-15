@@ -1,0 +1,19 @@
+{
+  // tools/ is plain JavaScript (.mjs) run by Node; TypeScript checks it with
+  // Node's types, reading JSDoc comments as types. Less strict than the
+  // product code: untyped parameters are allowed, and indexing is not
+  // assumed to miss.
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["es2023"],
+    "types": ["node"],
+    "allowJs": true,
+    "checkJs": true,
+    "noImplicitAny": false,
+    "noUncheckedIndexedAccess": false,
+    "exactOptionalPropertyTypes": false,
+    "noPropertyAccessFromIndexSignature": false,
+    "useUnknownInCatchVariables": false
+  },
+  "include": ["."]
+}

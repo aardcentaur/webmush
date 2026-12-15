@@ -1,0 +1,9 @@
+{
+  // The product code only: no tests, no Node (tsconfig.test.json has those).
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["es2023"]
+  },
+  "include": ["."],
+  "exclude": ["**/*.test.ts"]
+}

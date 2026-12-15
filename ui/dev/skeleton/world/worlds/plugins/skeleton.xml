@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="iso-8859-1"?>
+<!DOCTYPE muclient>
+<!-- The main plugin of the self-running test page (ui/dev/skeleton/). Its
+     trigger "dragon" answers the fake MUD's coloured line; its alias
+     "skel <verb>" runs the page's steps (skeleton.lua, beside this file). The
+     alias "xx" and the trigger "boom" are where the kill attempts' Execute and
+     Simulate calls arrive (skeleton-attacks.lua). -->
+<muclient>
+<plugin name="Skeleton" author="WebMUSH" id="5ce1e7005ce1e7005ce1e700" language="Lua"
+ purpose="The walking skeleton's world functions" save_state="n"
+ date_written="2026-12-08 12:00:00" requires="4.00" version="1.0" sequence="5000">
+<description trim="y">Runs the steps of the self-running test page.</description>
+</plugin>
+<triggers>
+<trigger name="dragon" enabled="y" match="^The (\w+) breathes (\w+)\.$" regexp="y"
+ script="on_dragon" sequence="100" />
+<trigger name="boom" enabled="y" match="^boom" regexp="y" script="on_t" sequence="100" />
+</triggers>
+<aliases>
+<alias name="skel" enabled="y" match="^skel (\w+) ?(.*)$" regexp="y"
+ script="on_skel" sequence="100" />
+<alias name="xx" enabled="y" match="^xx$" regexp="y" script="on_x" sequence="100" />
+</aliases>
+<timers>
+<timer name="skel_tick" enabled="n" second="2.00" script="on_tick" />
+</timers>
+<script><![CDATA[
+dofile("worlds\\plugins\\skeleton.lua")
+]]></script>
+</muclient>

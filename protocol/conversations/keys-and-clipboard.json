@@ -1,0 +1,209 @@
+{
+  "format": "webmush-conversation",
+  "protocol": 1,
+  "name": "keys-and-clipboard",
+  "covers": "a plugin binds keys as the world opens; the page is told the set, the player presses one and the page names it; a script puts text on the clipboard",
+  "steps": [
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "start",
+        "stopSignal": {
+          "$shared": 12
+        },
+        "answerWindow": {
+          "$shared": 65600
+        },
+        "servedFrom": "https://webmush.example/",
+        "found": {
+          "crossOriginIsolated": true,
+          "privateFileSystem": true,
+          "workers": true
+        },
+        "page": {
+          "output": {
+            "width": 1024,
+            "height": 640,
+            "columns": 120,
+            "rows": 36
+          },
+          "font": {
+            "family": "monospace",
+            "size": 14,
+            "charWidth": 8,
+            "lineHeight": 17
+          },
+          "focused": true,
+          "colourScheme": "dark",
+          "devicePixelRatio": 2
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "ready",
+        "worlds": [
+          {
+            "file": {
+              "$bytes": "worlds\\Example.mcl"
+            },
+            "name": {
+              "$bytes": "Example MUD"
+            },
+            "target": {
+              "$bytes": "example"
+            }
+          }
+        ],
+        "degraded": []
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "openWorld",
+        "file": {
+          "$bytes": "worlds\\Example.mcl"
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "effect",
+        "effect": {
+          "effect": "accelerators",
+          "accelerators": [
+            {
+              "key": "F9",
+              "send": {
+                "$bytes": "say hello"
+              },
+              "sendTo": 10,
+              "plugin": "a1b2c3d4e5f6a1b2c3d4e5f6"
+            },
+            {
+              "key": "Ctrl+F5",
+              "send": {
+                "$bytes": "Note ('pressed')"
+              },
+              "sendTo": 12,
+              "plugin": "a1b2c3d4e5f6a1b2c3d4e5f6"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "open",
+          "file": {
+            "$bytes": "worlds\\Example.mcl"
+          },
+          "name": {
+            "$bytes": "Example MUD"
+          },
+          "encoding": "windows-1252"
+        },
+        "connection": {
+          "state": "disconnected"
+        },
+        "lines": 0
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "accelerator",
+        "key": "Ctrl+F5"
+      },
+      "note": "the player pressed Ctrl and F5 in the command line"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "lines",
+        "changes": [
+          {
+            "op": "finish",
+            "line": {
+              "id": 1,
+              "kind": "note",
+              "text": {
+                "$bytes": "pressed"
+              },
+              "runs": [
+                {
+                  "length": 7,
+                  "fore": 12632256,
+                  "back": 0,
+                  "flags": 0,
+                  "link": null
+                }
+              ],
+              "ended": true,
+              "time": 1765280000000
+            }
+          }
+        ]
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "effect",
+        "effect": {
+          "effect": "clipboard",
+          "text": {
+            "$bytes": "copied 42"
+          }
+        }
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "closeWorld"
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "effect",
+        "effect": {
+          "effect": "accelerators",
+          "accelerators": []
+        }
+      },
+      "note": "no world, no keys"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "none"
+        },
+        "connection": {
+          "state": "disconnected"
+        },
+        "lines": 0
+      }
+    }
+  ]
+}

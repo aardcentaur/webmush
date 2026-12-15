@@ -1,0 +1,121 @@
+{
+  "format": "webmush-conversation",
+  "protocol": 1,
+  "name": "storage-notices",
+  "covers": "the engine asks the page to keep the data, and says when the store fills",
+  "steps": [
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "start",
+        "stopSignal": {
+          "$shared": 12
+        },
+        "answerWindow": {
+          "$shared": 65600
+        },
+        "servedFrom": "https://webmush.example/",
+        "found": {
+          "crossOriginIsolated": true,
+          "privateFileSystem": true,
+          "workers": true
+        },
+        "page": {
+          "output": {
+            "width": 1024,
+            "height": 640,
+            "columns": 120,
+            "rows": 36
+          },
+          "font": {
+            "family": "monospace",
+            "size": 14,
+            "charWidth": 8,
+            "lineHeight": 17
+          },
+          "focused": true,
+          "colourScheme": "dark",
+          "devicePixelRatio": 2
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "ready",
+        "worlds": [],
+        "degraded": [
+          "not-persistent"
+        ]
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "requestPersistence"
+      },
+      "note": "the browser has not agreed to keep the data"
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "persistenceResult",
+        "granted": true
+      },
+      "note": "the page asked the browser after a click"
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "request",
+        "id": 1,
+        "request": {
+          "op": "storageUsage"
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "reply",
+        "id": 1,
+        "op": "storageUsage",
+        "outcome": "ok",
+        "result": {
+          "used": 52428800,
+          "quota": 62914560,
+          "persistent": true,
+          "evictionProtected": true
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "storageSpace",
+        "used": 52428800,
+        "quota": 62914560,
+        "level": "low"
+      },
+      "note": "a script wrote: 83% of the quota is in use"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "storageSpace",
+        "used": 62914560,
+        "quota": 62914560,
+        "level": "full"
+      },
+      "note": "a write failed for want of room"
+    }
+  ]
+}

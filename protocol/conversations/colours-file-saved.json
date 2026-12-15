@@ -1,0 +1,313 @@
+{
+  "format": "webmush-conversation",
+  "protocol": 1,
+  "name": "colours-file-saved",
+  "covers": "Save... on the ANSI Colour page: the world's colours written as a colours file, a file already there not replaced until the player says so",
+  "steps": [
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "start",
+        "stopSignal": {
+          "$shared": 12
+        },
+        "answerWindow": {
+          "$shared": 65600
+        },
+        "servedFrom": "https://webmush.example/",
+        "found": {
+          "crossOriginIsolated": true,
+          "privateFileSystem": true,
+          "workers": true
+        },
+        "page": {
+          "output": {
+            "width": 1024,
+            "height": 640,
+            "columns": 120,
+            "rows": 36
+          },
+          "font": {
+            "family": "monospace",
+            "size": 14,
+            "charWidth": 8,
+            "lineHeight": 17
+          },
+          "focused": true,
+          "colourScheme": "dark",
+          "devicePixelRatio": 2
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "ready",
+        "worlds": [
+          {
+            "file": {
+              "$bytes": "worlds\\Example.mcl"
+            },
+            "name": {
+              "$bytes": "Example MUD"
+            },
+            "target": {
+              "$bytes": "example"
+            }
+          }
+        ],
+        "degraded": []
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "openWorld",
+        "file": {
+          "$bytes": "worlds\\Example.mcl"
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "opening",
+          "file": {
+            "$bytes": "worlds\\Example.mcl"
+          },
+          "progress": "loading plugins"
+        },
+        "connection": {
+          "state": "disconnected"
+        },
+        "lines": 0
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "open",
+          "file": {
+            "$bytes": "worlds\\Example.mcl"
+          },
+          "name": {
+            "$bytes": "Example MUD"
+          },
+          "encoding": "windows-1252"
+        },
+        "connection": {
+          "state": "disconnected"
+        },
+        "lines": 0
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "request",
+        "id": 1,
+        "request": {
+          "op": "worldColours"
+        }
+      },
+      "note": "Game > Configure > ANSI Colours...: the page reads the colours each time it is shown"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "reply",
+        "id": 1,
+        "op": "worldColours",
+        "outcome": "ok",
+        "result": {
+          "colours": {
+            "normal": [
+              0,
+              128,
+              32768,
+              32896,
+              8388608,
+              8388736,
+              8421376,
+              12632256
+            ],
+            "bold": [
+              8421504,
+              255,
+              65280,
+              65535,
+              16711680,
+              16711935,
+              16776960,
+              16777215
+            ],
+            "customText": [
+              8421631,
+              8454143,
+              8454016,
+              16777088,
+              16744448,
+              12615935,
+              255,
+              12615680,
+              16711935,
+              4210816,
+              4227327,
+              8421376,
+              8404992,
+              8388863,
+              32768,
+              16711680
+            ],
+            "customBack": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "customNames": [
+              {
+                "$bytes": "Custom1"
+              },
+              {
+                "$bytes": "Custom2"
+              },
+              {
+                "$bytes": "Custom3"
+              },
+              {
+                "$bytes": "Custom4"
+              },
+              {
+                "$bytes": "Custom5"
+              },
+              {
+                "$bytes": "Custom6"
+              },
+              {
+                "$bytes": "Custom7"
+              },
+              {
+                "$bytes": "Custom8"
+              },
+              {
+                "$bytes": "Custom9"
+              },
+              {
+                "$bytes": "Custom10"
+              },
+              {
+                "$bytes": "Custom11"
+              },
+              {
+                "$bytes": "Custom12"
+              },
+              {
+                "$bytes": "Custom13"
+              },
+              {
+                "$bytes": "Custom14"
+              },
+              {
+                "$bytes": "Custom15"
+              },
+              {
+                "$bytes": "Custom16"
+              }
+            ]
+          }
+        }
+      },
+      "note": "a new world's colours: MUSHclient's defaults"
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "request",
+        "id": 2,
+        "request": {
+          "op": "saveColours",
+          "name": {
+            "$bytes": "C:\\MUSHclient\\worlds\\Example MUD colours.mcc"
+          },
+          "replace": false
+        }
+      },
+      "note": "Save...: the player chose a name in the save dialog"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "reply",
+        "id": 2,
+        "op": "saveColours",
+        "outcome": "ok",
+        "result": {
+          "saved": false,
+          "path": {
+            "$bytes": "C:\\MUSHclient\\worlds\\Example MUD colours.mcc"
+          }
+        }
+      },
+      "note": "the file is already there: nothing written, the page asks"
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "request",
+        "id": 3,
+        "request": {
+          "op": "saveColours",
+          "name": {
+            "$bytes": "C:\\MUSHclient\\worlds\\Example MUD colours.mcc"
+          },
+          "replace": true
+        }
+      },
+      "note": "the player answered Yes to replacing it"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "reply",
+        "id": 3,
+        "op": "saveColours",
+        "outcome": "ok",
+        "result": {
+          "saved": true,
+          "path": {
+            "$bytes": "C:\\MUSHclient\\worlds\\Example MUD colours.mcc"
+          }
+        }
+      },
+      "note": "written"
+    }
+  ]
+}

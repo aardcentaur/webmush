@@ -1,0 +1,25 @@
+# Copyright (c) 2026 aardcentaur
+# SPDX-License-Identifier: MIT
+
+# Made by tools/release/defaults.mjs from proxy/crates/webmush-single/testdata/rules-address.json; not edited by hand.
+# The settings built into the single-MUD binary.
+
+[binary]
+name = "webmush-testmud"
+product = "WebMUSH"
+lead = ["WebMUSH Test Client is an invented lead for the single-MUD binary's tests, given in place of a named build's lines."]
+placeholder_address = "mud.example.org:4000"
+page_built = "2026-01-01T00:00:00.000Z"
+bundle_bytes = 0
+bundle_sha256 = ""
+
+[client]
+target = "testmud"
+title = "Test MUD"
+world = "worlds\\Test MUD.mcl"
+skip_plugins = ["Skipped_Plugin.xml", "Other Plugin.xml"]
+mask_typing_default = true
+
+[relay]
+listen = "127.0.0.1:8798"
+address = "127.0.0.1:4000"

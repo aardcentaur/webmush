@@ -1,0 +1,866 @@
+{
+  "format": "webmush-conversation",
+  "protocol": 1,
+  "name": "world-colours",
+  "covers": "The world's colours read for the ANSI Colour and Custom Colour pages, a colour picked, the normal colours made lighter by the engine, a custom colour renamed, and an empty name refused",
+  "steps": [
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "start",
+        "stopSignal": {
+          "$shared": 12
+        },
+        "answerWindow": {
+          "$shared": 65600
+        },
+        "servedFrom": "https://webmush.example/",
+        "found": {
+          "crossOriginIsolated": true,
+          "privateFileSystem": true,
+          "workers": true
+        },
+        "page": {
+          "output": {
+            "width": 1024,
+            "height": 640,
+            "columns": 120,
+            "rows": 36
+          },
+          "font": {
+            "family": "monospace",
+            "size": 14,
+            "charWidth": 8,
+            "lineHeight": 17
+          },
+          "focused": true,
+          "colourScheme": "dark",
+          "devicePixelRatio": 2
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "ready",
+        "worlds": [
+          {
+            "file": {
+              "$bytes": "worlds\\Example.mcl"
+            },
+            "name": {
+              "$bytes": "Example MUD"
+            },
+            "target": {
+              "$bytes": "example"
+            }
+          }
+        ],
+        "degraded": []
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "openWorld",
+        "file": {
+          "$bytes": "worlds\\Example.mcl"
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "opening",
+          "file": {
+            "$bytes": "worlds\\Example.mcl"
+          },
+          "progress": "loading plugins"
+        },
+        "connection": {
+          "state": "disconnected"
+        },
+        "lines": 0
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "open",
+          "file": {
+            "$bytes": "worlds\\Example.mcl"
+          },
+          "name": {
+            "$bytes": "Example MUD"
+          },
+          "encoding": "windows-1252"
+        },
+        "connection": {
+          "state": "disconnected"
+        },
+        "lines": 0
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "request",
+        "id": 1,
+        "request": {
+          "op": "worldColours"
+        }
+      },
+      "note": "Game > Configure > ANSI Colours...: the page reads the colours each time it is shown"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "reply",
+        "id": 1,
+        "op": "worldColours",
+        "outcome": "ok",
+        "result": {
+          "colours": {
+            "normal": [
+              0,
+              128,
+              32768,
+              32896,
+              8388608,
+              8388736,
+              8421376,
+              12632256
+            ],
+            "bold": [
+              8421504,
+              255,
+              65280,
+              65535,
+              16711680,
+              16711935,
+              16776960,
+              16777215
+            ],
+            "customText": [
+              8421631,
+              8454143,
+              8454016,
+              16777088,
+              16744448,
+              12615935,
+              255,
+              12615680,
+              16711935,
+              4210816,
+              4227327,
+              8421376,
+              8404992,
+              8388863,
+              32768,
+              16711680
+            ],
+            "customBack": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "customNames": [
+              {
+                "$bytes": "Custom1"
+              },
+              {
+                "$bytes": "Custom2"
+              },
+              {
+                "$bytes": "Custom3"
+              },
+              {
+                "$bytes": "Custom4"
+              },
+              {
+                "$bytes": "Custom5"
+              },
+              {
+                "$bytes": "Custom6"
+              },
+              {
+                "$bytes": "Custom7"
+              },
+              {
+                "$bytes": "Custom8"
+              },
+              {
+                "$bytes": "Custom9"
+              },
+              {
+                "$bytes": "Custom10"
+              },
+              {
+                "$bytes": "Custom11"
+              },
+              {
+                "$bytes": "Custom12"
+              },
+              {
+                "$bytes": "Custom13"
+              },
+              {
+                "$bytes": "Custom14"
+              },
+              {
+                "$bytes": "Custom15"
+              },
+              {
+                "$bytes": "Custom16"
+              }
+            ]
+          }
+        }
+      },
+      "note": "a new world's colours: MUSHclient's defaults"
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "request",
+        "id": 2,
+        "request": {
+          "op": "setColours",
+          "colours": [
+            {
+              "table": "normal",
+              "which": 3,
+              "rgb": 43775
+            }
+          ],
+          "names": []
+        }
+      },
+      "note": "the player picks a colour on the Normal Green swatch: saved at once"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "reply",
+        "id": 2,
+        "op": "setColours",
+        "outcome": "ok",
+        "result": {
+          "colours": {
+            "normal": [
+              0,
+              128,
+              43775,
+              32896,
+              8388608,
+              8388736,
+              8421376,
+              12632256
+            ],
+            "bold": [
+              8421504,
+              255,
+              65280,
+              65535,
+              16711680,
+              16711935,
+              16776960,
+              16777215
+            ],
+            "customText": [
+              8421631,
+              8454143,
+              8454016,
+              16777088,
+              16744448,
+              12615935,
+              255,
+              12615680,
+              16711935,
+              4210816,
+              4227327,
+              8421376,
+              8404992,
+              8388863,
+              32768,
+              16711680
+            ],
+            "customBack": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "customNames": [
+              {
+                "$bytes": "Custom1"
+              },
+              {
+                "$bytes": "Custom2"
+              },
+              {
+                "$bytes": "Custom3"
+              },
+              {
+                "$bytes": "Custom4"
+              },
+              {
+                "$bytes": "Custom5"
+              },
+              {
+                "$bytes": "Custom6"
+              },
+              {
+                "$bytes": "Custom7"
+              },
+              {
+                "$bytes": "Custom8"
+              },
+              {
+                "$bytes": "Custom9"
+              },
+              {
+                "$bytes": "Custom10"
+              },
+              {
+                "$bytes": "Custom11"
+              },
+              {
+                "$bytes": "Custom12"
+              },
+              {
+                "$bytes": "Custom13"
+              },
+              {
+                "$bytes": "Custom14"
+              },
+              {
+                "$bytes": "Custom15"
+              },
+              {
+                "$bytes": "Custom16"
+              }
+            ]
+          }
+        }
+      },
+      "note": "every colour as the engine now holds it; the world is marked changed"
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "request",
+        "id": 3,
+        "request": {
+          "op": "saveWorld"
+        }
+      },
+      "note": "the page saves the world after the change, as after an option"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "reply",
+        "id": 3,
+        "op": "saveWorld",
+        "outcome": "ok",
+        "result": {
+          "savedAt": 1765500000000
+        }
+      },
+      "note": "saved"
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "request",
+        "id": 4,
+        "request": {
+          "op": "adjustColours",
+          "colours": [
+            0,
+            128,
+            43775,
+            32896,
+            8388608,
+            8388736,
+            8421376,
+            12632256
+          ],
+          "method": "lighter"
+        }
+      },
+      "note": "Lighter under Normal: the engine's AdjustColour on the eight normal colours"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "reply",
+        "id": 4,
+        "op": "adjustColours",
+        "outcome": "ok",
+        "result": {
+          "colours": [
+            328965,
+            138,
+            699903,
+            35466,
+            9043968,
+            9044106,
+            9079296,
+            12961221
+          ]
+        }
+      },
+      "note": "the colours made lighter, in the same order; nothing changed yet"
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "request",
+        "id": 5,
+        "request": {
+          "op": "setColours",
+          "colours": [
+            {
+              "table": "normal",
+              "which": 1,
+              "rgb": 328965
+            },
+            {
+              "table": "normal",
+              "which": 2,
+              "rgb": 138
+            },
+            {
+              "table": "normal",
+              "which": 3,
+              "rgb": 699903
+            },
+            {
+              "table": "normal",
+              "which": 4,
+              "rgb": 35466
+            },
+            {
+              "table": "normal",
+              "which": 5,
+              "rgb": 9043968
+            },
+            {
+              "table": "normal",
+              "which": 6,
+              "rgb": 9044106
+            },
+            {
+              "table": "normal",
+              "which": 7,
+              "rgb": 9079296
+            },
+            {
+              "table": "normal",
+              "which": 8,
+              "rgb": 12961221
+            }
+          ],
+          "names": []
+        }
+      },
+      "note": "the page sets the colours the engine gave"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "reply",
+        "id": 5,
+        "op": "setColours",
+        "outcome": "ok",
+        "result": {
+          "colours": {
+            "normal": [
+              328965,
+              138,
+              699903,
+              35466,
+              9043968,
+              9044106,
+              9079296,
+              12961221
+            ],
+            "bold": [
+              8421504,
+              255,
+              65280,
+              65535,
+              16711680,
+              16711935,
+              16776960,
+              16777215
+            ],
+            "customText": [
+              8421631,
+              8454143,
+              8454016,
+              16777088,
+              16744448,
+              12615935,
+              255,
+              12615680,
+              16711935,
+              4210816,
+              4227327,
+              8421376,
+              8404992,
+              8388863,
+              32768,
+              16711680
+            ],
+            "customBack": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "customNames": [
+              {
+                "$bytes": "Custom1"
+              },
+              {
+                "$bytes": "Custom2"
+              },
+              {
+                "$bytes": "Custom3"
+              },
+              {
+                "$bytes": "Custom4"
+              },
+              {
+                "$bytes": "Custom5"
+              },
+              {
+                "$bytes": "Custom6"
+              },
+              {
+                "$bytes": "Custom7"
+              },
+              {
+                "$bytes": "Custom8"
+              },
+              {
+                "$bytes": "Custom9"
+              },
+              {
+                "$bytes": "Custom10"
+              },
+              {
+                "$bytes": "Custom11"
+              },
+              {
+                "$bytes": "Custom12"
+              },
+              {
+                "$bytes": "Custom13"
+              },
+              {
+                "$bytes": "Custom14"
+              },
+              {
+                "$bytes": "Custom15"
+              },
+              {
+                "$bytes": "Custom16"
+              }
+            ]
+          }
+        }
+      },
+      "note": "the normal colours now lighter"
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "request",
+        "id": 6,
+        "request": {
+          "op": "saveWorld"
+        }
+      },
+      "note": "saved again"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "reply",
+        "id": 6,
+        "op": "saveWorld",
+        "outcome": "ok",
+        "result": {
+          "savedAt": 1765500001000
+        }
+      },
+      "note": "saved"
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "request",
+        "id": 7,
+        "request": {
+          "op": "setColours",
+          "colours": [],
+          "names": [
+            {
+              "which": 5,
+              "name": {
+                "$bytes": "Danger"
+              }
+            }
+          ]
+        }
+      },
+      "note": "Custom Colours: the player renames custom colour 5 and leaves the field"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "reply",
+        "id": 7,
+        "op": "setColours",
+        "outcome": "ok",
+        "result": {
+          "colours": {
+            "normal": [
+              328965,
+              138,
+              699903,
+              35466,
+              9043968,
+              9044106,
+              9079296,
+              12961221
+            ],
+            "bold": [
+              8421504,
+              255,
+              65280,
+              65535,
+              16711680,
+              16711935,
+              16776960,
+              16777215
+            ],
+            "customText": [
+              8421631,
+              8454143,
+              8454016,
+              16777088,
+              16744448,
+              12615935,
+              255,
+              12615680,
+              16711935,
+              4210816,
+              4227327,
+              8421376,
+              8404992,
+              8388863,
+              32768,
+              16711680
+            ],
+            "customBack": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "customNames": [
+              {
+                "$bytes": "Custom1"
+              },
+              {
+                "$bytes": "Custom2"
+              },
+              {
+                "$bytes": "Custom3"
+              },
+              {
+                "$bytes": "Custom4"
+              },
+              {
+                "$bytes": "Danger"
+              },
+              {
+                "$bytes": "Custom6"
+              },
+              {
+                "$bytes": "Custom7"
+              },
+              {
+                "$bytes": "Custom8"
+              },
+              {
+                "$bytes": "Custom9"
+              },
+              {
+                "$bytes": "Custom10"
+              },
+              {
+                "$bytes": "Custom11"
+              },
+              {
+                "$bytes": "Custom12"
+              },
+              {
+                "$bytes": "Custom13"
+              },
+              {
+                "$bytes": "Custom14"
+              },
+              {
+                "$bytes": "Custom15"
+              },
+              {
+                "$bytes": "Custom16"
+              }
+            ]
+          }
+        }
+      },
+      "note": "the new name; the Commands page's echo colour list shows it when next shown"
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "request",
+        "id": 8,
+        "request": {
+          "op": "saveWorld"
+        }
+      },
+      "note": "saved again"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "reply",
+        "id": 8,
+        "op": "saveWorld",
+        "outcome": "ok",
+        "result": {
+          "savedAt": 1765500002000
+        }
+      },
+      "note": "saved"
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "request",
+        "id": 9,
+        "request": {
+          "op": "setColours",
+          "colours": [],
+          "names": [
+            {
+              "which": 5,
+              "name": {
+                "$bytes": ""
+              }
+            }
+          ]
+        }
+      },
+      "note": "an empty name (the page refuses one itself; the engine does too)"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "reply",
+        "id": 9,
+        "op": "setColours",
+        "outcome": "error",
+        "error": {
+          "code": "rejected",
+          "message": "A custom colour's name may not be empty."
+        }
+      },
+      "note": "nothing changed"
+    }
+  ]
+}

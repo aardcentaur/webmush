@@ -1,0 +1,35 @@
+Copyright (c) 2026 aardcentaur
+SPDX-License-Identifier: MIT
+The context lines of this patch belong to Lua 5.1.4 (Copyright Lua.org, PUC-Rio), under its own MIT licence.
+
+WebMUSH VM patch 03 -- Lua llex.c: \xXX hex escapes in strings
+
+Applies to: Lua 5.1.4, src/llex.c
+What: the lexer accepts \x followed by exactly two hex digits, as LuaJIT
+  does; anything else after \x is the lexer error "invalid escape sequence".
+Why: plugins written for LuaJIT use these escapes, and stock Lua 5.1
+  silently reads "\x41" as "x41".
+Apply: from the scratch source root with  patch -p1 -F0
+--- a/lua-5.1.4/src/llex.c
++++ b/lua-5.1.4/src/llex.c
+@@ -298,6 +298,20 @@
+           case '\n':  /* go through */
+           case '\r': save(ls, '\n'); inclinenumber(ls); continue;
+           case EOZ: continue;  /* will raise an error next loop */
++          case 'x': {  /* WebMUSH: LuaJIT's \xXX, exactly two hex digits */
++            int i;
++            next(ls);  /* skip 'x' */
++            c = 0;
++            for (i = 0; i < 2; i++) {
++              if (!isxdigit(ls->current))
++                luaX_lexerror(ls, "invalid escape sequence", TK_STRING);
++              c = (c << 4) + (isdigit(ls->current) ? ls->current - '0'
++                                  : (tolower(ls->current) - 'a' + 10));
++              next(ls);
++            }
++            save(ls, c);
++            continue;
++          }
+           default: {
+             if (!isdigit(ls->current))
+               save_and_next(ls);  /* handles \\, \", \', and \? */

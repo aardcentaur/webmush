@@ -1,0 +1,75 @@
+# Copyright (c) 2026 aardcentaur
+# SPDX-License-Identifier: MIT
+
+# Dependency policy, checked by `cargo deny` in `make check`. The `allow`
+# list below is the one list of allowed licenses for all of WebMUSH:
+# tools/lint/licenses.mjs reads it for npm packages and for the third-party
+# source code in tools/licenses/allow-list.json.
+#
+#   1. ALLOWED: the SPDX ids in `allow` below. WebMUSH is MIT-licensed,
+#      so only permissive licenses are here.
+#   2. NEVER: AGPL-3.0-only, AGPL-3.0-or-later, EUPL-1.2, OSL-3.0, SSPL-1.0,
+#      BUSL-1.1, Elastic-2.0, and every GPL variant. These never go in `allow`
+#      or `exceptions`.
+#   3. EVERYTHING ELSE (MPL-2.0, LGPL, EPL-2.0, CDDL-1.0, Artistic-2.0, ...)
+#      needs explicit approval first, recorded as a per-crate `exceptions`
+#      entry with a comment. Never widen `allow` for one crate.
+[graph]
+targets = ["aarch64-apple-darwin", "x86_64-unknown-linux-musl"]
+
+[licenses]
+allow = [
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "MIT",
+    "0BSD",
+    "Unlicense",
+    "BSL-1.0",
+    "Zlib",
+    "CC0-1.0",
+    # Pulled in transitively by the icu_*/zerovec family under url and http
+    # crates. Re-check on dependency bumps with `cargo deny list`.
+    "Unicode-3.0",
+    # SQLite's public-domain dedication, compiled into the VM module.
+    "blessing",
+    # The PNG Reference Library License, compiled into the VM module.
+    "libpng-2.0",
+]
+exceptions = []
+confidence-threshold = 0.93
+# The list is a policy, not an inventory: an allowed license no crate uses yet
+# is not a finding.
+unused-allowed-license = "allow"
+
+# Our own crates are unpublished; their license is MIT, set in Cargo.toml.
+# This relaxes nothing third-party.
+[licenses.private]
+ignore = true
+
+[advisories]
+version = 2
+yanked = "deny"
+# Vulnerabilities are denied by default in version 2; unmaintained crates are
+# warnings to triage where the dependency was introduced. `make check` runs
+# offline against the locally cached advisory database: refresh it with
+# `cargo deny fetch` (network) when you mean to.
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+# Workspace crates depend on each other by path with no version.
+allow-wildcard-paths = true
+# One TLS stack if one ever appears; the proxy itself does not terminate TLS
+# (the reverse proxy in front of it does).
+deny = [
+    { crate = "openssl-sys", reason = "no system OpenSSL; TLS is the reverse proxy's job" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

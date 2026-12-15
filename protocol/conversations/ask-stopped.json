@@ -1,0 +1,286 @@
+{
+  "format": "webmush-conversation",
+  "protocol": 1,
+  "name": "ask-stopped",
+  "covers": "the player stops a script that is waiting in a message box, and disables what started it",
+  "steps": [
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "start",
+        "stopSignal": {
+          "$shared": 12
+        },
+        "answerWindow": {
+          "$shared": 65600
+        },
+        "servedFrom": "https://webmush.example/",
+        "found": {
+          "crossOriginIsolated": true,
+          "privateFileSystem": true,
+          "workers": true
+        },
+        "page": {
+          "output": {
+            "width": 1024,
+            "height": 640,
+            "columns": 120,
+            "rows": 36
+          },
+          "font": {
+            "family": "monospace",
+            "size": 14,
+            "charWidth": 8,
+            "lineHeight": 17
+          },
+          "focused": true,
+          "colourScheme": "dark",
+          "devicePixelRatio": 2
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "ready",
+        "worlds": [
+          {
+            "file": {
+              "$bytes": "worlds\\Example.mcl"
+            },
+            "name": {
+              "$bytes": "Example MUD"
+            },
+            "target": {
+              "$bytes": "example"
+            }
+          }
+        ],
+        "degraded": []
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "openWorld",
+        "file": {
+          "$bytes": "worlds\\Example.mcl"
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "opening",
+          "file": {
+            "$bytes": "worlds\\Example.mcl"
+          },
+          "progress": "loading plugins"
+        },
+        "connection": {
+          "state": "disconnected"
+        },
+        "lines": 0
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "open",
+          "file": {
+            "$bytes": "worlds\\Example.mcl"
+          },
+          "name": {
+            "$bytes": "Example MUD"
+          },
+          "encoding": "windows-1252"
+        },
+        "connection": {
+          "state": "disconnected"
+        },
+        "lines": 0
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "connect"
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "open",
+          "file": {
+            "$bytes": "worlds\\Example.mcl"
+          },
+          "name": {
+            "$bytes": "Example MUD"
+          },
+          "encoding": "windows-1252"
+        },
+        "connection": {
+          "state": "connecting"
+        },
+        "lines": 0
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "open",
+          "file": {
+            "$bytes": "worlds\\Example.mcl"
+          },
+          "name": {
+            "$bytes": "Example MUD"
+          },
+          "encoding": "windows-1252"
+        },
+        "connection": {
+          "state": "connected",
+          "since": 1796000000000
+        },
+        "lines": 0
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "command",
+        "text": {
+          "$bytes": "confirm"
+        },
+        "origin": "typed"
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "ask",
+        "id": 1,
+        "from": {
+          "plugin": {
+            "id": "a1b2c3d4e5f6a1b2c3d4e5f6",
+            "name": {
+              "$bytes": "Example plugin"
+            }
+          }
+        },
+        "request": {
+          "type": "msgbox",
+          "message": {
+            "$bytes": "Really?"
+          },
+          "title": {
+            "$bytes": "Example plugin"
+          },
+          "buttons": "yesno",
+          "icon": "question",
+          "defaultButton": 1,
+          "utf8": false
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "paused",
+        "ask": 1
+      }
+    },
+    {
+      "from": "page",
+      "stop": {
+        "run": 5,
+        "disable": true
+      },
+      "note": "the stop control, \"Stop and disable\": requestStop wrote the detail and the request for run 5"
+    },
+    {
+      "from": "page",
+      "answer": {
+        "ask": 1,
+        "status": "stopped"
+      },
+      "note": "the page wakes the worker with the status stopped"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "resumed",
+        "ask": 1,
+        "status": "stopped"
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "notify",
+        "notice": {
+          "notice": "stopped",
+          "source": {
+            "plugin": {
+              "id": "a1b2c3d4e5f6a1b2c3d4e5f6",
+              "name": {
+                "$bytes": "Example plugin"
+              }
+            },
+            "item": {
+              "type": "alias",
+              "name": {
+                "$bytes": "confirm"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "notify",
+        "notice": {
+          "notice": "disabled",
+          "because": "stopped",
+          "source": {
+            "plugin": {
+              "id": "a1b2c3d4e5f6a1b2c3d4e5f6",
+              "name": {
+                "$bytes": "Example plugin"
+              }
+            },
+            "item": {
+              "type": "alias",
+              "name": {
+                "$bytes": "confirm"
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

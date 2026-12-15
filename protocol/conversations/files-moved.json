@@ -1,0 +1,347 @@
+{
+  "format": "webmush-conversation",
+  "protocol": 1,
+  "name": "files-moved",
+  "covers": "the page plans an import, imports, lists and deletes a file, and exports the player's files",
+  "steps": [
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "start",
+        "stopSignal": {
+          "$shared": 12
+        },
+        "answerWindow": {
+          "$shared": 65600
+        },
+        "servedFrom": "https://webmush.example/",
+        "found": {
+          "crossOriginIsolated": true,
+          "privateFileSystem": true,
+          "workers": true
+        },
+        "page": {
+          "output": {
+            "width": 1024,
+            "height": 640,
+            "columns": 120,
+            "rows": 36
+          },
+          "font": {
+            "family": "monospace",
+            "size": 14,
+            "charWidth": 8,
+            "lineHeight": 17
+          },
+          "focused": true,
+          "colourScheme": "dark",
+          "devicePixelRatio": 2
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "ready",
+        "worlds": [],
+        "degraded": []
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "request",
+        "id": 1,
+        "request": {
+          "op": "planImport",
+          "files": [
+            {
+              "name": {
+                "$bytes": "Old MUD.mcl"
+              },
+              "data": {
+                "$bytes": "<?xml ..."
+              }
+            },
+            {
+              "name": {
+                "$bytes": "notes.txt"
+              },
+              "data": {
+                "$bytes": "hi"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "reply",
+        "id": 1,
+        "op": "planImport",
+        "outcome": "ok",
+        "result": {
+          "files": [
+            {
+              "source": {
+                "$bytes": "Old MUD.mcl"
+              },
+              "target": {
+                "$bytes": "C:\\MUSHclient\\worlds\\Old MUD.mcl"
+              },
+              "status": "new",
+              "reason": null,
+              "size": 9
+            },
+            {
+              "source": {
+                "$bytes": "notes.txt"
+              },
+              "target": {
+                "$bytes": ""
+              },
+              "status": "refused",
+              "reason": "WebMUSH cannot tell where this file goes: choose a folder",
+              "size": 2
+            }
+          ],
+          "folders": [],
+          "topFolders": []
+        }
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "request",
+        "id": 2,
+        "request": {
+          "op": "importFiles",
+          "files": [
+            {
+              "name": {
+                "$bytes": "Old MUD.mcl"
+              },
+              "data": {
+                "$bytes": "<?xml ..."
+              }
+            }
+          ],
+          "replace": []
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "reply",
+        "id": 2,
+        "op": "importFiles",
+        "outcome": "ok",
+        "result": {
+          "written": [
+            {
+              "$bytes": "C:\\MUSHclient\\worlds\\Old MUD.mcl"
+            }
+          ],
+          "kept": [],
+          "failed": []
+        }
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "request",
+        "id": 3,
+        "request": {
+          "op": "exportFile",
+          "path": {
+            "$bytes": "worlds\\Old MUD.mcl"
+          }
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "reply",
+        "id": 3,
+        "op": "exportFile",
+        "outcome": "ok",
+        "result": {
+          "name": {
+            "$bytes": "Old MUD.mcl"
+          },
+          "data": {
+            "$bytes": "<?xml ..."
+          }
+        }
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "request",
+        "id": 4,
+        "request": {
+          "op": "exportZip",
+          "folder": {
+            "$bytes": ""
+          },
+          "layers": "player"
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "reply",
+        "id": 4,
+        "op": "exportZip",
+        "outcome": "ok",
+        "result": {
+          "zip": {
+            "$bytes": "PK\u0005\u0006\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000"
+          }
+        }
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "request",
+        "id": 5,
+        "request": {
+          "op": "listFiles",
+          "folder": {
+            "$bytes": "worlds\\plugins"
+          }
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "reply",
+        "id": 5,
+        "op": "listFiles",
+        "outcome": "ok",
+        "result": {
+          "files": [
+            {
+              "path": {
+                "$bytes": "worlds\\plugins\\helper.xml"
+              },
+              "size": 2048,
+              "modifiedMs": 1765280000000,
+              "layer": "bundle",
+              "state": "default"
+            },
+            {
+              "path": {
+                "$bytes": "worlds\\plugins\\notes.txt"
+              },
+              "size": 2,
+              "modifiedMs": 1765290000000,
+              "layer": "player",
+              "state": "own"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "request",
+        "id": 6,
+        "request": {
+          "op": "deleteFile",
+          "path": {
+            "$bytes": "worlds\\plugins\\notes.txt"
+          }
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "reply",
+        "id": 6,
+        "op": "deleteFile",
+        "outcome": "ok",
+        "result": {}
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "request",
+        "id": 7,
+        "request": {
+          "op": "deleteFile",
+          "path": {
+            "$bytes": "worlds\\plugins\\helper.xml"
+          }
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "reply",
+        "id": 7,
+        "op": "deleteFile",
+        "outcome": "ok",
+        "result": {}
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "request",
+        "id": 8,
+        "request": {
+          "op": "deleteFile",
+          "path": {
+            "$bytes": "logs\\session.txt"
+          }
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "reply",
+        "id": 8,
+        "op": "deleteFile",
+        "outcome": "error",
+        "error": {
+          "code": "rejected",
+          "message": "logs\\session.txt is open (a log being written, or a database a script holds), so it cannot be deleted now."
+        }
+      }
+    }
+  ]
+}

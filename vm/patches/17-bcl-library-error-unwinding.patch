@@ -1,0 +1,55 @@
+Copyright (c) 2026 aardcentaur
+SPDX-License-Identifier: MIT
+The context lines of this patch belong to bc 7.1.0 (Copyright Gavin D. Howard and contributors), under its own BSD-2-Clause licence.
+
+WebMUSH VM patch 17 -- bc's library (bcl): an error raised inside the library
+  unwinds to the public function that was called, every time
+
+Applies to: bc 7.1.0 (Gavin D. Howard), src/vm.c and include/status.h,
+  library build (BC_ENABLE_LIBRARY=1)
+What: in the library build, bc_vm_jmp() always jumps to the jump buffer on
+  top of the stack without popping it, and BC_SIG_EXC / BC_NO_SIG_EXC also
+  look at vm->err, which bc_vm_handleError() sets.
+Why: bc_vm_jmp() keeps the stand-alone calculator's sig_pop bookkeeping,
+  but nothing in the library ever clears sig_pop, and the library's
+  BC_LONGJMP_CONT already pops the jump buffer itself. So the first error in
+  a thread works and every later one first pops the jump buffer it should
+  land on and jumps to the one below (with none below, through an empty
+  vector). Also, the library's BC_SIG_EXC looks only at vm->status, which
+  the library never sets, so a cleanup handler deep in the number code
+  stops the unwinding and its caller carries on as if the inner call had
+  succeeded. In a WebAssembly build a second error (a square root of a
+  negative number after a division by zero, say) ended in an uncaught
+  exception that killed the module.
+Apply: from the scratch source root with  patch -p1 -F0
+--- a/bc-7.1.0/src/vm.c
++++ b/bc-7.1.0/src/vm.c
+@@ -109,8 +109,10 @@
+ #endif // BC_DEBUG
+ 
+ 	if (vm->jmp_bufs.len == 0) abort();
++#if !BC_ENABLE_LIBRARY
+ 	if (vm->sig_pop) bc_vec_pop(&vm->jmp_bufs);
+ 	else vm->sig_pop = 1;
++#endif // !BC_ENABLE_LIBRARY
+ 
+ 	siglongjmp(*((sigjmp_buf*) bc_vec_top(&vm->jmp_bufs)), 1);
+ }
+--- a/bc-7.1.0/include/status.h
++++ b/bc-7.1.0/include/status.h
+@@ -848,11 +848,13 @@
+ 
+ /// Returns true if an exception is in flight, false otherwise.
+ #define BC_SIG_EXC(vm) \
+-	BC_UNLIKELY(vm->status != (sig_atomic_t) BC_STATUS_SUCCESS)
++	BC_UNLIKELY(vm->status != (sig_atomic_t) BC_STATUS_SUCCESS || \
++	            vm->err != BCL_ERROR_NONE)
+ 
+ /// Returns true if there is *no* exception in flight, false otherwise.
+ #define BC_NO_SIG_EXC(vm) \
+-	BC_LIKELY(vm->status == (sig_atomic_t) BC_STATUS_SUCCESS)
++	BC_LIKELY(vm->status == (sig_atomic_t) BC_STATUS_SUCCESS && \
++	          vm->err == BCL_ERROR_NONE)
+ 
+ /// Used after cleanup labels set by BC_SETJMP and BC_SETJMP_LOCKED to jump to
+ /// the next place. This is what continues the stack unwinding. This basically

@@ -1,0 +1,17 @@
+# Copyright (c) 2026 aardcentaur
+# SPDX-License-Identifier: MIT
+
+[package]
+name = "webmush-embed"
+description = "Build-time helper: writes a table of a folder's files for include_bytes!, with gzip copies"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+flate2.workspace = true

@@ -1,0 +1,54 @@
+{
+  "excludeExtensions": [
+    ".dll",
+    ".exe",
+    ".chm",
+    ".hlp",
+    ".cnt",
+    ".tlb",
+    ".lib",
+    ".pdb",
+    ".ocx",
+    ".msi",
+    ".sys",
+    ".cpl",
+    ".scr"
+  ],
+  "neverReplaced": { "extensions": [".db"], "folders": ["state"] },
+  "layers": [
+    {
+      "name": "Stock MUSHclient install",
+      "work": "MUSHclient",
+      "copyright": "Copyright 1995 onwards Nick Gammon",
+      "input": "mushclient",
+      "installer": "install/mushclient.nsi",
+      "exclude": [
+        "docs\\",
+        "licences\\PCRE licence.txt",
+        "licences\\SQLite licence.txt",
+        "licences\\libpng-LICENSE.txt",
+        "licences\\zLib licence.txt",
+        "licences\\SHS licence.txt",
+        "licences\\bc licence.txt",
+        "licences\\Mersenne Twister licence.txt",
+        "licences\\MD5 licence.txt",
+        "licences\\SHA license.txt",
+        "licences\\big numbers licence.txt",
+        "licences\\GNU General Public License.txt"
+      ],
+      "keep": ["docs\\LuaSocket_license.txt", "docs\\re.html"]
+    }
+  ],
+  "notices": [
+    {
+      "name": "MUSHclient 5.07",
+      "texts": ["licences\\MUSHclient licence.txt", "license.txt", "licences\\README.txt"]
+    },
+    { "name": "FIGlet", "texts": ["licences\\FIGlet licence.txt"] },
+    { "name": "LuaJSON", "texts": ["licences\\JSON licence.txt"] },
+    { "name": "Lua", "texts": ["licences\\Lua licence.txt"] },
+    { "name": "Lua Colors", "texts": ["licences\\Lua Colors licence.txt"] },
+    { "name": "LuaCOM", "texts": ["licences\\LuaCOM licence.txt"] },
+    { "name": "LuaSocket", "texts": ["docs\\LuaSocket_license.txt", "licences\\Luasocket licence.txt"] }
+  ]
+}

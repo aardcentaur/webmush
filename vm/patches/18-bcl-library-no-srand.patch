@@ -1,0 +1,35 @@
+Copyright (c) 2026 aardcentaur
+SPDX-License-Identifier: MIT
+The context lines of this patch belong to bc 7.1.0 (Copyright Gavin D. Howard and contributors), under its own BSD-2-Clause licence.
+
+WebMUSH VM patch 18 -- bc's library (bcl): bcl_init leaves the C library's
+  random-number seed alone
+
+Applies to: bc 7.1.0 (Gavin D. Howard), src/library.c, library build
+  (BC_ENABLE_LIBRARY=1, which always has BC_ENABLE_EXTRA_MATH=1)
+What: bcl_init() no longer calls srand((unsigned int) time(NULL)) (one line
+  and its comment removed); its own random-number generator is still set up
+  by bc_rand_init().
+Why: rand() and srand() hold one sequence for the whole program, and Lua's
+  math.random and math.randomseed use that sequence. Seeding it from the
+  clock when the bc library starts would change the numbers every script in
+  the module gets from math.random. The seed was only a fallback for bc's
+  own generator when /dev/urandom and /dev/random cannot be read, and that
+  generator is reached only through bcl's random-number functions
+  (bcl_irand, bcl_frand, bcl_rand_* and the like), which the bc library for
+  Lua does not call. Building without BC_ENABLE_EXTRA_MATH would also leave
+  the call out, but bc's configure script always turns it on for the
+  library, and the library does not compile without it (library.c calls
+  bc_num_lshift, bc_num_placesReq and others outside any test of it).
+Apply: from the scratch source root with  patch -p1 -F0
+--- a/bc-7.1.0/src/library.c
++++ b/bc-7.1.0/src/library.c
+@@ -219,8 +219,6 @@
+ 
+ #if BC_ENABLE_EXTRA_MATH
+ 
+-	// We need to seed this in case /dev/random and /dev/urandom don't work.
+-	srand((unsigned int) time(NULL));
+ 	bc_rand_init(&vm->rng);
+ 
+ #endif // BC_ENABLE_EXTRA_MATH

@@ -1,0 +1,16 @@
+{
+  "edition": {
+    "name": "WebMUSH Test Edition",
+    "license": "an invented test license",
+    "licenseFile": "COPYING.txt",
+    "source": "https://example.org/webmush-source"
+  },
+  "client": {
+    "target": "testmud",
+    "title": "Test MUD",
+    "world": "worlds\\Test MUD.mcl",
+    "skipPlugins": ["Skipped_Plugin.xml", "Other Plugin.xml"],
+    "maskTypingDefault": true
+  },
+  "proxy": { "listen": "127.0.0.1:8799" }
+}

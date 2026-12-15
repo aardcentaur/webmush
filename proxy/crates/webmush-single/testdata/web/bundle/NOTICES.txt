@@ -1,0 +1,19 @@
+FILES PRELOADED IN THIS BUILD
+=============================
+
+WebMUSH Test Edition is licensed under an invented test license.
+
+WebMUSH's own source code is under the MIT license.
+
+This program comes with no warranty. You may redistribute it under the terms of
+an invented test license, reproduced below.
+
+Source code: https://example.org/webmush-source
+
+
+-------------------------------------------------------------------------------
+An Invented Work
+-------------------------------------------------------------------------------
+
+An invented license text for the single-MUD binary's tests. It grants nothing
+and binds no one.

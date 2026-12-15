@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="iso-8859-1"?>
+<!DOCTYPE muclient>
+<!-- The world of the self-running test page. Its site is the proxy's target
+     name for the fake MUD that `make serve` starts; the port is not used,
+     because the proxy, not the browser, knows the MUD's address. -->
+<muclient>
+<world defaults="y" id="5ce1e7000000000000000001" name="Skeleton MUD"
+ site="skeleton" port="4000"
+ enable_scripts="y" script_language="Lua"
+ enable_triggers="y" enable_aliases="y" enable_timers="y" />
+<include name="skeleton.xml" plugin="y" />
+<include name="skeleton-second.xml" plugin="y" />
+</muclient>

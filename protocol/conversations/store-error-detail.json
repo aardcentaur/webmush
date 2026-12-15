@@ -1,0 +1,92 @@
+{
+  "format": "webmush-conversation",
+  "protocol": 1,
+  "name": "store-error-detail",
+  "covers": "a file request the browser's storage failed: the error's plain sentence for the player, and what the engine logged about it as the error's detail",
+  "steps": [
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "start",
+        "stopSignal": {
+          "$shared": 12
+        },
+        "answerWindow": {
+          "$shared": 65600
+        },
+        "servedFrom": "https://webmush.example/",
+        "found": {
+          "crossOriginIsolated": true,
+          "privateFileSystem": true,
+          "workers": true
+        },
+        "page": {
+          "output": {
+            "width": 1024,
+            "height": 640,
+            "columns": 120,
+            "rows": 36
+          },
+          "font": {
+            "family": "monospace",
+            "size": 14,
+            "charWidth": 8,
+            "lineHeight": 17
+          },
+          "focused": true,
+          "colourScheme": "dark",
+          "devicePixelRatio": 2
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "ready",
+        "worlds": [],
+        "degraded": []
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "request",
+        "id": 1,
+        "request": {
+          "op": "exportZip",
+          "folder": {
+            "$bytes": ""
+          },
+          "layers": "player"
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "log",
+        "level": "error",
+        "text": "the browser's storage failed (exportZip): NotReadableError: the file could not be read (reading file 12 of the backend, 3 handles open)"
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "reply",
+        "id": 1,
+        "op": "exportZip",
+        "outcome": "error",
+        "error": {
+          "code": "failed",
+          "message": "The browser's storage could not read or write the file.",
+          "detail": "the browser's storage failed (exportZip): NotReadableError: the file could not be read (reading file 12 of the backend, 3 handles open)"
+        }
+      }
+    }
+  ]
+}

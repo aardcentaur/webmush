@@ -1,0 +1,118 @@
+{
+  "about": [
+    "Third-party source code WebMUSH uses that no package manager tracks, with its license.",
+    "Crates are checked by cargo deny and npm packages by their lockfile, both against",
+    "the `allow` list of proxy/deny.toml, which is also the list for these entries.",
+    "tools/lint/licenses.mjs fails when an entry's license is not allowed and the entry",
+    "has no `approved` note, or when a file in a vendor/, third_party/ or third-party/",
+    "folder is not covered by an entry's `paths`."
+  ],
+  "entries": [
+    {
+      "name": "MUSHclient",
+      "version": "5.07",
+      "license": "LicenseRef-MUSHclient",
+      "approved": "MUSHclient's license note, external/mushclient/licences/MUSHclient licence.txt, reproduced in THIRD_PARTY_NOTICES.txt.",
+      "use": "behavioural specification; code may be ported with its notice kept. Source in external/mushclient, outside version control."
+    },
+    {
+      "name": "Lua",
+      "version": "5.1.4",
+      "license": "MIT",
+      "use": "compiled into the VM module (vm/)."
+    },
+    {
+      "name": "LuaBitOp",
+      "version": "1.0.3",
+      "license": "MIT",
+      "use": "compiled into the VM module (vm/): the bit library."
+    },
+    {
+      "name": "PCRE",
+      "version": "8.45",
+      "license": "BSD-3-Clause",
+      "use": "compiled into the VM module (vm/)."
+    },
+    {
+      "name": "SQLite",
+      "version": "3.50.1",
+      "license": "blessing",
+      "use": "compiled into the VM module (vm/)."
+    },
+    {
+      "name": "zlib",
+      "version": "1.3.1",
+      "license": "Zlib",
+      "use": "compiled into the VM module (vm/)."
+    },
+    {
+      "name": "libpng",
+      "version": "1.6.37",
+      "license": "libpng-2.0",
+      "use": "compiled into the VM module (vm/)."
+    },
+    {
+      "name": "lpeg",
+      "version": "1.0.0",
+      "license": "MIT",
+      "use": "compiled into the VM module (vm/)."
+    },
+    {
+      "name": "lrexlib",
+      "version": "as shipped with MUSHclient 5.07",
+      "license": "MIT",
+      "use": "compiled into the VM module (vm/)."
+    },
+    {
+      "name": "lsqlite3",
+      "version": "as shipped with MUSHclient 5.07",
+      "license": "MIT",
+      "use": "compiled into the VM module (vm/)."
+    },
+    {
+      "name": "MUSHclient C helpers for Lua (bit, bc, hashing, compression)",
+      "version": "5.07",
+      "license": "LicenseRef-MUSHclient",
+      "approved": "MUSHclient's own helpers carry MUSHclient's license note, as the MUSHclient entry says.",
+      "use": "compiled into the VM module (vm/): MUSHclient's bit functions (bits.c), the utils hashing and compression functions (lua_compress.c, with SHS from shs.c) and the Mersenne Twister (mt19937ar.c). MD5 and SHA-256 do not come with it: they are the two public-domain sources below. Of the bc pieces, portions of lbc.c (public domain) are in the VM's bc binding (vm/src/lbc_bcl.c); number.c, number.h and bcconfig.h, the GNU bc number code, are not compiled into anything. Each bundled piece has its own license file in MUSHclient's licences/ folder; confirm each before shipping."
+    },
+    {
+      "name": "MD5 (Alexander Peslyak, public domain)",
+      "version": "written 2001; md5.c sha256 0eb851f59869e6e4e23ccbaff30ba1874c1a0e5a00d3cfef7529561dfcee2550, md5.h sha256 2f7fd79f1a8ec20e8f7febccbc445eddc25a654f4d6503f289561178e5aea781",
+      "license": "LicenseRef-PublicDomain",
+      "approved": "Public domain: the files' header says no copyright is claimed and the software is placed in the public domain, and, should that be void, grants redistribution and use in source and binary forms, with or without modification, with no warranty. Accepted for this project.",
+      "use": "compiled into the VM module (vm/): utils.md5. From openwall.info/wiki/people/solar/software/public-domain-source-code/md5; source in the repository's third_party/openwall-md5 folder, compiled unchanged.",
+      "paths": [
+        "third_party/openwall-md5"
+      ]
+    },
+    {
+      "name": "SHA-256 (Brad Conte, crypto-algorithms, public domain)",
+      "version": "sha256.c sha256 4cbc93d30c28cee2a056d6f52cbce6e66ff9450f1d712ee4f59761b9b4486fad, sha256.h sha256 a946e621775fd8251624e77d19f25407c4b6074ab780027e5797b77c7acf79b5",
+      "license": "LicenseRef-PublicDomain",
+      "approved": "Public domain: the files' headers leave the copyright line empty and present the code as is, without any guarantees; the README.md beside them releases the code into the public domain free of any restrictions. Accepted for this project.",
+      "use": "compiled into the VM module (vm/): utils.sha256. From Brad Conte's crypto-algorithms (github.com/B-Con/crypto-algorithms); source and its README.md in the repository's third_party/crypto-algorithms folder, compiled unchanged.",
+      "paths": [
+        "third_party/crypto-algorithms"
+      ]
+    },
+    {
+      "name": "bc (Gavin D. Howard)",
+      "version": "7.1.0",
+      "license": "BSD-2-Clause AND MIT",
+      "use": "compiled into the VM module (vm/): the number code behind the bc library."
+    },
+    {
+      "name": "Emscripten",
+      "version": "7.0.3",
+      "license": "MIT OR NCSA",
+      "use": "toolchain in .toolchain/ (not tracked); its JavaScript runtime glue ships inside the VM build output."
+    },
+    {
+      "name": "Tabler Icons",
+      "version": "3.57.0",
+      "license": "MIT",
+      "use": "toolbar and menu icons, as path data in ui/icons.ts"
+    }
+  ]
+}

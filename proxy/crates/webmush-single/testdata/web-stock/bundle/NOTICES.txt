@@ -1,0 +1,10 @@
+FILES PRELOADED IN THIS BUILD
+=============================
+
+
+-------------------------------------------------------------------------------
+An Invented Preloaded Work
+-------------------------------------------------------------------------------
+
+An invented notice for a preloaded file of the single-MUD binary's tests. It
+grants nothing and binds no one.

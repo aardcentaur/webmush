@@ -1,0 +1,145 @@
+Copyright (c) 2026 aardcentaur
+SPDX-License-Identifier: MIT
+The context lines of this patch belong to LPeg 1.0.0 (Copyright Lua.org, PUC-Rio), under its own MIT licence.
+
+WebMUSH VM patch 13 -- lpeg 1.0.0 lpcap.c, lpcap.h: a limit on nested
+captures, set at start-up (default 200)
+
+Applies to: lpeg 1.0.0 (MUSHclient 5.07's copy), scripting/lpeg/lpcap.c and
+  lpcap.h (CRLF files), after patch 11
+What: a limit on levels of nested captures, the variable
+  webmush_lpeg_maxreclevel, default 200 (the limit lpeg 1.1.0 has). One level
+  beyond it is the Lua error "subcapture nesting too deep" (the message
+  lpeg 1.1.0 is reported to give), raised before anything of that level is
+  pushed; the match fails and the state is unharmed. Setter
+  webmush_set_lpeg_maxreclevel (clamped to 1..100,000) and getter
+  webmush_get_lpeg_maxreclevel; WebMUSH's vm.c calls the setter only before
+  the first Lua state exists.
+Why: lpeg 1.0.0 evaluates captures by recursion, one C frame per level of
+  nesting with a luaL_Buffer of about 1 KB, and has no limit: about 3,900
+  levels exhaust the 4 MB data stack and kill the module, and nothing a
+  script does should be able to kill it. The browser's own stack can run out
+  sooner, and by how much differs by browser engine (Safari's worker stack
+  is the shallowest), so the limit is a value the host sets at start-up
+  rather than a constant.
+Where: a counter in CapState, set to 0 where a capture evaluation starts
+  (getcaptures; runtimecap, for a match-time capture's nested captures). It
+  is raised and lowered around pushcapture (the original body is renamed
+  pushcapture_aux and wrapped), which every recursion of value captures
+  passes through (pushnestedvalues, tablecap, foldcap, functioncap, numcap,
+  querycap, backrefcap all recurse through it), and around addonestring's
+  string and substitution branches, which recurse into stringcap and substcap
+  without passing through pushcapture (Cs inside Cs, string captures inside
+  string captures). getstrcaps recurses too but at most MAXSTRCAPS (10) deep.
+  So the number of capture frames on the stack is bounded by the limit.
+Written for WebMUSH, not copied from lpeg 1.1.0: the limit and its message
+  follow 1.1.0's documented behaviour; exactly how 1.1.0 counts levels may
+  differ.
+Apply: from the scratch source root with  patch -p1 -F0
+--- a/mushclient/scripting/lpeg/lpcap.h
++++ b/mushclient/scripting/lpeg/lpcap.h
+@@ -31,6 +31,7 @@
+   int ptop;  /* index of last argument to 'match' */
+   const char *s;  /* original string */
+   int valuecached;  /* value stored in cache slot */
++  int reclevel;  /* WebMUSH: levels of nested captures being evaluated (lpcap.c, webmush_lpeg_maxreclevel) */
+ } CapState;
+ 
+ 
+--- a/mushclient/scripting/lpeg/lpcap.c
++++ b/mushclient/scripting/lpeg/lpcap.c
+@@ -27,8 +27,36 @@
+ 
+ #define pushluaval(cs)		getfromktable(cs, (cs)->cap->idx)
+ 
++/*
++** WebMUSH: a limit on lpeg's capture nesting depth. At most
++** webmush_lpeg_maxreclevel levels of nested captures are evaluated; one
++** more is the Lua error "subcapture nesting too deep". A level is one
++** active pushcapture, or one addonestring evaluating a string or
++** substitution capture: every cycle of the capture recursion passes
++** through one of the two. Each level costs a C frame with up to a 1 KB
++** luaL_Buffer; without a limit, deep nesting exhausts the stack and kills
++** the module.
++** The limit is a variable, default 200 (the limit lpeg 1.1.0 has),
++** because how much nesting the stack holds differs by browser engine. It
++** is set once at start-up, before any Lua state exists, with
++** webmush_set_lpeg_maxreclevel (clamped to 1..WEBMUSH_LPEG_LIMIT_MAX);
++** webmush_get_lpeg_maxreclevel reads it back.
++*/
++#define WEBMUSH_LPEG_LIMIT_MAX	100000
++int webmush_lpeg_maxreclevel = 200;
+ 
++void webmush_set_lpeg_maxreclevel (int n) {
++  webmush_lpeg_maxreclevel = n < 1 ? 1 : n > WEBMUSH_LPEG_LIMIT_MAX ? WEBMUSH_LPEG_LIMIT_MAX : n;
++}
++int webmush_get_lpeg_maxreclevel (void) { return webmush_lpeg_maxreclevel; }
+ 
++#define enterlevel(cs) \
++  { if (++(cs)->reclevel > webmush_lpeg_maxreclevel) \
++      luaL_error((cs)->L, "subcapture nesting too deep"); }
++#define leavelevel(cs)	((cs)->reclevel--)
++
++
++
+ /*
+ ** Put at the cache for Lua values the value indexed by 'v' in ktable
+ ** of the running pattern (if it is not there yet); returns its index.
+@@ -292,6 +320,7 @@
+   close->kind = Cclose;  /* closes the group */
+   close->s = s;
+   cs->cap = open; cs->valuecached = 0;  /* prepare capture state */
++  cs->reclevel = 0;  /* WebMUSH: nesting levels (webmush_lpeg_maxreclevel) */
+   luaL_checkstack(L, 4, "too many runtime captures");
+   pushluaval(cs);  /* push function to be called */
+   lua_pushvalue(L, SUBJIDX);  /* push original subject */
+@@ -428,10 +457,14 @@
+ static int addonestring (luaL_Buffer *b, CapState *cs, const char *what) {
+   switch (captype(cs->cap)) {
+     case Cstring:
++      enterlevel(cs);  /* WebMUSH: one level (webmush_lpeg_maxreclevel) */
+       stringcap(b, cs);  /* add capture directly to buffer */
++      leavelevel(cs);
+       return 1;
+     case Csubst:
++      enterlevel(cs);  /* WebMUSH: one level (webmush_lpeg_maxreclevel) */
+       substcap(b, cs);  /* add capture directly to buffer */
++      leavelevel(cs);
+       return 1;
+     default: {
+       lua_State *L = cs->L;
+@@ -449,10 +482,25 @@
+ 
+ 
+ /*
++** WebMUSH: pushcapture counts one level of nesting (webmush_lpeg_maxreclevel) around
++** the original function, renamed pushcapture_aux
++*/
++static int pushcapture_aux (CapState *cs);
++
++static int pushcapture (CapState *cs) {
++  int n;
++  enterlevel(cs);
++  n = pushcapture_aux(cs);
++  leavelevel(cs);
++  return n;
++}
++
++
++/*
+ ** Push all values of the current capture into the stack; returns
+ ** number of values pushed
+ */
+-static int pushcapture (CapState *cs) {
++static int pushcapture_aux (CapState *cs) {
+   lua_State *L = cs->L;
+   luaL_checkstack(L, 4, "too many captures");
+   switch (captype(cs->cap)) {
+@@ -530,6 +578,7 @@
+     CapState cs;
+     cs.ocap = cs.cap = capture; cs.L = L;
+     cs.s = s; cs.valuecached = 0; cs.ptop = ptop;
++    cs.reclevel = 0;  /* WebMUSH: nesting levels (webmush_lpeg_maxreclevel) */
+     do {  /* collect their values */
+       n += pushcapture(&cs);
+     } while (!isclosecap(cs.cap));

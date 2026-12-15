@@ -1,0 +1,442 @@
+Copyright (c) 2026 aardcentaur
+SPDX-License-Identifier: MIT
+The context lines of this patch belong to Lua 5.1.4 (Copyright Lua.org, PUC-Rio) and lsqlite3 (Copyright Tiago Dionizio, Doug Currie), under their own MIT licences.
+
+WebMUSH VM patch 09 -- Lua nesting limits set at start-up: run-time limit,
+a separate parser limit, and SQLite callbacks weighted
+
+Applies to: Lua 5.1.4 src/ldo.c, src/lparser.c, src/lundump.c; and
+  lsqlite3 (MUSHclient 5.07's copy) lsqlite/lsqlite3.c after patch 08
+What: webmush_maxccalls replaces the compiled-in LUAI_MAXCCALLS (default 200);
+  the parser counts syntax levels against its own webmush_parselimit (default
+  200; 0 = stock shared counting); every call from SQLite into Lua goes
+  through webmush_pcallcharged() and counts webmush_cbweight levels (default 2).
+  Setters: webmush_set_maxccalls, webmush_set_parselimit, webmush_set_cbweight.
+  One budget for one stack: a parse started inside a parse (a load() reader
+  that loads again) shares the enclosing parse's syntax levels, and a call
+  from SQLite into Lua on another thread than the one that called into
+  SQLite (lsqlite3 calls back on the thread that opened the database)
+  starts no lower than the caller's count plus the weight; the innermost C
+  function's thread is kept in webmush_cthread for that.
+Why: how deep C code may nest before the WebAssembly stack runs out differs
+  by browser engine (Safari's worker stack is much shallower than the
+  others'), so the limit is a value the host sets at start-up rather than a
+  constant. The parser and SQLite callbacks use more stack per level than
+  ordinary calls, so they are limited and weighted separately.
+Apply: from the scratch source root with  patch -p1 -F0, after patch 08.
+--- a/lua-5.1.4/src/ldo.c
++++ b/lua-5.1.4/src/ldo.c
+@@ -31,8 +31,59 @@
+ #include "lzio.h"
+ 
+ 
++/*
++** WebMUSH: nesting limits as variables.
++**
++** webmush_maxccalls replaces the compiled-in LUAI_MAXCCALLS (200) in
++** luaD_call and lua_resume, with the same checks: "C stack overflow" when
++** nCcalls reaches the limit, and LUA_ERRERR ("error in error handling") at
++** limit + limit/8, the extra eighth error handlers get.
++**
++** webmush_cbweight: how many levels a callback charged with
++** webmush_pcallcharged costs in total (lsqlite3 uses it for every call from
++** SQLite into Lua); 1 = no charge, i.e. stock.
++**
++** Parser state, set by f_parser for each parse and saved and restored
++** around every protected parse (so nested parses and parse errors leave the
++** outer parse's values intact):
++**   webmush_parsesep    1 = this parse counts syntax levels in
++**                      webmush_parselevels against webmush_parselimit
++**                      (lparser.c), and leaves nCcalls alone, so calls made
++**                      during the parse (a load() reader, a __gc finalizer
++**                      run by a GC step) are checked against run-time
++**                      nesting only; 0 = stock: levels in nCcalls, checked
++**                      against the run-time limit (webmush_parselimit 0).
++**   webmush_parselevels syntax levels open in this parse and any enclosing one
++**   webmush_parsebase   nCcalls when the parse began (probe builds only use it)
++** nCcalls is an unsigned short: limits are kept at or below 50000.
++*/
++#define WEBMUSH_LIMIT_MAX 50000
++int webmush_maxccalls = LUAI_MAXCCALLS;
++int webmush_cbweight = 2;
++unsigned short webmush_parsebase = 0;
++int webmush_parsesep = 0;
++int webmush_parselevels = 0;
++/* the thread of the innermost C function running, NULL outside any: set
++   around every C function call (luaD_precall) and put back by every
++   protected call when an error unwinds past it (luaD_rawrunprotected) */
++lua_State *webmush_cthread = NULL;
++extern int webmush_parselimit;  /* lparser.c */
+ 
++LUA_API void webmush_set_maxccalls (int n) {
++  webmush_maxccalls = n < 1 ? 1 : n > WEBMUSH_LIMIT_MAX ? WEBMUSH_LIMIT_MAX : n;
++}
++LUA_API int webmush_get_maxccalls (void) { return webmush_maxccalls; }
++LUA_API void webmush_set_cbweight (int w) {
++  webmush_cbweight = w < 1 ? 1 : w > 64 ? 64 : w;
++}
++LUA_API int webmush_get_cbweight (void) { return webmush_cbweight; }
+ 
++void luaD_chargeccalls (lua_State *L, int n);
++void luaD_unchargeccalls (lua_State *L, int n);
++LUA_API int webmush_pcallcharged (lua_State *L, int nargs, int nresults,
++                                 int errfunc);
++
++
+ /*
+ ** {======================================================
+ ** Error-recovery functions
+@@ -111,12 +162,14 @@
+ int luaD_rawrunprotected (lua_State *L, Pfunc f, void *ud) {
+   struct lua_longjmp lj;
+   lj.status = 0;
++  lua_State *oldcthread = webmush_cthread;  /* WebMUSH */
+   lj.previous = L->errorJmp;  /* chain new error handler */
+   L->errorJmp = &lj;
+   LUAI_TRY(L, &lj,
+     (*f)(L, ud);
+   );
+   L->errorJmp = lj.previous;  /* restore old error handler */
++  webmush_cthread = oldcthread;  /* WebMUSH: also after an error */
+   return lj.status;
+ }
+ 
+@@ -316,7 +369,12 @@
+     if (L->hookmask & LUA_MASKCALL)
+       luaD_callhook(L, LUA_HOOKCALL, -1);
+     lua_unlock(L);
+-    n = (*curr_func(L)->c.f)(L);  /* do the actual call */
++    {  /* WebMUSH: the C function's thread, for webmush_pcallcharged */
++      lua_State *oldcthread = webmush_cthread;
++      webmush_cthread = L;
++      n = (*curr_func(L)->c.f)(L);  /* do the actual call */
++      webmush_cthread = oldcthread;
++    }
+     lua_lock(L);
+     if (n < 0)  /* yielding? */
+       return PCRYIELD;
+@@ -360,6 +418,15 @@
+ }
+ 
+ 
++/* WebMUSH: the check luaD_call makes, also used by luaD_chargeccalls */
++#define checkccalls(L) { \
++  if (L->nCcalls >= webmush_maxccalls) { \
++    if (L->nCcalls == webmush_maxccalls) \
++      luaG_runerror(L, "C stack overflow"); \
++    else if (L->nCcalls >= (webmush_maxccalls + (webmush_maxccalls>>3))) \
++      luaD_throw(L, LUA_ERRERR);  /* error while handing stack error */ \
++  } }
++
+ /*
+ ** Call a function (C or Lua). The function to be called is at *func.
+ ** The arguments are on the stack, right after the function.
+@@ -367,19 +434,90 @@
+ ** function position.
+ */ 
+ void luaD_call (lua_State *L, StkId func, int nResults) {
+-  if (++L->nCcalls >= LUAI_MAXCCALLS) {
+-    if (L->nCcalls == LUAI_MAXCCALLS)
+-      luaG_runerror(L, "C stack overflow");
+-    else if (L->nCcalls >= (LUAI_MAXCCALLS + (LUAI_MAXCCALLS>>3)))
+-      luaD_throw(L, LUA_ERRERR);  /* error while handing stack error */
+-  }
++  ++L->nCcalls;
++  checkccalls(L);
+   if (luaD_precall(L, func, nResults) == PCRLUA)  /* is a Lua function? */
+     luaV_execute(L, 1);  /* call it */
+   L->nCcalls--;
+   luaC_checkGC(L);
++}
++
++
++/*
++** WebMUSH: charge `n' extra levels to nCcalls, one at a time, each with
++** luaD_call's check (so the limit cannot be stepped over), and remove them.
++** luaD_chargeccalls may raise; call it only inside a protected call, as
++** webmush_pcallcharged does. On an error, luaD_pcall restores nCcalls.
++*/
++void luaD_chargeccalls (lua_State *L, int n) {
++  for (; n > 0; n--) {
++    ++L->nCcalls;
++    checkccalls(L);
++  }
+ }
+ 
++void luaD_unchargeccalls (lua_State *L, int n) {
++  if (n > 0) L->nCcalls -= n;
++}
+ 
++
++struct ChargedCall {
++  StkId func;
++  int nresults;
++  int extra;
++};
++
++static void f_chargedcall (lua_State *L, void *ud) {
++  struct ChargedCall *c = cast(struct ChargedCall *, ud);
++  luaD_chargeccalls(L, c->extra);
++  luaD_call(L, c->func, c->nresults);
++  luaD_unchargeccalls(L, c->extra);
++}
++
++
++/*
++** WebMUSH: lua_pcall for a callback that costs more native stack than one
++** level (a call from SQLite into Lua has sqlite3VdbeExec and SQLite's own
++** frames under it). The call counts webmush_cbweight levels in total: the
++** extra (weight - 1) are charged inside the protected call, so overflowing
++** the limit gives the same error and status lua_pcall would give, and
++** luaD_pcall restores nCcalls on every error path. errfunc: 0, or a stack
++** index (not a pseudo-index).
++*/
++LUA_API int webmush_pcallcharged (lua_State *L, int nargs, int nresults,
++                                 int errfunc) {
++  struct ChargedCall c;
++  int status;
++  ptrdiff_t func;
++  lua_lock(L);
++  api_check(L, nargs+1 <= L->top - L->base);
++  if (errfunc == 0)
++    func = 0;
++  else {
++    StkId o = errfunc > 0 ? L->base + (errfunc - 1) : L->top + errfunc;
++    api_check(L, o < L->top && o >= L->base);
++    func = savestack(L, o);
++  }
++  c.func = L->top - (nargs+1);  /* function to be called */
++  c.nresults = nresults;
++  c.extra = webmush_cbweight - 1;
++  /* The browser's stack is one stack: L (the thread lsqlite3 keeps, the one
++     that opened the database) may be a thread whose own count is far below
++     that of the thread whose call into SQLite led here, the innermost C
++     function's. The callback then starts no lower than that thread's count
++     plus the weight, as if it had been called from there. */
++  if (webmush_cthread != NULL && webmush_cthread != L) {
++    int need = (int)webmush_cthread->nCcalls + webmush_cbweight - 1 - (int)L->nCcalls;
++    if (need > c.extra) c.extra = need;
++  }
++  status = luaD_pcall(L, f_chargedcall, &c, savestack(L, c.func), func);
++  if (nresults == LUA_MULTRET && L->top >= L->ci->top)
++    L->ci->top = L->top;
++  lua_unlock(L);
++  return status;
++}
++
++
+ static void resume (lua_State *L, void *ud) {
+   StkId firstArg = cast(StkId, ud);
+   CallInfo *ci = L->ci;
+@@ -419,7 +557,7 @@
+   lua_lock(L);
+   if (L->status != LUA_YIELD && (L->status != 0 || L->ci != L->base_ci))
+       return resume_error(L, "cannot resume non-suspended coroutine");
+-  if (L->nCcalls >= LUAI_MAXCCALLS)
++  if (L->nCcalls >= webmush_maxccalls)
+     return resume_error(L, "C stack overflow");
+   luai_userstateresume(L, nargs);
+   lua_assert(L->errfunc == 0);
+@@ -492,7 +630,12 @@
+   Proto *tf;
+   Closure *cl;
+   struct SParser *p = cast(struct SParser *, ud);
+-  int c = luaZ_lookahead(p->z);
++  int c;
++  /* WebMUSH: this parse's level counting (see the top of this file) */
++  webmush_parsebase = L->nCcalls;
++  webmush_parsesep = webmush_parselimit != 0;
++  /* webmush_parselevels is kept: a parse inside a parse shares its room */
++  c = luaZ_lookahead(p->z);
+   luaC_checkGC(L);
+   tf = ((c == LUA_SIGNATURE[0]) ? luaU_undump : luaY_parser)(L, p->z,
+                                                              &p->buff, p->name);
+@@ -508,10 +651,15 @@
+ int luaD_protectedparser (lua_State *L, ZIO *z, const char *name) {
+   struct SParser p;
+   int status;
++  unsigned short oldparsebase = webmush_parsebase;  /* WebMUSH: nested parses */
++  int oldparsesep = webmush_parsesep, oldparselevels = webmush_parselevels;
+   p.z = z; p.name = name;
+   luaZ_initbuffer(L, &p.buff);
+   status = luaD_pcall(L, f_parser, &p, savestack(L, L->top), L->errfunc);
+   luaZ_freebuffer(L, &p.buff);
++  webmush_parsebase = oldparsebase;  /* WebMUSH: also after an error */
++  webmush_parsesep = oldparsesep;
++  webmush_parselevels = oldparselevels;
+   return status;
+ }
+ 
+--- a/lua-5.1.4/src/lparser.c
++++ b/lua-5.1.4/src/lparser.c
+@@ -271,15 +271,50 @@
+     }
+   }
+ }
++
+ 
++/*
++** WebMUSH: the parser's own nesting limit.
++** webmush_parselimit > 0 (separate): syntax levels are counted from the start
++** of the outermost parse in webmush_parselevels (ldo.c), checked against
++** webmush_parselimit, and NOT added to nCcalls, so a chunk compiled from code
++** that is already deeply nested gets the same room as one compiled at the
++** top level, and a call made during the parse (a load() reader, a __gc
++** finalizer) is checked against run-time nesting only.
++** webmush_parselimit 0 (shared): levels go into nCcalls and are checked
++** against the run-time limit webmush_maxccalls: stock Lua 5.1 behaviour.
++** The mode is fixed for each parse by f_parser (webmush_parsesep).
++** webmush_parse_probe: a no-op unless the build defines it (probe builds
++** record the depth reached).
++*/
++extern int webmush_maxccalls;
++extern int webmush_parsesep, webmush_parselevels;
++int webmush_parselimit = 200;
+ 
++LUA_API void webmush_set_parselimit (int n) {
++  webmush_parselimit = n < 0 ? 0 : n > 50000 ? 50000 : n;
++}
++LUA_API int webmush_get_parselimit (void) { return webmush_parselimit; }
++
++/* syntax levels still available in this parse */
++#define parseroom(L) (webmush_parsesep ? webmush_parselimit - webmush_parselevels \
++                                      : webmush_maxccalls - (L)->nCcalls)
++
++#ifndef webmush_parse_probe
++#define webmush_parse_probe(L)	((void)0)
++#endif
++
+ static void enterlevel (LexState *ls) {
+-  if (++ls->L->nCcalls > LUAI_MAXCCALLS)
++  if (webmush_parsesep) ++webmush_parselevels;
++  else ++ls->L->nCcalls;
++  webmush_parse_probe(ls->L);
++  if (parseroom(ls->L) < 0)
+ 	luaX_lexerror(ls, "chunk has too many syntax levels", 0);
+ }
+ 
+ 
+-#define leavelevel(ls)	((ls)->L->nCcalls--)
++#define leavelevel(ls)	(webmush_parsesep ? (void)webmush_parselevels-- \
++                                         : (void)(ls)->L->nCcalls--)
+ 
+ 
+ static void enterblock (FuncState *fs, BlockCnt *bl, lu_byte isbreakable) {
+@@ -938,7 +973,7 @@
+     primaryexp(ls, &nv.v);
+     if (nv.v.k == VLOCAL)
+       check_conflict(ls, lh, &nv.v);
+-    luaY_checklimit(ls->fs, nvars, LUAI_MAXCCALLS - ls->L->nCcalls,
++    luaY_checklimit(ls->fs, nvars, parseroom(ls->L),
+                     "variables in assignment");
+     assignment(ls, &nv, nvars+1);
+   }
+--- a/lua-5.1.4/src/lundump.c
++++ b/lua-5.1.4/src/lundump.c
+@@ -158,10 +158,19 @@
+  for (i=0; i<n; i++) f->upvalues[i]=LoadString(S);
+ }
+ 
++/* WebMUSH: function nesting in a binary chunk is
++   counted like syntax nesting in lparser.c: in webmush_parselevels against
++   webmush_parselimit when the separate parser limit is on (nCcalls left
++   alone), else in nCcalls against the run-time limit (stock) */
++extern int webmush_maxccalls, webmush_parselimit, webmush_parsesep, webmush_parselevels;
++#define undumpenter(L) (webmush_parsesep ? ++webmush_parselevels > webmush_parselimit \
++                                        : ++(L)->nCcalls > webmush_maxccalls)
++#define undumpleave(L) (webmush_parsesep ? (void)webmush_parselevels-- : (void)(L)->nCcalls--)
++
+ static Proto* LoadFunction(LoadState* S, TString* p)
+ {
+  Proto* f;
+- if (++S->L->nCcalls > LUAI_MAXCCALLS) error(S,"code too deep");
++ if (undumpenter(S->L)) error(S,"code too deep");
+  f=luaF_newproto(S->L);
+  setptvalue2s(S->L,S->L->top,f); incr_top(S->L);
+  f->source=LoadString(S); if (f->source==NULL) f->source=p;
+@@ -176,7 +185,7 @@
+  LoadDebug(S,f);
+  IF (!luaG_checkcode(f), "bad code");
+  S->L->top--;
+- S->L->nCcalls--;
++ undumpleave(S->L);
+  return f;
+ }
+ 
+--- a/mushclient/lsqlite/lsqlite3.c
++++ b/mushclient/lsqlite/lsqlite3.c
+@@ -48,6 +48,11 @@
+ 
+ #include "..\sqlite3\sqlite3.h"
+ 
++/* WebMUSH: every call from SQLite into Lua goes through
++   webmush_pcallcharged (patched ldo.c) instead of lua_pcall, so it counts
++   webmush_cbweight levels of nesting (default 2) instead of one. */
++LUA_API int webmush_pcallcharged (lua_State *L, int nargs, int nresults, int errfunc);
++
+ /* WebMUSH: SQLite's expression depth for every database this library
+    opens (sqlite3_limit SQLITE_LIMIT_EXPR_DEPTH); 0 = leave SQLite's default
+    (1000). Set at start-up per engine: 249 Chromium, 437 Firefox, 79 Safari;
+@@ -973,7 +978,7 @@
+     /* set context */
+     ctx->ctx = context;
+ 
+-    if (lua_pcall(L, argc + 1, 0, 0)) {
++    if (webmush_pcallcharged(L, argc + 1, 0, 0)) {
+         const char *errmsg = lua_tostring(L, -1);
+         int size = lua_strlen(L, -1);
+         sqlite3_result_error(context, errmsg, size);
+@@ -1016,7 +1021,7 @@
+     /* set context */
+     ctx->ctx = context;
+ 
+-    if (lua_pcall(L, 1, 0, 0)) {
++    if (webmush_pcallcharged(L, 1, 0, 0)) {
+         sqlite3_result_error(context, lua_tostring(L, -1), -1);
+     }
+ 
+@@ -1129,7 +1134,7 @@
+     lua_rawgeti(L,LUA_REGISTRYINDEX,co->ref);
+     lua_pushlstring(L,p1,l1);
+     lua_pushlstring(L,p2,l2);
+-    if (lua_pcall(L,2,1,0)==0) res=(int)lua_tonumber(L,-1);
++    if (webmush_pcallcharged(L,2,1,0)==0) res=(int)lua_tonumber(L,-1);
+     lua_pop(L,1);
+     return res;
+ }
+@@ -1185,7 +1190,7 @@
+     lua_pushstring(L, sql); /* traced sql statement */
+ 
+     /* call lua function */
+-    lua_pcall(L, 2, 0, 0);
++    webmush_pcallcharged(L, 2, 0, 0);
+     /* ignore any error generated by this function */
+ 
+     lua_settop(L, top);
+@@ -1244,7 +1249,7 @@
+     lua_rawgeti(L, LUA_REGISTRYINDEX, db->progress_udata);
+ 
+     /* call lua function */
+-    if (!lua_pcall(L, 1, 1, 0))
++    if (!webmush_pcallcharged(L, 1, 1, 0))
+         result = lua_toboolean(L, -1);
+ 
+     lua_settop(L, top);
+@@ -1313,7 +1318,7 @@
+     lua_pushnumber(L, tries);
+ 
+     /* call lua function */
+-    if (!lua_pcall(L, 2, 1, 0))
++    if (!webmush_pcallcharged(L, 2, 1, 0))
+         retry = lua_toboolean(L, -1);
+ 
+     lua_settop(L, top);
+@@ -1406,7 +1411,7 @@
+     }
+ 
+     /* call lua function */
+-    if (!lua_pcall(L, 4, 1, 0)) {
++    if (!webmush_pcallcharged(L, 4, 1, 0)) {
+         if (lua_isnumber(L, -1))
+             result = lua_tonumber(L, -1);
+     }

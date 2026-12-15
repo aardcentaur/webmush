@@ -1,0 +1,246 @@
+{
+  "format": "webmush-conversation",
+  "protocol": 1,
+  "name": "folder-dropped",
+  "covers": "a folder dropped on the Plugins tab: each file sent with the folder it sat in, planned and imported into the plugins folder without the folder itself",
+  "steps": [
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "start",
+        "stopSignal": {
+          "$shared": 12
+        },
+        "answerWindow": {
+          "$shared": 65600
+        },
+        "servedFrom": "https://webmush.example/",
+        "found": {
+          "crossOriginIsolated": true,
+          "privateFileSystem": true,
+          "workers": true
+        },
+        "page": {
+          "output": {
+            "width": 1024,
+            "height": 640,
+            "columns": 120,
+            "rows": 36
+          },
+          "font": {
+            "family": "monospace",
+            "size": 14,
+            "charWidth": 8,
+            "lineHeight": 17
+          },
+          "focused": true,
+          "colourScheme": "dark",
+          "devicePixelRatio": 2
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "ready",
+        "worlds": [],
+        "degraded": []
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "request",
+        "id": 1,
+        "request": {
+          "op": "planImport",
+          "folder": {
+            "$bytes": "worlds\\plugins"
+          },
+          "files": [
+            {
+              "name": {
+                "$bytes": "Some_Plugin.xml"
+              },
+              "data": {
+                "$bytes": "<muclient/>"
+              },
+              "folder": {
+                "$bytes": "Some_Plugin"
+              }
+            },
+            {
+              "name": {
+                "$bytes": "a.lua"
+              },
+              "data": {
+                "$bytes": "return 1"
+              },
+              "folder": {
+                "$bytes": "Some_Plugin\\modules"
+              }
+            },
+            {
+              "name": {
+                "$bytes": "c.wav"
+              },
+              "data": {
+                "$bytes": "RIFF"
+              },
+              "folder": {
+                "$bytes": "Some_Plugin\\sounds"
+              }
+            }
+          ],
+          "dropTopFolder": true
+        }
+      },
+      "note": "the player dropped the folder Some_Plugin; the page walked it"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "reply",
+        "id": 1,
+        "op": "planImport",
+        "outcome": "ok",
+        "result": {
+          "files": [
+            {
+              "source": {
+                "$bytes": "Some_Plugin\\Some_Plugin.xml"
+              },
+              "target": {
+                "$bytes": "C:\\MUSHclient\\worlds\\plugins\\Some_Plugin.xml"
+              },
+              "status": "new",
+              "reason": null,
+              "size": 11
+            },
+            {
+              "source": {
+                "$bytes": "Some_Plugin\\modules\\a.lua"
+              },
+              "target": {
+                "$bytes": "C:\\MUSHclient\\worlds\\plugins\\modules\\a.lua"
+              },
+              "status": "new",
+              "reason": null,
+              "size": 8
+            },
+            {
+              "source": {
+                "$bytes": "Some_Plugin\\sounds\\c.wav"
+              },
+              "target": {
+                "$bytes": "C:\\MUSHclient\\worlds\\plugins\\sounds\\c.wav"
+              },
+              "status": "new",
+              "reason": null,
+              "size": 4
+            }
+          ],
+          "folders": [
+            {
+              "$bytes": "C:\\MUSHclient\\worlds\\plugins\\modules"
+            },
+            {
+              "$bytes": "C:\\MUSHclient\\worlds\\plugins\\sounds"
+            }
+          ],
+          "topFolders": [
+            {
+              "zip": {
+                "$bytes": ""
+              },
+              "folder": {
+                "$bytes": "Some_Plugin"
+              },
+              "dropped": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "request",
+        "id": 2,
+        "request": {
+          "op": "importFiles",
+          "folder": {
+            "$bytes": "worlds\\plugins"
+          },
+          "files": [
+            {
+              "name": {
+                "$bytes": "Some_Plugin.xml"
+              },
+              "data": {
+                "$bytes": "<muclient/>"
+              },
+              "folder": {
+                "$bytes": "Some_Plugin"
+              }
+            },
+            {
+              "name": {
+                "$bytes": "a.lua"
+              },
+              "data": {
+                "$bytes": "return 1"
+              },
+              "folder": {
+                "$bytes": "Some_Plugin\\modules"
+              }
+            },
+            {
+              "name": {
+                "$bytes": "c.wav"
+              },
+              "data": {
+                "$bytes": "RIFF"
+              },
+              "folder": {
+                "$bytes": "Some_Plugin\\sounds"
+              }
+            }
+          ],
+          "replace": [],
+          "dropTopFolder": true
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "reply",
+        "id": 2,
+        "op": "importFiles",
+        "outcome": "ok",
+        "result": {
+          "written": [
+            {
+              "$bytes": "C:\\MUSHclient\\worlds\\plugins\\Some_Plugin.xml"
+            },
+            {
+              "$bytes": "C:\\MUSHclient\\worlds\\plugins\\modules\\a.lua"
+            },
+            {
+              "$bytes": "C:\\MUSHclient\\worlds\\plugins\\sounds\\c.wav"
+            }
+          ],
+          "kept": [],
+          "failed": []
+        }
+      }
+    }
+  ]
+}

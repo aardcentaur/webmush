@@ -1,0 +1,519 @@
+{
+  "format": "webmush-conversation",
+  "protocol": 1,
+  "name": "log-session",
+  "covers": "File > Log Session: the dialog's start, the log opened as asked and told to the page, Wrap Output and No Command Echo from the menu, the log closed, a file already there not replaced unasked, a file that cannot be opened, and the log file read for its download when the connection closed",
+  "steps": [
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "start",
+        "stopSignal": {
+          "$shared": 12
+        },
+        "answerWindow": {
+          "$shared": 65600
+        },
+        "servedFrom": "https://webmush.example/",
+        "found": {
+          "crossOriginIsolated": true,
+          "privateFileSystem": true,
+          "workers": true
+        },
+        "page": {
+          "output": {
+            "width": 1024,
+            "height": 640,
+            "columns": 120,
+            "rows": 36
+          },
+          "font": {
+            "family": "monospace",
+            "size": 14,
+            "charWidth": 8,
+            "lineHeight": 17
+          },
+          "focused": true,
+          "colourScheme": "dark",
+          "devicePixelRatio": 2
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "ready",
+        "worlds": [
+          {
+            "file": {
+              "$bytes": "worlds\\Example.mcl"
+            },
+            "name": {
+              "$bytes": "Example MUD"
+            },
+            "target": {
+              "$bytes": "example"
+            }
+          }
+        ],
+        "degraded": []
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "openWorld",
+        "file": {
+          "$bytes": "worlds\\Example.mcl"
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "opening",
+          "file": {
+            "$bytes": "worlds\\Example.mcl"
+          },
+          "progress": "loading plugins"
+        },
+        "connection": {
+          "state": "disconnected"
+        },
+        "lines": 0
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "open",
+          "file": {
+            "$bytes": "worlds\\Example.mcl"
+          },
+          "name": {
+            "$bytes": "Example MUD"
+          },
+          "encoding": "windows-1252"
+        },
+        "connection": {
+          "state": "disconnected"
+        },
+        "lines": 0
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "effect",
+        "effect": {
+          "effect": "logFile",
+          "open": false,
+          "path": {
+            "$bytes": ""
+          }
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "effect",
+        "effect": {
+          "effect": "wrapOutput",
+          "on": true
+        }
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "request",
+        "id": 1,
+        "request": {
+          "op": "logSession"
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "reply",
+        "id": 1,
+        "op": "logSession",
+        "outcome": "ok",
+        "result": {
+          "raw": false,
+          "lines": 12,
+          "append": false,
+          "worldName": true,
+          "preamble": {
+            "$bytes": ""
+          },
+          "output": true,
+          "commands": false,
+          "notes": false,
+          "name": {
+            "$bytes": "C:\\MUSHclient\\logs\\Example MUD log.txt"
+          }
+        }
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "request",
+        "id": 2,
+        "request": {
+          "op": "openLog",
+          "name": {
+            "$bytes": "C:\\MUSHclient\\logs\\Example MUD log.txt"
+          },
+          "append": false,
+          "lines": 12,
+          "linesThen": 12,
+          "worldName": true,
+          "preamble": {
+            "$bytes": "Tonight's raid"
+          },
+          "output": true,
+          "commands": true,
+          "notes": false,
+          "replace": false
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "effect",
+        "effect": {
+          "effect": "logFile",
+          "open": true,
+          "path": {
+            "$bytes": "C:\\MUSHclient\\logs\\Example MUD log.txt"
+          }
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "reply",
+        "id": 2,
+        "op": "openLog",
+        "outcome": "ok",
+        "result": {
+          "opened": true,
+          "path": {
+            "$bytes": "C:\\MUSHclient\\logs\\Example MUD log.txt"
+          }
+        }
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "connect"
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "open",
+          "file": {
+            "$bytes": "worlds\\Example.mcl"
+          },
+          "name": {
+            "$bytes": "Example MUD"
+          },
+          "encoding": "windows-1252"
+        },
+        "connection": {
+          "state": "connecting"
+        },
+        "lines": 0
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "open",
+          "file": {
+            "$bytes": "worlds\\Example.mcl"
+          },
+          "name": {
+            "$bytes": "Example MUD"
+          },
+          "encoding": "windows-1252"
+        },
+        "connection": {
+          "state": "connected",
+          "since": 1796000000000
+        },
+        "lines": 0
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "pageCommand",
+        "command": "WrapOutput"
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "effect",
+        "effect": {
+          "effect": "wrapOutput",
+          "on": false
+        }
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "pageCommand",
+        "command": "NoCommandEcho"
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "effect",
+        "effect": {
+          "effect": "noEcho",
+          "on": false,
+          "player": true
+        }
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "pageCommand",
+        "command": "NoCommandEcho"
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "effect",
+        "effect": {
+          "effect": "noEcho",
+          "on": false
+        }
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "request",
+        "id": 3,
+        "request": {
+          "op": "closeLog"
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "effect",
+        "effect": {
+          "effect": "logFile",
+          "open": false,
+          "path": {
+            "$bytes": "C:\\MUSHclient\\logs\\Example MUD log.txt"
+          }
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "reply",
+        "id": 3,
+        "op": "closeLog",
+        "outcome": "ok",
+        "result": {}
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "request",
+        "id": 4,
+        "request": {
+          "op": "openLog",
+          "name": {
+            "$bytes": "C:\\MUSHclient\\logs\\Example MUD log.txt"
+          },
+          "append": false,
+          "lines": 0,
+          "linesThen": 40,
+          "worldName": false,
+          "preamble": {
+            "$bytes": ""
+          },
+          "output": true,
+          "commands": true,
+          "notes": false,
+          "replace": false
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "reply",
+        "id": 4,
+        "op": "openLog",
+        "outcome": "ok",
+        "result": {
+          "opened": false,
+          "path": {
+            "$bytes": "C:\\MUSHclient\\logs\\Example MUD log.txt"
+          }
+        }
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "request",
+        "id": 5,
+        "request": {
+          "op": "openLog",
+          "name": {
+            "$bytes": "nowhere\\x.txt"
+          },
+          "append": false,
+          "lines": 0,
+          "linesThen": 40,
+          "worldName": false,
+          "preamble": {
+            "$bytes": ""
+          },
+          "output": true,
+          "commands": true,
+          "notes": false,
+          "replace": false
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "reply",
+        "id": 5,
+        "op": "openLog",
+        "outcome": "error",
+        "error": {
+          "code": "failed",
+          "message": "Unable to open log file \"nowhere\\x.txt\""
+        }
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "disconnect"
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "open",
+          "file": {
+            "$bytes": "worlds\\Example.mcl"
+          },
+          "name": {
+            "$bytes": "Example MUD"
+          },
+          "encoding": "windows-1252"
+        },
+        "connection": {
+          "state": "closed",
+          "reason": {
+            "kind": "client-closed",
+            "code": 1000
+          },
+          "at": 1796000060000
+        },
+        "lines": 0
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "request",
+        "id": 6,
+        "request": {
+          "op": "exportFile",
+          "path": {
+            "$bytes": "C:\\MUSHclient\\logs\\Example MUD log.txt"
+          }
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "reply",
+        "id": 6,
+        "op": "exportFile",
+        "outcome": "ok",
+        "result": {
+          "name": {
+            "$bytes": "Example MUD log.txt"
+          },
+          "data": {
+            "$bytes": "Tonight's raid\r\n"
+          }
+        }
+      }
+    }
+  ]
+}

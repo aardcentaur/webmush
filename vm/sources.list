@@ -1,0 +1,83 @@
+# vm/sources.list -- every pristine input file of the VM build, by library.
+# "<group> <glob relative to the repository root>". vm/tools/record-checksums.sh
+# expands this into vm/sources.sha256; vm/build.sh copies exactly the files in
+# vm/sources.sha256 (verified) into its scratch tree and reads nothing else from
+# external/ or third_party/. external/ is outside version control (`make
+# external` fills it); third_party/ is part of the repository.
+#
+# Lua 5.1.4 (lua.org), core and standard libraries
+lua external/lua-5.1.4/COPYRIGHT
+lua external/lua-5.1.4/src/*.c
+lua external/lua-5.1.4/src/*.h
+# LuaBitOp 1.0.3 (bitop.luajit.org)
+bitop external/LuaBitOp-1.0.3/README
+bitop external/LuaBitOp-1.0.3/bit.c
+# The Lua 5.1 test suite (lua5.1-tests), read by the tests only
+luatests external/lua5.1-tests/*.lua
+luatests external/lua5.1-tests/README
+luatests external/lua5.1-tests/etc/*
+luatests external/lua5.1-tests/libs/*.c
+luatests external/lua5.1-tests/libs/makefile
+# MUSHclient 5.07 source: its Lua headers (its own luaconf.h, used by its
+# C helpers), its C helpers, and its bundled library copies
+mushclient external/mushclient/lua.h
+mushclient external/mushclient/luaconf.h
+mushclient external/mushclient/lauxlib.h
+mushclient external/mushclient/lualib.h
+mushclient external/mushclient/forcelib.h
+mushclient external/mushclient/licences/MUSHclient*licence.txt
+mushclient external/mushclient/scripting/bits.c
+mushclient external/mushclient/scripting/lua_compress.c
+mushclient external/mushclient/scripting/shs.c
+mushclient external/mushclient/scripting/shs.h
+mushclient external/mushclient/scripting/mt19937ar.c
+mushclient external/mushclient/scripting/lrexlib.c
+# bc 7.1.0 (Gavin D. Howard; github.com/gavinhoward/bc, the tag 7.1.0, a git
+# checkout of the commit 70c51d95e02d20fc3fc82791dc3f1aa0e9d47f0d):
+# the library form of its number code (bcl), under the module's `bc` library.
+# Only the sources the library build compiles, and the headers they include.
+bcl external/gavinhoward-bc/LICENSE.md
+bcl external/gavinhoward-bc/src/data.c
+bcl external/gavinhoward-bc/src/library.c
+bcl external/gavinhoward-bc/src/num.c
+bcl external/gavinhoward-bc/src/rand.c
+bcl external/gavinhoward-bc/src/vector.c
+bcl external/gavinhoward-bc/src/vm.c
+bcl external/gavinhoward-bc/include/args.h
+bcl external/gavinhoward-bc/include/bc.h
+bcl external/gavinhoward-bc/include/bcl.h
+bcl external/gavinhoward-bc/include/dc.h
+bcl external/gavinhoward-bc/include/history.h
+bcl external/gavinhoward-bc/include/lang.h
+bcl external/gavinhoward-bc/include/lex.h
+bcl external/gavinhoward-bc/include/library.h
+bcl external/gavinhoward-bc/include/num.h
+bcl external/gavinhoward-bc/include/opt.h
+bcl external/gavinhoward-bc/include/parse.h
+bcl external/gavinhoward-bc/include/program.h
+bcl external/gavinhoward-bc/include/rand.h
+bcl external/gavinhoward-bc/include/read.h
+bcl external/gavinhoward-bc/include/status.h
+bcl external/gavinhoward-bc/include/vector.h
+bcl external/gavinhoward-bc/include/vm.h
+# MD5: Alexander Peslyak's public-domain implementation
+# (openwall.info/wiki/people/solar/software/public-domain-source-code/md5)
+md5 third_party/openwall-md5/md5.c
+md5 third_party/openwall-md5/md5.h
+# SHA-256: Brad Conte's public-domain implementation (crypto-algorithms);
+# its README.md states the public-domain release
+sha256 third_party/crypto-algorithms/README.md
+sha256 third_party/crypto-algorithms/sha256.c
+sha256 third_party/crypto-algorithms/sha256.h
+# PCRE 8.45 (MUSHclient's copy)
+pcre external/mushclient/pcre/*
+# SQLite 3.50.1 amalgamation and MUSHclient's options wrapper
+sqlite external/mushclient/sqlite3/*
+# lsqlite3 (MUSHclient's copy)
+lsqlite3 external/mushclient/lsqlite/*
+# zlib 1.3.1 (MUSHclient's copy)
+zlib external/mushclient/zlib/*
+# libpng 1.6.37 (MUSHclient's copy)
+libpng external/mushclient/png/*
+# lpeg 1.0.0 (MUSHclient's copy)
+lpeg external/mushclient/scripting/lpeg/*

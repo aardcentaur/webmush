@@ -1,0 +1,37 @@
+Copyright (c) 2026 aardcentaur
+SPDX-License-Identifier: MIT
+The context lines of this patch belong to LPeg 1.0.0 (Copyright Lua.org, PUC-Rio), under its own MIT licence.
+
+WebMUSH VM patch 11 -- lpeg 1.0.0 lpcap.c: check the Lua stack before the pushes of nested captures
+
+Applies to: lpeg 1.0.0 (MUSHclient 5.07's copy), scripting/lpeg/lpcap.c (CRLF file)
+What: luaL_checkstack(L, 1, "too many captures") before the push in
+  pushnestedvalues and in numcap (2 lines).
+Why: lpeg checks the stack only on the way down the capture tree (4 slots, at
+  a level where nothing has been pushed yet), then pushes one value per level
+  of nested captures on the way back up with no check: from 17 nested
+  captures it breaks Lua's rules for C functions, from about 26 at the top of
+  a fresh state it writes past the Lua stack block (module death, wiped
+  globals, hangs). The fault is lpeg's own: it shows with stock Lua 5.1.4
+  natively too, and lpeg 1.1.0 has it as well. No change in results; the only
+  new outcome is the Lua error "stack overflow (too many captures)" past
+  Lua's 8,000-slot limit.
+Apply: from the scratch source root with  patch -p1 -F0
+--- a/mushclient/scripting/lpeg/lpcap.c
++++ b/mushclient/scripting/lpeg/lpcap.c
+@@ -99,6 +99,7 @@
+     while (!isclosecap(cs->cap))  /* repeat for all nested patterns */
+       n += pushcapture(cs);
+     if (addextra || n == 0) {  /* need extra? */
++      luaL_checkstack(cs->L, 1, "too many captures");  /* WebMUSH: values pushed by nested captures are above the last check */
+       lua_pushlstring(cs->L, co->s, cs->cap->s - co->s);  /* push whole match */
+       n++;
+     }
+@@ -253,6 +254,7 @@
+     if (n < idx)  /* invalid index? */
+       return luaL_error(cs->L, "no capture '%d'", idx);
+     else {
++      luaL_checkstack(cs->L, 1, "too many captures");  /* WebMUSH: same, for the copy pushed below */
+       lua_pushvalue(cs->L, -(n - idx + 1));  /* get selected capture */
+       lua_replace(cs->L, -(n + 1));  /* put it in place of 1st capture */
+       lua_pop(cs->L, n - 1);  /* remove other captures */

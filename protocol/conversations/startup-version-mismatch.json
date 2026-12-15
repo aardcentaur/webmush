@@ -1,0 +1,55 @@
+{
+  "format": "webmush-conversation",
+  "protocol": 1,
+  "name": "startup-version-mismatch",
+  "covers": "a stale page (another protocol version) is reported, not ignored",
+  "steps": [
+    {
+      "from": "page",
+      "send": {
+        "version": 0,
+        "kind": "start",
+        "stopSignal": {
+          "$shared": 12
+        },
+        "answerWindow": {
+          "$shared": 65600
+        },
+        "servedFrom": "https://webmush.example/",
+        "found": {
+          "crossOriginIsolated": true,
+          "privateFileSystem": true,
+          "workers": true
+        },
+        "page": {
+          "output": {
+            "width": 1024,
+            "height": 640,
+            "columns": 120,
+            "rows": 36
+          },
+          "font": {
+            "family": "monospace",
+            "size": 14,
+            "charWidth": 8,
+            "lineHeight": 17
+          },
+          "focused": true,
+          "colourScheme": "dark",
+          "devicePixelRatio": 2
+        }
+      },
+      "foreign": true,
+      "note": "a page cached from an older version"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "failed",
+        "reason": "version",
+        "message": "This page is out of date. Reload it to get the current version."
+      }
+    }
+  ]
+}

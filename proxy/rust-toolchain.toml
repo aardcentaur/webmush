@@ -1,0 +1,9 @@
+# Copyright (c) 2026 aardcentaur
+# SPDX-License-Identifier: MIT
+
+# Pinned so every machine compiles the proxy with the same compiler. rustup
+# reads this file from the working directory, so cargo is run from proxy/
+# (the root Makefile does `cd proxy`).
+[toolchain]
+channel = "1.97.1"
+components = ["rustfmt", "clippy"]

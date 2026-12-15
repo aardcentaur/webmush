@@ -1,0 +1,211 @@
+{
+  "format": "webmush-conversation",
+  "protocol": 1,
+  "name": "files-export-only",
+  "covers": "a store the browser would not give a handle on every file at start: opened only to be copied out, listed, a download that left one file out and read another without a handle, naming both, a complete download naming what a zip cannot carry, and other requests refused",
+  "steps": [
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "start",
+        "stopSignal": {
+          "$shared": 12
+        },
+        "answerWindow": {
+          "$shared": 65600
+        },
+        "servedFrom": "https://webmush.example/",
+        "found": {
+          "crossOriginIsolated": true,
+          "privateFileSystem": true,
+          "workers": true
+        },
+        "page": {
+          "output": {
+            "width": 1024,
+            "height": 640,
+            "columns": 120,
+            "rows": 36
+          },
+          "font": {
+            "family": "monospace",
+            "size": 14,
+            "charWidth": 8,
+            "lineHeight": 17
+          },
+          "focused": true,
+          "colourScheme": "dark",
+          "devicePixelRatio": 2
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "exportOnly",
+        "files": 2,
+        "folders": 3
+      },
+      "note": "the browser refused a place at start: WebMUSH could not open all of its files now, so the store is open only to be copied out"
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "request",
+        "id": 1,
+        "request": {
+          "op": "listFiles"
+        }
+      },
+      "note": "the page lists what is there"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "reply",
+        "id": 1,
+        "op": "listFiles",
+        "outcome": "ok",
+        "result": {
+          "files": [
+            {
+              "path": {
+                "$bytes": "worlds\\Far.mcl"
+              },
+              "size": 2048,
+              "modifiedMs": 1765000000000,
+              "layer": "player",
+              "state": "own"
+            },
+            {
+              "path": {
+                "$bytes": "worlds\\plugins\\far.xml"
+              },
+              "size": 11,
+              "modifiedMs": 1765000000000,
+              "layer": "player",
+              "state": "own"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "request",
+        "id": 2,
+        "request": {
+          "op": "exportEverything"
+        }
+      },
+      "note": "the player pressed Download everything"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "reply",
+        "id": 2,
+        "op": "exportEverything",
+        "outcome": "ok",
+        "result": {
+          "zip": {
+            "$bytes": "PK\u0005\u0006\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000"
+          },
+          "files": 1,
+          "notExported": [
+            {
+              "path": {
+                "$bytes": "worlds\\Far.mcl"
+              },
+              "reason": "WebMUSH could not be sure the browser gave all of it as it was saved, so it is not in the zip"
+            }
+          ],
+          "notLatest": [
+            {
+              "path": {
+                "$bytes": "worlds\\plugins\\far.xml"
+              },
+              "reason": "read without a handle: it may not hold the latest changes"
+            }
+          ],
+          "notCarried": [],
+          "marks": 0
+        }
+      },
+      "note": "one file could not be checked: left out and named; one read without a handle: in the zip and named"
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "request",
+        "id": 3,
+        "request": {
+          "op": "exportEverything"
+        }
+      },
+      "note": "downloaded again"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "reply",
+        "id": 3,
+        "op": "exportEverything",
+        "outcome": "ok",
+        "result": {
+          "zip": {
+            "$bytes": "PK\u0005\u0006\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000"
+          },
+          "files": 2,
+          "notExported": [],
+          "notLatest": [],
+          "notCarried": [
+            {
+              "path": {
+                "$bytes": "worlds\\Far.mcl:Zone.Identifier"
+              },
+              "reason": "it is a second stream of a file (Windows' name:stream), which a zip cannot carry, so it is not in the zip"
+            }
+          ],
+          "marks": 2
+        }
+      },
+      "note": "every file read through a handle this time; a second stream named, and two deletions of preloaded files that the zip cannot carry"
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "request",
+        "id": 4,
+        "request": {
+          "op": "listWorlds"
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "reply",
+        "id": 4,
+        "op": "listWorlds",
+        "outcome": "error",
+        "error": {
+          "code": "failed",
+          "message": "WebMUSH has opened your files only to copy them out in this session, so nothing else can be done with them here."
+        }
+      },
+      "note": "nothing else is answered"
+    }
+  ]
+}

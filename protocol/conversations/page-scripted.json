@@ -1,0 +1,405 @@
+{
+  "format": "webmush-conversation",
+  "protocol": 1,
+  "name": "page-scripted",
+  "covers": "what scripts change on the page and what the page reports for them: the cursor, an address to open, output images, the input line and its history, the output's selection, scrolling, a menu command, a sound and its end",
+  "steps": [
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "start",
+        "stopSignal": {
+          "$shared": 12
+        },
+        "answerWindow": {
+          "$shared": 65600
+        },
+        "servedFrom": "https://webmush.example/",
+        "found": {
+          "crossOriginIsolated": true,
+          "privateFileSystem": true,
+          "workers": true
+        },
+        "page": {
+          "output": {
+            "width": 1024,
+            "height": 640,
+            "columns": 120,
+            "rows": 36
+          },
+          "font": {
+            "family": "monospace",
+            "size": 14,
+            "charWidth": 8,
+            "lineHeight": 17
+          },
+          "focused": true,
+          "colourScheme": "dark",
+          "devicePixelRatio": 2,
+          "screen": {
+            "width": 1512,
+            "height": 982
+          },
+          "frame": {
+            "width": 1024,
+            "height": 672
+          },
+          "inputFont": {
+            "charWidth": 8,
+            "lineHeight": 17
+          },
+          "scroll": {
+            "top": 0,
+            "frozen": false
+          }
+        }
+      },
+      "note": "the page state now carries the screen, the world window, the input line's font and the scroll"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "ready",
+        "worlds": [
+          {
+            "file": {
+              "$bytes": "worlds\\Example.mcl"
+            },
+            "name": {
+              "$bytes": "Example MUD"
+            },
+            "target": {
+              "$bytes": "example"
+            }
+          }
+        ],
+        "degraded": []
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "openWorld",
+        "file": {
+          "$bytes": "worlds\\Example.mcl"
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "effect",
+        "effect": {
+          "effect": "outputImage",
+          "layer": "background",
+          "mode": 0,
+          "image": null
+        }
+      },
+      "note": "both image layers are told as the world opens"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "effect",
+        "effect": {
+          "effect": "outputImage",
+          "layer": "foreground",
+          "mode": 0,
+          "image": null
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "open",
+          "file": {
+            "$bytes": "worlds\\Example.mcl"
+          },
+          "name": {
+            "$bytes": "Example MUD"
+          },
+          "encoding": "windows-1252"
+        },
+        "connection": {
+          "state": "disconnected"
+        },
+        "lines": 1
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "lines",
+        "changes": [
+          {
+            "op": "finish",
+            "line": {
+              "id": 1,
+              "kind": "note",
+              "text": {
+                "$bytes": "hello world"
+              },
+              "runs": [
+                {
+                  "length": 11,
+                  "fore": 12632256,
+                  "back": 0,
+                  "flags": 0,
+                  "link": null
+                }
+              ],
+              "ended": true,
+              "time": 1765000000000
+            }
+          }
+        ]
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "command",
+        "text": {
+          "$bytes": "look"
+        },
+        "origin": "typed"
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "commandLine",
+        "text": {
+          "$bytes": "kill orc"
+        },
+        "selectionStart": 5,
+        "selectionEnd": 8,
+        "history": [
+          {
+            "$bytes": "look"
+          }
+        ]
+      },
+      "note": "the input line as typed, with the history because it changed"
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "pageState",
+        "page": {
+          "output": {
+            "width": 1024,
+            "height": 640,
+            "columns": 120,
+            "rows": 36
+          },
+          "font": {
+            "family": "monospace",
+            "size": 14,
+            "charWidth": 8,
+            "lineHeight": 17
+          },
+          "focused": true,
+          "colourScheme": "dark",
+          "devicePixelRatio": 2,
+          "screen": {
+            "width": 1512,
+            "height": 982
+          },
+          "frame": {
+            "width": 1024,
+            "height": 672
+          },
+          "inputFont": {
+            "charWidth": 8,
+            "lineHeight": 17
+          },
+          "scroll": {
+            "top": 0,
+            "frozen": true
+          }
+        }
+      },
+      "note": "the player scrolled up: the view is paused"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "effect",
+        "effect": {
+          "effect": "cursor",
+          "cursor": 10
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "effect",
+        "effect": {
+          "effect": "openUrl",
+          "url": {
+            "$bytes": "https://example.org/help"
+          }
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "effect",
+        "effect": {
+          "effect": "commandWindow",
+          "action": {
+            "op": "replaceSelection",
+            "text": {
+              "$bytes": "goblin"
+            }
+          }
+        }
+      },
+      "note": "PasteCommand; the page reports the line it now holds"
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "commandLine",
+        "text": {
+          "$bytes": "kill goblin"
+        },
+        "selectionStart": 11,
+        "selectionEnd": 11
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "effect",
+        "effect": {
+          "effect": "outputView",
+          "action": {
+            "op": "select",
+            "start": {
+              "line": 1,
+              "offset": 0
+            },
+            "end": {
+              "line": 1,
+              "offset": 5
+            }
+          }
+        }
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "selection",
+        "selection": {
+          "start": {
+            "line": 1,
+            "offset": 0
+          },
+          "end": {
+            "line": 1,
+            "offset": 5
+          }
+        }
+      },
+      "note": "the selection the script made, reported back as any selection is"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "effect",
+        "effect": {
+          "effect": "outputView",
+          "action": {
+            "op": "scroll",
+            "position": -1,
+            "visible": false
+          }
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "effect",
+        "effect": {
+          "effect": "menuCommand",
+          "command": "Pageup"
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "sound",
+        "sound": {
+          "op": "play",
+          "buffer": 1,
+          "file": {
+            "$bytes": "ding.wav"
+          },
+          "data": {
+            "$bytes": "RIFF,\u0000\u0000\u0000WAVEfmt \u0010\u0000\u0000\u0000\u0001\u0000\u0001\u0000@\u001f\u0000\u0000@\u001f\u0000\u0000\u0001\u0000\b\u0000data\b\u0000\u0000\u0000"
+          },
+          "loop": false,
+          "volume": -6,
+          "pan": 0
+        }
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "soundEnded",
+        "buffer": 1
+      },
+      "note": "the sound finished by itself"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "effect",
+        "effect": {
+          "effect": "outputImage",
+          "layer": "background",
+          "mode": 12,
+          "image": {
+            "data": {
+              "$bytes": "PNG\r\n\u001a\n\u0000\u0000\u0000\rIHDR\u0000\u0000\u0000\u0001\u0000\u0000\u0000\u0001\b\u0006\u0000\u0000\u0000\u001f\u0015Ä\u0000\u0000\u0000\rIDATxÚcüÏÀð\u001f\u0000\u0005\u0005\u0002\u0000_ÈñÒ\u0000\u0000\u0000\u0000IEND®B`"
+            },
+            "format": "png"
+          }
+        }
+      }
+    }
+  ]
+}

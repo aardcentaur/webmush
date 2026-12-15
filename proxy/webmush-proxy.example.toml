@@ -1,0 +1,73 @@
+# Copyright (c) 2026 aardcentaur
+# SPDX-License-Identifier: MIT
+
+# An example configuration for one player and one MUD, with nginx (or another
+# reverse proxy that terminates TLS) in front. Copy it, change the three
+# places marked CHANGE, and start the proxy with:
+#
+#   webmush-proxy --config webmush-proxy.toml
+#
+# Every field not written here keeps its default (see README.md).
+
+# Where the proxy listens. The reverse proxy connects here; nothing else
+# should be able to. A non-loopback address would also need
+# `allow_public_listen = true`, which a deployment behind a reverse proxy
+# does not want.
+listen = "127.0.0.1:8740"
+
+# CHANGE: the address players type in the browser, written exactly as a
+# browser sends it in the Origin header: scheme and host, no path, no
+# trailing slash, and a port only when it is not the default for the scheme.
+# A page served from any other address is refused with HTTP 403.
+allowed_origins = ["https://webmush.example.org"]
+
+# Browsers always send an Origin header. A request without one comes from a
+# script or a test tool, so it is refused. Leave this off.
+allow_no_origin = false
+
+# The reverse proxy runs on this machine, so the client's address is taken
+# from the X-Forwarded-For header it sets. Without this line every player
+# would count as 127.0.0.1 and share one per-client limit.
+trusted_proxies = ["127.0.0.1"]
+
+# Limits fit for one player: a couple of browser tabs, and a margin for a
+# reconnect that overlaps the connection it replaces.
+max_connections = 4
+max_connections_per_client = 2
+
+# Pings keep an idle connection alive through the reverse proxy (nginx cuts
+# a connection after 60 s of silence unless it is told otherwise).
+ping_interval = 30     # seconds
+ping_timeout = 120     # a client that answers no ping for this long is closed
+connect_timeout = 10   # seconds allowed to reach the MUD
+
+# The client is told the IP address its connection to the MUD reached, and
+# shows it on the world's Info page and gives it to scripts, as MUSHclient
+# does. On unless set false; a MUD at a private address is warned of in the log.
+# send_mud_address = true
+
+# CHANGE: the MUD. The browser asks for it by this name (`?target=mud`) and
+# never supplies an address. Use the host and telnet port the MUD publishes.
+[targets.mud]
+address = "mud.example.org:4000"
+title = "Example MUD"          # shown in the client's world list
+
+# How the page behaves. Without this section the page manages its own list
+# of worlds ("many" mode). In "single" mode it is a client for one MUD: it
+# opens one world file by itself at start, offers no world list and no way to
+# make or delete worlds, and this proxy relays to that one target only.
+[client]
+mode = "single"
+target = "mud"                 # one of the [targets.*] names above
+# CHANGE: the world file the page opens, relative to the client's install
+# folder, written as a Windows path (no drive, no leading \, no ..).
+world = "worlds\\Example MUD.mcl"
+title = "Example MUD"          # optional; defaults to the target's title
+# Host names an imported world file may name as its site without the page
+# warning that it looks like a world for another MUD. No scheme, no port.
+known_sites = ["mud.example.org"]
+# Plugin files of that world the page does not load, by file name alone.
+skip_plugins = []
+# Whether the page masks what the player types while the MUD has echo off,
+# until the player chooses for themselves. Optional; false when absent.
+mask_typing_default = false

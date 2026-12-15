@@ -1,0 +1,204 @@
+Copyright (c) 2026 aardcentaur
+SPDX-License-Identifier: MIT
+The context lines of this patch belong to Lua 5.1.4 (Copyright Lua.org, PUC-Rio), under its own MIT licence.
+
+WebMUSH VM patch 02 -- Lua lvm.c: the stop check (countdown at backward
+jumps, calls and entry from C)
+
+Applies to: Lua 5.1.4, src/lvm.c
+What: a countdown, decremented at every backward jump, every call and every
+  entry from C; when it reaches zero the interpreter polls the host, which
+  can ask for the running script to stop.
+Why: lets the page stop a runaway script. The check is compiled into the
+  interpreter rather than built on debug.sethook, so a script cannot switch
+  it off by setting its own hook.
+Needs, defined in vm/src/vm.c: webmush_countdown, webmush_cweight,
+  webmush_poll(), webmush_interrupt().
+Apply: from the scratch source root with  patch -p1 -F0
+--- a/lua-5.1.4/src/lvm.c
++++ b/lua-5.1.4/src/lvm.c
+@@ -353,7 +353,39 @@
+ 
+ #define dojump(L,pc,i)	{(pc) += (i); luai_threadyield(L);}
+ 
++/* WebMUSH: the stop check. A GLOBAL countdown, decremented at every taken
++** backward jump, every call and every entry from C; at zero the host is
++** polled. The countdown stays in memory (webmush_countdown), so it needs no
++** write-back or reload anywhere. To keep its cost low:
++** - the slow path (poll, raise) is out of line, marked unlikely;
++** - FORLOOP checks after it has updated its index (nothing live across the
++**   slow call);
++** - EQ/LT/LE get an inline path for two numbers (identical result to
++**   luaV_equalval/luaV_lessthan/lessequal).
++** Only the slow path calls out of the interpreter; the hot paths keep a
++** subtract and a branch. */
++extern int webmush_countdown;
++extern int webmush_cweight;
++int webmush_poll (lua_State *L);
++void webmush_interrupt (lua_State *L);
++#define m_unlikely(x)	__builtin_expect(!!(x), 0)
++#define cd	webmush_countdown	/* short name for the global countdown */
++/* out of line: the hot paths keep only "subtract, branch" */
++static int __attribute__((noinline)) webmush_slow (lua_State *L,
++                                                   const Instruction *pc) {
++  /* L->savedpc doubles as the line hook's "previous pc" (ldebug.c
++     traceexec), so set it only for the error and put it back after */
++  const Instruction *oldpc = L->savedpc;
++  L->savedpc = pc;
++  if (webmush_poll(L)) webmush_interrupt(L);  /* does not return */
++  L->savedpc = oldpc;
++  return webmush_countdown;  /* N, set by webmush_poll */
++}
++#define webmush_check(L,pc,n) { \
++  if (m_unlikely((cd -= (n)) <= 0)) { cd = webmush_slow(L, pc); base = L->base; } }
++#define webmush_backjump(L,pc,off) { if ((off) < 0) webmush_check(L,pc,1); }
+ 
++
+ #define Protect(x)	{ L->savedpc = pc; {x;}; base = L->base; }
+ 
+ 
+@@ -375,6 +407,8 @@
+   StkId base;
+   TValue *k;
+   const Instruction *pc;
++  base = L->base;
++  webmush_check(L, L->savedpc, 1);  /* WebMUSH: entered from C */
+  reentry:  /* entry point */
+   lua_assert(isLua(L->ci));
+   pc = L->savedpc;
+@@ -388,7 +422,7 @@
+     if ((L->hookmask & (LUA_MASKLINE | LUA_MASKCOUNT)) &&
+         (--L->hookcount == 0 || L->hookmask & LUA_MASKLINE)) {
+       traceexec(L, pc);
+-      if (L->status == LUA_YIELD) {  /* did hook yield? */
++      if (L->status == LUA_YIELD) {  /* did hook yield? (count saved above) */
+         L->savedpc = pc - 1;
+         return;
+       }
+@@ -535,38 +569,55 @@
+         continue;
+       }
+       case OP_JMP: {
++        webmush_backjump(L, pc, GETARG_sBx(i));
+         dojump(L, pc, GETARG_sBx(i));
+         continue;
+       }
+       case OP_EQ: {
+         TValue *rb = RKB(i);
+         TValue *rc = RKC(i);
+-        Protect(
+-          if (equalobj(L, rb, rc) == GETARG_A(i))
+-            dojump(L, pc, GETARG_sBx(*pc));
+-        )
++        int res;  /* WebMUSH: same result as equalobj; Protect only if a metamethod may run */
++        if (ttype(rb) != ttype(rc)) res = 0;
++        else if (ttisnumber(rb)) res = luai_numeq(nvalue(rb), nvalue(rc));
++        else Protect(res = luaV_equalval(L, rb, rc));
++        if (res == GETARG_A(i)) {
++          webmush_backjump(L, pc, GETARG_sBx(*pc));
++          dojump(L, pc, GETARG_sBx(*pc));
++        }
+         pc++;
+         continue;
+       }
+       case OP_LT: {
+-        Protect(
+-          if (luaV_lessthan(L, RKB(i), RKC(i)) == GETARG_A(i))
+-            dojump(L, pc, GETARG_sBx(*pc));
+-        )
++        TValue *rb = RKB(i);
++        TValue *rc = RKC(i);
++        int res;  /* WebMUSH: same result as luaV_lessthan */
++        if (ttisnumber(rb) && ttisnumber(rc)) res = luai_numlt(nvalue(rb), nvalue(rc));
++        else Protect(res = luaV_lessthan(L, rb, rc));
++        if (res == GETARG_A(i)) {
++          webmush_backjump(L, pc, GETARG_sBx(*pc));
++          dojump(L, pc, GETARG_sBx(*pc));
++        }
+         pc++;
+         continue;
+       }
+       case OP_LE: {
+-        Protect(
+-          if (lessequal(L, RKB(i), RKC(i)) == GETARG_A(i))
+-            dojump(L, pc, GETARG_sBx(*pc));
+-        )
++        TValue *rb = RKB(i);
++        TValue *rc = RKC(i);
++        int res;  /* WebMUSH: same result as lessequal */
++        if (ttisnumber(rb) && ttisnumber(rc)) res = luai_numle(nvalue(rb), nvalue(rc));
++        else Protect(res = lessequal(L, rb, rc));
++        if (res == GETARG_A(i)) {
++          webmush_backjump(L, pc, GETARG_sBx(*pc));
++          dojump(L, pc, GETARG_sBx(*pc));
++        }
+         pc++;
+         continue;
+       }
+       case OP_TEST: {
+-        if (l_isfalse(ra) != GETARG_C(i))
++        if (l_isfalse(ra) != GETARG_C(i)) {
++          webmush_backjump(L, pc, GETARG_sBx(*pc));
+           dojump(L, pc, GETARG_sBx(*pc));
++        }
+         pc++;
+         continue;
+       }
+@@ -574,6 +625,7 @@
+         TValue *rb = RB(i);
+         if (l_isfalse(rb) != GETARG_C(i)) {
+           setobjs2s(L, ra, rb);
++          webmush_backjump(L, pc, GETARG_sBx(*pc));
+           dojump(L, pc, GETARG_sBx(*pc));
+         }
+         pc++;
+@@ -583,6 +635,8 @@
+         int b = GETARG_B(i);
+         int nresults = GETARG_C(i) - 1;
+         if (b != 0) L->top = ra+b;  /* else previous instruction set top */
++        webmush_check(L, pc, 1);  /* WebMUSH: every call */
++        ra = RA(i);
+         L->savedpc = pc;
+         switch (luaD_precall(L, ra, nresults)) {
+           case PCRLUA: {
+@@ -593,6 +647,7 @@
+             /* it was a C function (`precall' called it); adjust results */
+             if (nresults >= 0) L->top = L->ci->top;
+             base = L->base;
++            webmush_check(L, pc, webmush_cweight);  /* WebMUSH: C calls weigh more */
+             continue;
+           }
+           default: {
+@@ -603,6 +658,8 @@
+       case OP_TAILCALL: {
+         int b = GETARG_B(i);
+         if (b != 0) L->top = ra+b;  /* else previous instruction set top */
++        webmush_check(L, pc, 1);  /* WebMUSH: every tail call */
++        ra = RA(i);
+         L->savedpc = pc;
+         lua_assert(GETARG_C(i) - 1 == LUA_MULTRET);
+         switch (luaD_precall(L, ra, LUA_MULTRET)) {
+@@ -625,6 +682,7 @@
+           }
+           case PCRC: {  /* it was a C function (`precall' called it) */
+             base = L->base;
++            webmush_check(L, pc, webmush_cweight);  /* WebMUSH: C calls weigh more */
+             continue;
+           }
+           default: {
+@@ -656,6 +714,7 @@
+           dojump(L, pc, GETARG_sBx(i));  /* jump back */
+           setnvalue(ra, idx);  /* update internal index... */
+           setnvalue(ra+3, idx);  /* ...and external index */
++          webmush_check(L, pc, 1);  /* WebMUSH: taken FORLOOP branch (after the update: nothing live) */
+         }
+         continue;
+       }
+@@ -685,6 +744,7 @@
+         cb = RA(i) + 3;  /* previous call may change the stack */
+         if (!ttisnil(cb)) {  /* continue loop? */
+           setobjs2s(L, cb-1, cb);  /* save control variable */
++          webmush_check(L, pc, 1);  /* WebMUSH: TFORLOOP jumps back itself (skips the JMP) */
+           dojump(L, pc, GETARG_sBx(*pc));  /* jump back */
+         }
+         pc++;

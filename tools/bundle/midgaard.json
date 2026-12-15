@@ -1,0 +1,13 @@
+{
+  "base": "stock-install",
+  "aboutLead": "WebMUSH is a web-based MUD client, based on Nick Gammon's MUSHclient. WebMUSH is distributed under the MIT license.",
+  "client": {
+    "target": "midgaard",
+    "title": "Only Midgaard",
+    "world": "worlds\\Only Midgaard.mcl",
+    "newWorld": { "name": "Only Midgaard", "id": "396de5052027ef072e73b3d6" },
+    "skipPlugins": [],
+    "maskTypingDefault": false
+  },
+  "proxy": { "listen": "127.0.0.1:8742", "address": "127.0.0.1:4000", "maxConnections": 512 }
+}

@@ -1,0 +1,428 @@
+{
+  "format": "webmush-conversation",
+  "protocol": 1,
+  "name": "notepad-closed",
+  "covers": "a script closes a notepad with unsaved changes and asks: the engine waits in MUSHclient's question (Yes, No, Cancel), then in the save dialog, saves and closes it; the player closes another, after the page's own question, without saving",
+  "steps": [
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "start",
+        "stopSignal": {
+          "$shared": 12
+        },
+        "answerWindow": {
+          "$shared": 65600
+        },
+        "servedFrom": "https://webmush.example/",
+        "found": {
+          "crossOriginIsolated": true,
+          "privateFileSystem": true,
+          "workers": true
+        },
+        "page": {
+          "output": {
+            "width": 1024,
+            "height": 640,
+            "columns": 120,
+            "rows": 36
+          },
+          "font": {
+            "family": "monospace",
+            "size": 14,
+            "charWidth": 8,
+            "lineHeight": 17
+          },
+          "focused": true,
+          "colourScheme": "dark",
+          "devicePixelRatio": 2
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "ready",
+        "worlds": [
+          {
+            "file": {
+              "$bytes": "worlds\\Example.mcl"
+            },
+            "name": {
+              "$bytes": "Example MUD"
+            },
+            "target": {
+              "$bytes": "example"
+            }
+          }
+        ],
+        "degraded": []
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "openWorld",
+        "file": {
+          "$bytes": "worlds\\Example.mcl"
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "opening",
+          "file": {
+            "$bytes": "worlds\\Example.mcl"
+          },
+          "progress": "loading plugins"
+        },
+        "connection": {
+          "state": "disconnected"
+        },
+        "lines": 0
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "open",
+          "file": {
+            "$bytes": "worlds\\Example.mcl"
+          },
+          "name": {
+            "$bytes": "Example MUD"
+          },
+          "encoding": "windows-1252"
+        },
+        "connection": {
+          "state": "disconnected"
+        },
+        "lines": 0
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "command",
+        "text": {
+          "$bytes": "/SendToNotepad ('Draft', 'text')"
+        },
+        "origin": "typed"
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "notepad",
+        "changes": [
+          {
+            "op": "create",
+            "id": 1,
+            "title": {
+              "$bytes": "Draft"
+            },
+            "text": {
+              "$bytes": "text"
+            },
+            "properties": {
+              "readOnly": false,
+              "modified": true,
+              "path": null,
+              "textColour": 0,
+              "backColour": 16777215,
+              "font": {
+                "name": {
+                  "$bytes": "FixedSys"
+                },
+                "size": 12,
+                "weight": 0,
+                "italic": false,
+                "underline": false,
+                "strikeout": false,
+                "charset": 0
+              },
+              "place": {
+                "left": 0,
+                "top": 0,
+                "width": 1024,
+                "height": 640
+              },
+              "asksToSave": true,
+              "related": true
+            },
+            "front": true
+          }
+        ]
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "command",
+        "text": {
+          "$bytes": "/Note (CloseNotepad ('Draft', true))"
+        },
+        "origin": "typed"
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "ask",
+        "id": 1,
+        "from": {
+          "plugin": null
+        },
+        "request": {
+          "type": "msgbox",
+          "message": {
+            "$bytes": "Save changes to Draft?"
+          },
+          "title": {
+            "$bytes": "WebMUSH"
+          },
+          "buttons": "yesnocancel",
+          "icon": "question",
+          "defaultButton": 1,
+          "utf8": false
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "paused",
+        "ask": 1
+      }
+    },
+    {
+      "from": "page",
+      "answer": {
+        "ask": 1,
+        "status": "answered",
+        "value": {
+          "$bytes": "yes"
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "resumed",
+        "ask": 1,
+        "status": "answered"
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "ask",
+        "id": 2,
+        "from": {
+          "plugin": null
+        },
+        "request": {
+          "type": "file",
+          "title": {
+            "$bytes": "Save As"
+          },
+          "defaultName": {
+            "$bytes": "Draft"
+          },
+          "defaultExtension": {
+            "$bytes": "txt"
+          },
+          "filters": [
+            {
+              "suffix": {
+                "$bytes": "txt"
+              },
+              "description": {
+                "$bytes": "Text files"
+              }
+            },
+            {
+              "suffix": {
+                "$bytes": "*"
+              },
+              "description": {
+                "$bytes": "All files"
+              }
+            }
+          ],
+          "save": true
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "paused",
+        "ask": 2
+      }
+    },
+    {
+      "from": "page",
+      "answer": {
+        "ask": 2,
+        "status": "answered",
+        "value": {
+          "$bytes": "draft.txt"
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "resumed",
+        "ask": 2,
+        "status": "answered"
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "lines",
+        "changes": [
+          {
+            "op": "finish",
+            "line": {
+              "id": 1,
+              "kind": "note",
+              "text": {
+                "$bytes": "1"
+              },
+              "runs": [
+                {
+                  "length": 1,
+                  "fore": 12632256,
+                  "back": 0,
+                  "flags": 512,
+                  "link": null
+                }
+              ],
+              "ended": true,
+              "time": 1796000000000
+            }
+          }
+        ]
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "notepad",
+        "changes": [
+          {
+            "op": "close",
+            "id": 1
+          }
+        ]
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "command",
+        "text": {
+          "$bytes": "/SendToNotepad ('Scratch', 'more')"
+        },
+        "origin": "typed"
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "notepad",
+        "changes": [
+          {
+            "op": "create",
+            "id": 2,
+            "title": {
+              "$bytes": "Scratch"
+            },
+            "text": {
+              "$bytes": "more"
+            },
+            "properties": {
+              "readOnly": false,
+              "modified": true,
+              "path": null,
+              "textColour": 0,
+              "backColour": 16777215,
+              "font": {
+                "name": {
+                  "$bytes": "FixedSys"
+                },
+                "size": 12,
+                "weight": 0,
+                "italic": false,
+                "underline": false,
+                "strikeout": false,
+                "charset": 0
+              },
+              "place": {
+                "left": 0,
+                "top": 0,
+                "width": 1024,
+                "height": 640
+              },
+              "asksToSave": true,
+              "related": true
+            },
+            "front": true
+          }
+        ]
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "notepadAction",
+        "action": {
+          "op": "close",
+          "id": 2,
+          "save": null
+        }
+      },
+      "note": "the page asked Save changes to Scratch? and the player chose No"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "notepad",
+        "changes": [
+          {
+            "op": "close",
+            "id": 2
+          }
+        ]
+      }
+    }
+  ]
+}

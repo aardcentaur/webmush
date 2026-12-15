@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="iso-8859-1"?>
+<!DOCTYPE muclient>
+<!-- The second plugin of the self-running test page (ui/dev/skeleton/): the
+     kill attempts that call from one plugin to another through CallPlugin
+     call into this one. It has no triggers, aliases or timers. -->
+<muclient>
+<plugin name="Skeleton_second" author="WebMUSH" id="5ce1e7005ce1e7005ce1e701" language="Lua"
+ purpose="The other end of the kill attempts' calls between plugins" save_state="n"
+ date_written="2026-12-09 12:00:00" requires="4.00" version="1.0" sequence="5001">
+<description trim="y">Answers the kill attempts' CallPlugin calls.</description>
+</plugin>
+<script><![CDATA[
+-- Defines one kill attempt's globals here, as the Skeleton plugin does in
+-- itself before it runs the attempt (skeleton-attacks.lua).
+function install_attack(name, depth, pnest)
+  local A = dofile("worlds\\plugins\\skeleton-attacks.lua")
+  local ok, e = A.install(name, tonumber(depth), tonumber(pnest))
+  if not ok then error(e, 0) end
+  return 0
+end
+
+function close_attack_databases()
+  local A = dofile("worlds\\plugins\\skeleton-attacks.lua")
+  return A.close_databases()
+end
+]]></script>
+</muclient>

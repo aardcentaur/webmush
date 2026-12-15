@@ -1,0 +1,11 @@
+{
+  // Editors open this file. `make check` runs the three per-folder configs
+  // instead (protocol/, engine/, ui/), because each folder gets a different
+  // standard library: protocol none, engine a worker's, ui a page's.
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["es2023", "dom", "dom.iterable", "webworker.importscripts"]
+  },
+  "include": ["protocol", "engine", "ui"],
+  "exclude": ["node_modules", "dist"]
+}

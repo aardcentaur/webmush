@@ -1,0 +1,180 @@
+{
+  "format": "webmush-conversation",
+  "protocol": 1,
+  "name": "world-target-chosen",
+  "covers": "a world imported from MUSHclient names its MUD by host; the player chooses one of the server's MUDs for it, and the list shows the choice with the address its file keeps",
+  "steps": [
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "start",
+        "stopSignal": {
+          "$shared": 12
+        },
+        "answerWindow": {
+          "$shared": 65600
+        },
+        "servedFrom": "https://webmush.example/",
+        "found": {
+          "crossOriginIsolated": true,
+          "privateFileSystem": true,
+          "workers": true
+        },
+        "page": {
+          "output": {
+            "width": 1024,
+            "height": 640,
+            "columns": 120,
+            "rows": 36
+          },
+          "font": {
+            "family": "monospace",
+            "size": 14,
+            "charWidth": 8,
+            "lineHeight": 17
+          },
+          "focused": true,
+          "colourScheme": "dark",
+          "devicePixelRatio": 2
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "ready",
+        "worlds": [
+          {
+            "file": {
+              "$bytes": "worlds\\Imported.mcl"
+            },
+            "name": {
+              "$bytes": "Imported"
+            },
+            "target": {
+              "$bytes": "mud.example.org"
+            }
+          }
+        ],
+        "degraded": []
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "request",
+        "id": 1,
+        "request": {
+          "op": "chooseTarget",
+          "file": {
+            "$bytes": "worlds\\Imported.mcl"
+          },
+          "target": {
+            "$bytes": "no spaces"
+          }
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "reply",
+        "id": 1,
+        "op": "chooseTarget",
+        "outcome": "error",
+        "error": {
+          "code": "rejected",
+          "message": "A MUD's name is 1 to 64 of A-Z a-z 0-9 . _ - (as the proxy names them)."
+        }
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "request",
+        "id": 2,
+        "request": {
+          "op": "chooseTarget",
+          "file": {
+            "$bytes": "worlds\\Imported.mcl"
+          },
+          "target": {
+            "$bytes": "example"
+          }
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "reply",
+        "id": 2,
+        "op": "chooseTarget",
+        "outcome": "ok",
+        "result": {
+          "world": {
+            "file": {
+              "$bytes": "worlds\\Imported.mcl"
+            },
+            "name": {
+              "$bytes": "Imported"
+            },
+            "target": {
+              "$bytes": "example"
+            },
+            "site": {
+              "$bytes": "mud.example.org"
+            },
+            "port": 4000
+          }
+        }
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "request",
+        "id": 3,
+        "request": {
+          "op": "listWorlds"
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "reply",
+        "id": 3,
+        "op": "listWorlds",
+        "outcome": "ok",
+        "result": {
+          "worlds": [
+            {
+              "file": {
+                "$bytes": "worlds\\Imported.mcl"
+              },
+              "name": {
+                "$bytes": "Imported"
+              },
+              "target": {
+                "$bytes": "example"
+              },
+              "site": {
+                "$bytes": "mud.example.org"
+              },
+              "port": 4000
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

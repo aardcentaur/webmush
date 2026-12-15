@@ -1,0 +1,445 @@
+{
+  "format": "webmush-conversation",
+  "protocol": 1,
+  "name": "plugins-reported",
+  "covers": "a plugin of the world does not load when it opens and the world file gives a warning: the notice with the loader's report, the plugin list with the files that did not load and each plugin's language, installing a broken file again, missing functions by whose script called them, and a line tried against a pattern",
+  "steps": [
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "start",
+        "stopSignal": {
+          "$shared": 12
+        },
+        "answerWindow": {
+          "$shared": 65600
+        },
+        "servedFrom": "https://webmush.example/",
+        "found": {
+          "crossOriginIsolated": true,
+          "privateFileSystem": true,
+          "workers": true
+        },
+        "page": {
+          "output": {
+            "width": 1024,
+            "height": 640,
+            "columns": 120,
+            "rows": 36
+          },
+          "font": {
+            "family": "monospace",
+            "size": 14,
+            "charWidth": 8,
+            "lineHeight": 17
+          },
+          "focused": true,
+          "colourScheme": "dark",
+          "devicePixelRatio": 2
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "ready",
+        "worlds": [
+          {
+            "file": {
+              "$bytes": "worlds\\Example.mcl"
+            },
+            "name": {
+              "$bytes": "Example MUD"
+            },
+            "target": {
+              "$bytes": "example"
+            }
+          }
+        ],
+        "degraded": []
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "openWorld",
+        "file": {
+          "$bytes": "worlds\\Example.mcl"
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "notify",
+        "notice": {
+          "notice": "pluginNotLoaded",
+          "report": {
+            "file": {
+              "$bytes": "C:\\MUSHclient\\worlds\\plugins\\broken.xml"
+            },
+            "failure": {
+              "file": {
+                "$bytes": "C:\\MUSHclient\\worlds\\plugins\\broken.xml"
+              },
+              "line": 14,
+              "type": {
+                "$bytes": "Cannot load"
+              },
+              "message": {
+                "$bytes": "Error parsing script"
+              }
+            },
+            "warnings": [
+              {
+                "file": {
+                  "$bytes": "C:\\MUSHclient\\worlds\\plugins\\broken.xml"
+                },
+                "line": 14,
+                "type": {
+                  "$bytes": "Script error"
+                },
+                "message": {
+                  "$bytes": "[string \"Plugin: Broken\"]:3: '=' expected near 'x'"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "note": "while the world's plugins load"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "notify",
+        "notice": {
+          "notice": "worldWarnings",
+          "report": {
+            "file": {
+              "$bytes": "C:\\MUSHclient\\worlds\\Example.mcl"
+            },
+            "failure": null,
+            "warnings": [
+              {
+                "file": {
+                  "$bytes": "C:\\MUSHclient\\worlds\\Example.mcl"
+                },
+                "line": 9,
+                "type": {
+                  "$bytes": "trigger not loaded"
+                },
+                "message": {
+                  "$bytes": "Bad regular expression syntax"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "note": "the world file's own warnings, as it opened"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "open",
+          "file": {
+            "$bytes": "worlds\\Example.mcl"
+          },
+          "name": {
+            "$bytes": "Example MUD"
+          },
+          "encoding": "windows-1252"
+        },
+        "connection": {
+          "state": "disconnected"
+        },
+        "lines": 0
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "request",
+        "id": 1,
+        "request": {
+          "op": "listPlugins"
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "reply",
+        "id": 1,
+        "op": "listPlugins",
+        "outcome": "ok",
+        "result": {
+          "plugins": [
+            {
+              "id": "a1b2c3d4e5f6a1b2c3d4e5f6",
+              "name": {
+                "$bytes": "Example plugin"
+              },
+              "enabled": true,
+              "language": {
+                "$bytes": "lua"
+              }
+            }
+          ],
+          "notLoaded": [
+            {
+              "file": {
+                "$bytes": "C:\\MUSHclient\\worlds\\plugins\\broken.xml"
+              },
+              "failure": {
+                "file": {
+                  "$bytes": "C:\\MUSHclient\\worlds\\plugins\\broken.xml"
+                },
+                "line": 14,
+                "type": {
+                  "$bytes": "Cannot load"
+                },
+                "message": {
+                  "$bytes": "Error parsing script"
+                }
+              },
+              "warnings": [
+                {
+                  "file": {
+                    "$bytes": "C:\\MUSHclient\\worlds\\plugins\\broken.xml"
+                  },
+                  "line": 14,
+                  "type": {
+                    "$bytes": "Script error"
+                  },
+                  "message": {
+                    "$bytes": "[string \"Plugin: Broken\"]:3: '=' expected near 'x'"
+                  }
+                }
+              ]
+            }
+          ],
+          "worldWarnings": {
+            "file": {
+              "$bytes": "C:\\MUSHclient\\worlds\\Example.mcl"
+            },
+            "failure": null,
+            "warnings": [
+              {
+                "file": {
+                  "$bytes": "C:\\MUSHclient\\worlds\\Example.mcl"
+                },
+                "line": 9,
+                "type": {
+                  "$bytes": "trigger not loaded"
+                },
+                "message": {
+                  "$bytes": "Bad regular expression syntax"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "request",
+        "id": 2,
+        "request": {
+          "op": "installPlugin",
+          "file": {
+            "$bytes": "worlds\\plugins\\broken.xml"
+          }
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "reply",
+        "id": 2,
+        "op": "installPlugin",
+        "outcome": "error",
+        "error": {
+          "code": "rejected",
+          "message": "The plugin was not loaded: there was a parsing or other problem loading the plugin (C:\\MUSHclient\\worlds\\plugins\\broken.xml, line 14: Error parsing script).",
+          "load": {
+            "file": {
+              "$bytes": "C:\\MUSHclient\\worlds\\plugins\\broken.xml"
+            },
+            "failure": {
+              "file": {
+                "$bytes": "C:\\MUSHclient\\worlds\\plugins\\broken.xml"
+              },
+              "line": 14,
+              "type": {
+                "$bytes": "Cannot load"
+              },
+              "message": {
+                "$bytes": "Error parsing script"
+              }
+            },
+            "warnings": [
+              {
+                "file": {
+                  "$bytes": "C:\\MUSHclient\\worlds\\plugins\\broken.xml"
+                },
+                "line": 14,
+                "type": {
+                  "$bytes": "Script error"
+                },
+                "message": {
+                  "$bytes": "[string \"Plugin: Broken\"]:3: '=' expected near 'x'"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "request",
+        "id": 3,
+        "request": {
+          "op": "apiCoverage"
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "reply",
+        "id": 3,
+        "op": "apiCoverage",
+        "outcome": "ok",
+        "result": {
+          "missing": [
+            {
+              "name": "AddMapperComment",
+              "calls": 2
+            }
+          ],
+          "byOwner": [
+            {
+              "owner": "a1b2c3d4e5f6a1b2c3d4e5f6",
+              "name": {
+                "$bytes": "Example plugin"
+              },
+              "missing": [
+                {
+                  "name": "AddMapperComment",
+                  "calls": 2
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "request",
+        "id": 4,
+        "request": {
+          "op": "testPattern",
+          "type": "trigger",
+          "fields": {
+            "match": {
+              "$bytes": "You see *."
+            },
+            "regexp": false,
+            "ignore_case": false,
+            "multi_line": false
+          },
+          "line": {
+            "$bytes": "You see a cat."
+          }
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "reply",
+        "id": 4,
+        "op": "testPattern",
+        "outcome": "ok",
+        "result": {
+          "matched": true,
+          "wildcards": [
+            {
+              "$bytes": "You see a cat."
+            },
+            {
+              "$bytes": "a cat"
+            }
+          ],
+          "named": [],
+          "problem": null
+        }
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "request",
+        "id": 5,
+        "request": {
+          "op": "testPattern",
+          "type": "alias",
+          "fields": {
+            "match": {
+              "$bytes": "^go (\\w+"
+            },
+            "regexp": true,
+            "ignore_case": false
+          },
+          "line": {
+            "$bytes": "go north"
+          }
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "reply",
+        "id": 5,
+        "op": "testPattern",
+        "outcome": "error",
+        "error": {
+          "code": "rejected",
+          "message": "The regular expression does not compile: missing ) at offset 9.",
+          "pattern": {
+            "message": "missing )",
+            "offset": 9
+          }
+        }
+      }
+    }
+  ]
+}

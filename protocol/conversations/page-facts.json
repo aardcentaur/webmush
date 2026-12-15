@@ -1,0 +1,427 @@
+{
+  "format": "webmush-conversation",
+  "protocol": 1,
+  "name": "page-facts",
+  "covers": "the page's facts for scripts in the page state (the window and its bars, full-screen mode, the fixed-pitch font, the keys held, the mouse, a Ctrl+click's place, the focus) and the titles a script sets",
+  "steps": [
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "start",
+        "stopSignal": {
+          "$shared": 12
+        },
+        "answerWindow": {
+          "$shared": 65600
+        },
+        "servedFrom": "https://webmush.example/",
+        "found": {
+          "crossOriginIsolated": true,
+          "privateFileSystem": true,
+          "workers": true
+        },
+        "page": {
+          "output": {
+            "width": 1024,
+            "height": 640,
+            "columns": 120,
+            "rows": 36
+          },
+          "font": {
+            "family": "monospace",
+            "size": 14,
+            "charWidth": 8,
+            "lineHeight": 17
+          },
+          "focused": true,
+          "colourScheme": "dark",
+          "devicePixelRatio": 2,
+          "frame": {
+            "width": 1024,
+            "height": 672
+          },
+          "window": {
+            "width": 1280,
+            "height": 760
+          },
+          "fullScreen": false,
+          "bars": {
+            "status": {
+              "width": 1280,
+              "height": 31
+            },
+            "main": {
+              "width": 0,
+              "height": 0
+            },
+            "game": {
+              "width": 0,
+              "height": 0
+            },
+            "activity": {
+              "width": 0,
+              "height": 0
+            }
+          },
+          "fixedFont": {
+            "name": "Menlo",
+            "points": 11
+          },
+          "keys": 0
+        }
+      },
+      "note": "the page state carries the browser window, full-screen mode, the bars (the toolbars 0 by 0: the page has none), the fixed-pitch font and the keys held"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "ready",
+        "worlds": [
+          {
+            "file": {
+              "$bytes": "worlds\\Example.mcl"
+            },
+            "name": {
+              "$bytes": "Example MUD"
+            },
+            "target": {
+              "$bytes": "example"
+            }
+          }
+        ],
+        "degraded": []
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "openWorld",
+        "file": {
+          "$bytes": "worlds\\Example.mcl"
+        }
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "open",
+          "file": {
+            "$bytes": "worlds\\Example.mcl"
+          },
+          "name": {
+            "$bytes": "Example MUD"
+          },
+          "encoding": "windows-1252"
+        },
+        "connection": {
+          "state": "disconnected"
+        },
+        "lines": 0
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "effect",
+        "effect": {
+          "effect": "mainTitle",
+          "title": {
+            "$bytes": "Example - fighting"
+          }
+        }
+      },
+      "note": "SetMainTitle: the tab's title while the world is open"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "effect",
+        "effect": {
+          "effect": "title",
+          "title": {
+            "$bytes": "Example (main)"
+          }
+        }
+      },
+      "note": "SetTitle: the world window's title"
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "pageState",
+        "page": {
+          "output": {
+            "width": 1024,
+            "height": 640,
+            "columns": 120,
+            "rows": 36
+          },
+          "font": {
+            "family": "monospace",
+            "size": 14,
+            "charWidth": 8,
+            "lineHeight": 17
+          },
+          "focused": true,
+          "colourScheme": "dark",
+          "devicePixelRatio": 2,
+          "frame": {
+            "width": 1024,
+            "height": 672
+          },
+          "window": {
+            "width": 1280,
+            "height": 760
+          },
+          "fullScreen": false,
+          "bars": {
+            "status": {
+              "width": 1280,
+              "height": 31
+            },
+            "main": {
+              "width": 0,
+              "height": 0
+            },
+            "game": {
+              "width": 0,
+              "height": 0
+            },
+            "activity": {
+              "width": 0,
+              "height": 0
+            }
+          },
+          "fixedFont": {
+            "name": "Menlo",
+            "points": 11
+          },
+          "keys": 9
+        }
+      },
+      "note": "Shift held: GetInfo (294)"
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "pageState",
+        "page": {
+          "output": {
+            "width": 1024,
+            "height": 640,
+            "columns": 120,
+            "rows": 36
+          },
+          "font": {
+            "family": "monospace",
+            "size": 14,
+            "charWidth": 8,
+            "lineHeight": 17
+          },
+          "focused": true,
+          "colourScheme": "dark",
+          "devicePixelRatio": 2,
+          "frame": {
+            "width": 1024,
+            "height": 672
+          },
+          "window": {
+            "width": 1280,
+            "height": 760
+          },
+          "fullScreen": false,
+          "bars": {
+            "status": {
+              "width": 1280,
+              "height": 31
+            },
+            "main": {
+              "width": 0,
+              "height": 0
+            },
+            "game": {
+              "width": 0,
+              "height": 0
+            },
+            "activity": {
+              "width": 0,
+              "height": 0
+            }
+          },
+          "fixedFont": {
+            "name": "Menlo",
+            "points": 11
+          },
+          "keys": 0,
+          "mouse": {
+            "x": 312,
+            "y": 140
+          }
+        }
+      },
+      "note": "the mouse over the output: GetInfo 283 and 284, at most ten times a second"
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "pageState",
+        "page": {
+          "output": {
+            "width": 1024,
+            "height": 640,
+            "columns": 120,
+            "rows": 36
+          },
+          "font": {
+            "family": "monospace",
+            "size": 14,
+            "charWidth": 8,
+            "lineHeight": 17
+          },
+          "focused": true,
+          "colourScheme": "dark",
+          "devicePixelRatio": 2,
+          "frame": {
+            "width": 1024,
+            "height": 672
+          },
+          "window": {
+            "width": 1280,
+            "height": 760
+          },
+          "fullScreen": false,
+          "bars": {
+            "status": {
+              "width": 1280,
+              "height": 31
+            },
+            "main": {
+              "width": 0,
+              "height": 0
+            },
+            "game": {
+              "width": 0,
+              "height": 0
+            },
+            "activity": {
+              "width": 0,
+              "height": 0
+            }
+          },
+          "fixedFont": {
+            "name": "Menlo",
+            "points": 11
+          },
+          "keys": 0,
+          "mouse": {
+            "x": 312,
+            "y": 140
+          },
+          "menuPoint": {
+            "line": 1,
+            "offset": 4
+          }
+        }
+      },
+      "note": "a Ctrl+click on the text: the engine finds the word there for GetInfo (86)"
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "pageState",
+        "page": {
+          "output": {
+            "width": 1024,
+            "height": 640,
+            "columns": 120,
+            "rows": 36
+          },
+          "font": {
+            "family": "monospace",
+            "size": 14,
+            "charWidth": 8,
+            "lineHeight": 17
+          },
+          "focused": false,
+          "colourScheme": "dark",
+          "devicePixelRatio": 2,
+          "frame": {
+            "width": 1024,
+            "height": 672
+          },
+          "window": {
+            "width": 1280,
+            "height": 760
+          },
+          "fullScreen": false,
+          "bars": {
+            "status": {
+              "width": 1280,
+              "height": 31
+            },
+            "main": {
+              "width": 0,
+              "height": 0
+            },
+            "game": {
+              "width": 0,
+              "height": 0
+            },
+            "activity": {
+              "width": 0,
+              "height": 0
+            }
+          },
+          "fixedFont": {
+            "name": "Menlo",
+            "points": 11
+          },
+          "keys": 0,
+          "mouse": {
+            "x": -1,
+            "y": -1
+          },
+          "menuPoint": {
+            "line": 1,
+            "offset": 4
+          }
+        }
+      },
+      "note": "the focus lost: OnPluginLoseFocus; the mouse left the output"
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "closeWorld"
+      }
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "status",
+        "world": {
+          "state": "none"
+        },
+        "connection": {
+          "state": "disconnected"
+        },
+        "lines": 0
+      },
+      "note": "the titles a script set go with the world"
+    }
+  ]
+}

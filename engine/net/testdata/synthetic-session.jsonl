@@ -1,0 +1,30 @@
+{"format":"webmush-session-recording","version":1,"started":"2026-01-01T00:00:00.000Z","mud":"fakemud.invalid:4000","clientText":"masked","mask":42}
+{"t":0,"event":"client connected"}
+{"t":12,"event":"mud connected"}
+{"t":20,"from":"mud","b64":"RmFrZU1VRCBzeW50aGV0aWMgc2Vzc2lvbg0K//tW//vJ//0Y//0f//tVDQo="}
+{"t":45,"from":"client","b64":"//1W//3J//sY//sf//ofAFAAGP/w//5V"}
+{"t":46,"from":"client","b64":"//rJQ29yZS5IZWxsbyoqKioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKioq//D/+slDb3JlLlN1cHBvcnRzLlNldCoqKioqKioqKioqKioqKioqKioqKioqKioqKioq//A="}
+{"t":60,"from":"mud","b64":"//oY"}
+{"t":61,"from":"mud","b64":"Af/w"}
+{"t":70,"from":"client","b64":"//oYAG11c2hjbGllbnT/8A=="}
+{"t":80,"from":"mud","b64":"//oYAf/w//pW//B4nArPSCxRSEpVKMmoVMhLzE3VUUhMKUvNKyktSi2yV/j/EwAAAP//"}
+{"t":90,"from":"client","b64":"//oYAEFOU0n/8A=="}
+{"t":2000,"from":"client","b64":"KioqKio="}
+{"t":2100,"from":"client","b64":"KioqKg0K"}
+{"t":2150,"from":"mud","b64":"+v9LgvH/h/+/GQ=="}
+{"t":2151,"from":"mud","b64":"AxKLi8vzi1KsFAAAAAD//w=="}
+{"t":2160,"from":"client","b64":"//oYAE1UVFMgMjY1//D//QE="}
+{"t":4000,"from":"client","b64":"Kioq"}
+{"t":4050,"from":"client","b64":"//ofAGQAHv/w"}
+{"t":4100,"from":"client","b64":"Kioq"}
+{"t":4150,"from":"client","b64":"//EqDQo="}
+{"t":4200,"from":"mud","b64":"+v+HkZcrPDUnOT83VSEpMTlbRyG4Mq8kA6Rdj5cLquPXSeeMxCK9sMySxJxihWqljAIlK0MDAx2l3MS8RCUrU4NasKKg/PxcPc+8tHyFaqW80lwlK0MdJZBBSlZKjgolqcUlCkX5+blKIMW/06SjDa2NjXKRJKSjDXJBVqalMv7/YAd0LwAAAP//"}
+{"t":4210,"from":"client","b64":"//4B//oYAE1UVFMgMjY1//D//WY="}
+{"t":4211,"from":"client","b64":"//pmCgH/8P/6yUNoYXIuTG9naW4qKioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKir/8A=="}
+{"t":6000,"from":"mud","b64":"iswvVUgsSlXIKM1LL6oEOeev1v9fWozWoSFuuhbWocG6"}
+{"t":6001,"from":"mud","b64":"jsHOnp4g46L//572/9e0iv8f/v/1/f9b8v9vZuloYwtrU2tDS7PcotQUkOEKiQ=="}
+{"t":6002,"from":"mud","b64":"eSkKiQpGpqYKSZUlqVYK///zcv3/J/H/rwTEowAAAAD//w=="}
+{"t":6010,"from":"client","b64":"//sq//oqAlVTLUFTQ0lJ//D//lv//pb//E3//hn//QP//Bj/+xj/+hgAbXVzaGNsaWVudP/w"}
+{"t":7000,"from":"mud","b64":"A3k0PzdXzzkjMS8vNUehWik5IzFPyUopPb+4OLNASUcptzhdyUopIzUnJx/kDwBTDpzqQ29tcHJlc3Npb24gcGF1c2VkLg0K//tW//pW//B4nHLOzy0oSi0uzszPUyhKLS7NTU3R4+X6/+ukc0ZikV5YZkliTrFCtVJGgZKVpaWOUm5iXqKSlalB7f8Pdgr/fwIAAAD//w=="}
+{"t":8000,"from":"mud","b64":"cqpM1ePlAgAAAP//"}
+{"t":8001,"event":"mud closed the connection"}
