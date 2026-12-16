@@ -4,6 +4,11 @@ WebMUSH is [MUSHclient](https://github.com/nickgammon/mushclient) for the web
 browser. It opens MUSHclient world files, and most plugins, Lua scripts,
 triggers, aliases, timers, and miniwindows run in it unchanged.
 
+![WebMUSH in Firefox, connected to Aardwolf, with plugin miniwindows showing a communication log, maps, character stats, and status bars](docs/screenshot-aardwolf.png)
+
+*WebMUSH connected to Aardwolf, with MUSHclient plugins drawing the
+miniwindows around the main output.*
+
 That works because the libraries MUSHclient's plugins depend on (Lua 5.1,
 PCRE, SQLite, lpeg, zlib, libpng, and bc) are compiled to WebAssembly. Your
 scripts run in your browser, on your own machine, as they did in MUSHclient.
@@ -18,6 +23,8 @@ with nothing to install.
 ## Demo
 
 You can see WebMUSH client in action at the [Only Midgaard](https://midgaard.frostblade.org) sample MUD, which consists of a stock CircleMUD install stripped down to only Midgaard.
+
+![WebMUSH in Firefox, connected to the Only Midgaard demo MUD](docs/screenshot-midgaard.png)
 
 ## Current State
 
