@@ -27,9 +27,10 @@ EMSDK_COMMIT=6f5f24bb9f054458008a460357f4c012f5808513
 EMSDK_GIT=https://github.com/emscripten-core/emsdk.git
 DIR=.toolchain/emsdk
 
+# Sourced from inside the emsdk: in dash, emsdk_env.sh cannot find its own folder.
 emcc_version() {
   # shellcheck disable=SC1091
-  (. "$DIR/emsdk_env.sh" >/dev/null 2>&1 && emcc --version 2>/dev/null | head -n 1 |
+  (cd "$DIR" && . ./emsdk_env.sh >/dev/null 2>&1 && emcc --version 2>/dev/null | head -n 1 |
     sed -E 's/.* ([0-9]+\.[0-9]+\.[0-9]+)( .*)?$/\1/') || true
 }
 
