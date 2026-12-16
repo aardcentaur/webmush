@@ -55,7 +55,7 @@ http-body-util = "0.1.5"
 # for `derive_accept_key`; no `connect` (the proxy is never a WebSocket
 # client). Its `tungstenite` re-export is used to tell a "message too long"
 # read error (close code 1009) from other errors.
-tokio-tungstenite = { version = "0.29.0", default-features = false, features = ["handshake"] }
+tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }
 # The runtime. `signal` for SIGTERM/SIGINT (close code 1001), `sync` for the
 # shutdown broadcast, `fs` for record_dir and --static.
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "net", "io-util", "fs", "time", "signal", "sync"] }
