@@ -346,7 +346,8 @@ export async function calibratedEater(column: VmEngineColumn): Promise<Eater> {
   const want = BROWSER_STACKS[column].pcallDeath;
   const none = await loadEater(0);
   if (want <= 0) return none;
-  const free = await deathBetween(none, column, "killable", PCALL, 1, 20000);
+  const measure = (eater: Eater) => deathBetween(eater, column, "killable", PCALL, 1, 20000);
+  const free = await measure(none);
   if (free === null) throw new Error("nested pcall did not die by 20,000 levels");
   const levels = free - want;
   if (levels < 0) {
@@ -357,8 +358,10 @@ export async function calibratedEater(column: VmEngineColumn): Promise<Eater> {
   const holds = !(await kills(eater, column, "killable", PCALL, want - 1));
   if (!dies || !holds) {
     throw new Error(
-      `calibration: with ${levels} levels eaten, nested pcall ${dies ? "dies" : "holds"} at ` +
-        `${want} and ${holds ? "holds" : "dies"} at ${want - 1}`,
+      `calibration: nested pcall died at ${free}; with ${levels} levels eaten it ` +
+        `${dies ? "dies" : "holds"} at ${want} and ${holds ? "holds" : "dies"} at ${want - 1}; ` +
+        `measured again it dies at ${await measure(none)}, and at ${await measure(eater)} ` +
+        `with the levels eaten`,
     );
   }
   return eater;
