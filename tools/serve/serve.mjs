@@ -180,7 +180,7 @@ export async function startServe({
       RESULTS_DIR,
     )}/`,
   );
-  log(`serve: client      ${base}/ui/index.html`);
+  log(`serve: client      ${base}/ui/`);
   log(`serve: stand-in    ${base}/ui/dev/stand-in.html`);
   log("");
   log("Automatic run: open this and do not touch the page; about two minutes:");

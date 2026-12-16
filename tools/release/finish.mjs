@@ -306,8 +306,8 @@ export function readmeText(o) {
     "",
     para(
       "Players open https://webmush.example.org/mud/ (nginx sends /mud to /mud/). The " +
-        "relay answers its root with a redirect to the page, ui/index.html, given as a " +
-        "relative address, so it lands on /mud/ui/index.html; every address in the page " +
+        "relay answers its root with a redirect to the page's folder, ui/, given as a " +
+        "relative address, so it lands on /mud/ui/; every address in the page " +
         "is relative too. To serve the client at the site's root instead, use " +
         "location / and proxy_pass http://127.0.0.1:8740; (no slash).",
     ),

@@ -95,7 +95,7 @@ test("README.txt: plain text within 79 columns, the headers to keep, no real hos
     "proxy_set_header Upgrade",
     "location /mud/ {",
     "proxy_pass http://127.0.0.1:8740/;",
-    "/mud/ui/index.html",
+    "/mud/ui/",
     "X-Forwarded-For",
     "--print-example-config",
     "--licenses",

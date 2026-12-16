@@ -363,7 +363,7 @@ if (BARE) {
       const obs = [];
       const root = await get(port, "/", {}, "GET", host);
       t.eq("GET /: status", root.status, 307);
-      t.eq("GET /: Location", root.headers.location, "ui/index.html");
+      t.eq("GET /: Location", root.headers.location, "ui/");
       t.eq("GET /: cache control", root.headers["cache-control"], "no-store");
       t.eq("GET /: isolation headers missing", missingIsolation(root.headers), "none");
       obs.push(`GET /: ${root.status} ${root.headers.location}`);
@@ -810,14 +810,14 @@ test("the bundle: length and SHA-256 as on disk, a strong ETag, 304 on a revisit
     `with gzip accepted: ${enc}, ${z.body.length} bytes sent`;
 });
 
-test("the root and /ui lead to the page: 307 to ui/index.html, as with --static", async (t) => {
+test("the root and /ui lead to the page: 307 to ui/, as with --static", async (t) => {
   const obs = [];
   for (const [p, method] of [["/", "GET"], ["/", "HEAD"], ["/?q=1", "GET"], ["/ui", "GET"]]) {
     const e = await get(E.port, p, {}, method);
     const s = await get(S.port, p, {}, method);
     obs.push(`${method} ${p}: ${e.status} ${e.headers.location}`);
     t.eq(`${method} ${p}: status`, e.status, 307);
-    t.eq(`${method} ${p}: Location`, e.headers.location, "ui/index.html");
+    t.eq(`${method} ${p}: Location`, e.headers.location, "ui/");
     t.eq(`${method} ${p}: cache control`, e.headers["cache-control"], "no-store");
     t.eq(`${method} ${p}: isolation headers missing`, missingIsolation(e.headers), "none");
     t.eq(
@@ -828,8 +828,8 @@ test("the root and /ui lead to the page: 307 to ui/index.html, as with --static"
   }
   const page = await get(E.port, "/ui/");
   t.eq("/ui/ is the page", page.status, 200);
-  const next = new URL("ui/index.html", "https://front.example/mud/").pathname;
-  t.eq("under a prefix the browser goes to", next, "/mud/ui/index.html");
+  const next = new URL("ui/", "https://front.example/mud/").pathname;
+  t.eq("under a prefix the browser goes to", next, "/mud/ui/");
   return obs.join("; ");
 });
 

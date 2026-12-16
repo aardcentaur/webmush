@@ -1441,7 +1441,7 @@ test("the root and /ui lead to the client page: 307, relative, never cached, und
       const what = `${label} ${method} ${p}`;
       obs.push(`${what}: ${r.status} ${r.headers.location}`);
       t.eq(`${what}: HTTP status`, r.status, 307);
-      t.eq(`${what}: Location`, r.headers.location, "ui/index.html");
+      t.eq(`${what}: Location`, r.headers.location, "ui/");
       t.eq(`${what}: cache control`, r.headers["cache-control"], "no-store");
       t.eq(
         `${what}: isolation headers missing`,
@@ -1465,7 +1465,7 @@ test("the root and /ui lead to the client page: 307, relative, never cached, und
     const r = await get(P1.port, forwarded);
     const next = new URL(r.headers.location ?? "", `https://front.example${asked}`).pathname;
     obs.push(`${asked} (forwarded as ${forwarded}): to ${next}`);
-    t.eq(`prefix ${asked}: the browser goes to`, next, "/webmush/ui/index.html");
+    t.eq(`prefix ${asked}: the browser goes to`, next, "/webmush/ui/");
   }
   // The page itself: /ui/ names it already, and is not redirected.
   const page = await get(P1.port, "/ui/");

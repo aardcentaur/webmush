@@ -25,14 +25,15 @@ pub fn file_for_path(path: &str) -> Option<String> {
     plain.then_some(out)
 }
 
-/// Where the client's page is, relative to the client's root.
-pub const CLIENT_PAGE: &str = "ui/index.html";
+/// The address of the client's page, relative to the client's root: its
+/// folder, which `file_for_path` serves as `ui/index.html`.
+pub const CLIENT_PAGE: &str = "ui/";
 
 /// The relative address a request path is sent on to, for the paths that
 /// mean "the client" without naming its page: the root (`/`) and `/ui`
 /// (the page's folder without its slash; `/ui/` already names the page).
 /// Relative, so that it holds under a path prefix: from `/` and `/ui` alike
-/// it resolves to `ui/index.html` beside them.
+/// it resolves to `ui/` beside them.
 #[must_use]
 pub fn redirect_for_path(path: &str) -> Option<&'static str> {
     matches!(path, "" | "/" | "/ui").then_some(CLIENT_PAGE)
@@ -159,9 +160,9 @@ mod tests {
 
     #[test]
     fn the_root_and_the_page_folder_lead_to_the_page() {
-        assert_eq!(redirect_for_path("/"), Some("ui/index.html"));
-        assert_eq!(redirect_for_path(""), Some("ui/index.html"));
-        assert_eq!(redirect_for_path("/ui"), Some("ui/index.html"));
+        assert_eq!(redirect_for_path("/"), Some("ui/"));
+        assert_eq!(redirect_for_path(""), Some("ui/"));
+        assert_eq!(redirect_for_path("/ui"), Some("ui/"));
         for other in [
             "/ui/",
             "/ui/index.html",

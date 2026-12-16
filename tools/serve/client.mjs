@@ -72,7 +72,7 @@ function main(argv) {
       names.length ? names.join(", ") : "none (add a [targets.name] section)"
     }`,
   );
-  console.log(`client: open  http://${listenAddress(text)}/ui/index.html`);
+  console.log(`client: open  http://${listenAddress(text)}/ui/`);
   console.log("client: Ctrl-C here stops it.");
   console.log(`client: starting ${bin}`);
   return 0;

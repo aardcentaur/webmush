@@ -708,7 +708,7 @@ function main(argv) {
     say(`on this machine: open  http://127.0.0.1:${port}/`);
     return 0;
   }
-  say(`open  http://${listenOf(cfg.text)}/ui/index.html`);
+  say(`open  http://${listenOf(cfg.text)}/ui/`);
   say("Ctrl-C here stops it.");
   return 0;
 }

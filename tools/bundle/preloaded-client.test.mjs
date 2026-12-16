@@ -206,7 +206,7 @@ test("the build writes the client, the bundle and its notices, then stops at a p
     );
     const ready = run(root);
     assert.equal(ready.status, 0, ready.stderr);
-    assert.match(ready.stdout, /open {2}http:\/\/127\.0\.0\.1:8799\/ui\/index\.html/);
+    assert.match(ready.stdout, /open {2}http:\/\/127\.0\.0\.1:8799\/ui\/\n/);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -549,7 +549,7 @@ test("an address in the rules makes the configuration with it, and the build exi
     assert.match(made, /^\[targets\.fresh\]\naddress = "127\.0\.0\.1:4000"$/m);
     assert.match(made, /^known_sites = \["127\.0\.0\.1"\]$/m);
     assert.doesNotMatch(r.stdout, /placeholder/);
-    assert.match(r.stdout, /open {2}http:\/\/127\.0\.0\.1:8798\/ui\/index\.html/);
+    assert.match(r.stdout, /open {2}http:\/\/127\.0\.0\.1:8798\/ui\/\n/);
     // An existing configuration is the player's: never rewritten.
     writeFileSync(path.join(root, "client.toml"), made.replace("127.0.0.1:4000", "x.example:9"));
     assert.equal(run(root).status, 0);
