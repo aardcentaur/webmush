@@ -1,0 +1,98 @@
+# Copyright (c) 2026 aardcentaur
+# SPDX-License-Identifier: MIT
+
+# Runs `make check STRICT=1` on every push to main and every pull request.
+# The steps before it fetch what the gate needs, since the gate downloads nothing.
+
+name: check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: make check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      CARGO_DENY_VERSION: 0.20.2
+      CARGO_TERM_COLOR: never
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: npm packages (make deps)
+        run: make deps
+
+      - name: Cache of external/
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: external
+          key: external-${{ hashFiles('external.json') }}
+
+      - name: Pinned sources (make external)
+        run: make external
+
+      - name: Cache of .toolchain/
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .toolchain
+          key: toolchain-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/toolchain/emsdk.sh', 'vm/build.sh') }}
+
+      - name: Emscripten (make toolchain)
+        run: make toolchain
+
+      - name: Rust toolchain
+        working-directory: proxy
+        run: |
+          rustup toolchain install
+          cargo --version
+
+      - name: Cache of cargo's registry and proxy/target
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            proxy/target
+          key: cargo-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('proxy/rust-toolchain.toml', 'proxy/Cargo.lock') }}
+
+      - name: Crates (cargo fetch)
+        working-directory: proxy
+        run: cargo fetch --locked
+
+      - name: Cache of cargo-deny
+        id: cargo-deny
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cargo/bin/cargo-deny
+          key: cargo-deny-${{ runner.os }}-${{ runner.arch }}-${{ env.CARGO_DENY_VERSION }}
+
+      - name: cargo-deny
+        if: steps.cargo-deny.outputs.cache-hit != 'true'
+        working-directory: proxy
+        run: cargo install --locked cargo-deny --version "$CARGO_DENY_VERSION"
+
+      - name: Advisory database (cargo deny fetch)
+        working-directory: proxy
+        run: cargo deny fetch db
+
+      - name: make check
+        run: make check STRICT=1
