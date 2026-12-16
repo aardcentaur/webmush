@@ -1,0 +1,24 @@
+# Copyright (c) 2026 aardcentaur
+# SPDX-License-Identifier: MIT
+
+# Weekly pull requests for the pinned actions, npm packages and cargo crates.
+
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: cargo
+    directory: /proxy
+    schedule:
+      interval: weekly
+    groups:
+      cargo-minor-and-patch:
+        update-types: [minor, patch]
