@@ -775,6 +775,19 @@ int vm_world_loaded(void) {
   return vm_world_count();
 }
 
+/* os.clock from the host's timer: the C library's clock() returns -1 after 2,147 seconds. */
+static int vm_os_clock(lua_State *L) {
+  lua_pushnumber(L, emscripten_get_now() / 1000.0);
+  return 1;
+}
+
+static void install_os_clock(lua_State *L) {
+  lua_getglobal(L, "os");
+  lua_pushcfunction(L, vm_os_clock);
+  lua_setfield(L, -2, "clock");
+  lua_pop(L, 1);
+}
+
 /* A new Lua state with stock Lua only: the standard libraries and print to
    JavaScript, none of MUSHclient's libraries and no world functions, as the
    state of a thread that llthreads2 starts. NULL if the state cannot be
@@ -787,6 +800,7 @@ lua_State *vm_new_plain(void) {
   if (L == NULL) return NULL;
   luaL_openlibs(L);
   lua_register(L, "print", vm_print);
+  install_os_clock(L);
   install_check();
   return L;
 }
@@ -813,6 +827,7 @@ lua_State *vm_new(void) {
     if (call_open(L, mush[i]) != 0) { open_failed(L); return NULL; }
   lua_settop(L, 0);
   lua_register(L, "print", vm_print);
+  install_os_clock(L);
 
   /* ==== world functions ===============================================
      The world functions (MUSHclient's `world` table, its global aliases

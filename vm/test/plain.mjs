@@ -54,6 +54,28 @@ print(table.concat(t, " "))`;
     inst.close(full); inst.close(plain);
   }
 
+  // ---- os.clock keeps counting past 2^31 microseconds, in both kinds of state
+  {
+    const inst = await Instance.create();
+    const states = [inst.newState(), inst.newPlainState()];
+    const real = performance.now;
+    const out = [];
+    try {
+      for (const seconds of [0, 2147, 2148, 86400]) {
+        performance.now = () => real.call(performance) + seconds * 1000;
+        for (const L of states) out.push(inst.run(L, 'print(os.clock())').out.trim());
+      }
+    } finally {
+      performance.now = real;
+    }
+    const got = out.map(Number);
+    const ok = got.length === 8 && got.every((n, i) => n >= 0 && (i === 0 || n >= got[i - 1]))
+      && got[2] >= 2147 && got[4] >= 2148 && got[6] >= 86400 && got[7] < 86400 + 60;
+    rows.push(pass('os.clock.long-uptime', ok, out.join(' '),
+      'os.clock reads the host\'s timer as a double: with the timer moved on 2,147 s, 2,148 s and a day it still counts up (the C library\'s clock() returns -1 from 2,148 s)'));
+    for (const L of states) inst.close(L);
+  }
+
   // ---- vm_run passes no argument; vm_run_setup passes the table H
   {
     const inst = await Instance.create();
