@@ -88,7 +88,10 @@ export function packWorldTable(
   };
   for (const f of functions) {
     const where = `${f.table}.${f.name}`;
-    u8(f.table === "world" ? 0 : f.table === "utils" ? 1 : 256, `${where} table`);
+    u8(
+      f.table === "world" ? 0 : f.table === "utils" ? 1 : f.table === "host" ? 2 : 256,
+      `${where} table`,
+    );
     const name = bytesOf(f.name);
     u8(name.length, `${where} name length`);
     out.push(...name);

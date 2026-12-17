@@ -92,4 +92,8 @@ void vm_decode_value(lua_State *L, VmReader *r, int level);
    with an error message on the stack. */
 int vm_world_register(lua_State *L);
 
+/* world.c: pushes a new table of the private host functions, by name. May
+   raise a memory error, so call it inside a protected call. */
+void vm_world_push_private(lua_State *L);
+
 #endif

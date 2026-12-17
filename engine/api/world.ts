@@ -18,8 +18,10 @@
 import type { LuaString, LuaValue, VmHost, VmState } from "./vm.ts";
 
 /** Which table a function is in: `world` (also reached as a global through
- * `_G`'s metatable, as in MUSHclient) or `utils`. */
-export type WorldTable = "world" | "utils";
+ * `_G`'s metatable, as in MUSHclient), `utils`, or `host`: private functions,
+ * in no table a script can reach and in no global, handed to set-up chunks
+ * (`VmHost.runSetup`) so that replacement modules can call the engine. */
+export type WorldTable = "world" | "utils" | "host";
 
 /**
  * A function's name as registries key it: `world.WindowCreate`,

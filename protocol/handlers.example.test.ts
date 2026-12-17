@@ -81,6 +81,8 @@ const pageHandlers = {
   requestPersistence: (_m, c) => c.seen.push("asked to keep the data"),
   fontFile: (m, c) => c.seen.push(`font file ${m.answer.kind}`),
   notepad: (m, c) => c.seen.push(`${m.changes.length} notepad changes`),
+  threadStart: (m, c) => c.seen.push(`thread ${m.id} starts`),
+  threadEnd: (m, c) => c.seen.push(`thread ${m.id} ends`),
 } satisfies PageHandlers<PageContext>;
 
 // --- The engine's side (engine/) -------------------------------------------

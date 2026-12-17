@@ -25,6 +25,7 @@ import type {
 } from "../api/world.ts";
 import { VmDeadError, VmReentryRefusedError } from "../vm-host/errors.ts";
 import { attachWorldFunctions, bytesOf } from "../vm-host/world.ts";
+import { HOST_SIGNATURES } from "./host-table.ts";
 import { SESSION_REGISTRIES } from "./registries.ts";
 import { isStopping, markStopping } from "./script-host.ts";
 import {
@@ -33,6 +34,9 @@ import {
   WORLD_IN_MODULE,
   WORLD_SIGNATURES,
 } from "./world-table.ts";
+
+/** MUSHclient's functions, then the private host functions (host-table.ts). */
+const BOUND_SIGNATURES: readonly WorldSignature[] = [...WORLD_SIGNATURES, ...HOST_SIGNATURES];
 
 /** What the binding writes to the engine's log. */
 export type WorldLogEntry =
@@ -78,7 +82,7 @@ export class WorldRegistryError extends Error {
  */
 export function assembleRegistries(
   registries: readonly WorldRegistry[],
-  signatures: readonly WorldSignature[] = WORLD_SIGNATURES,
+  signatures: readonly WorldSignature[] = BOUND_SIGNATURES,
 ): Map<WorldQualifiedName, { entry: WorldEntry; owner: string }> {
   const known = new Set(signatures.map((s) => `${s.table}.${s.name}`));
   const out = new Map<WorldQualifiedName, { entry: WorldEntry; owner: string }>();
@@ -133,10 +137,11 @@ function constantGlobals(): [string, LuaValue][] {
 /**
  * Binds every world and utils function to `host` (before its first state):
  * each state it creates from now on has them, in `world` (and as globals,
- * through `_G`'s metatable) and in `utils`, and the constant tables.
+ * through `_G`'s metatable) and in `utils`, and the constant tables. The
+ * private host functions are bound too; a state has them in no table.
  */
 export function bindWorldFunctions(host: VmHost, options: WorldBindingOptions): WorldBinding {
-  const everySignature = options.signatures ?? WORLD_SIGNATURES;
+  const everySignature = options.signatures ?? BOUND_SIGNATURES;
   const registry = assembleRegistries(options.registries, everySignature);
   // A function that exists only in the Aardwolf build of MUSHclient and is not
   // built is absent: plugins written for both builds test whether it exists

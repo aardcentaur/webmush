@@ -15,6 +15,10 @@
 // modules sees exactly the names registered. Registering puts nothing in
 // the state's globals. A function the module does not have yet is present
 // and raises a Lua error naming the module and the function.
+//
+// The registering chunk is run with `VmHost.runSetup`, which hands it the
+// table `H` of `native` loaders and `host` functions, so that neither is ever
+// in a global or in a table a script can reach.
 
 import type { VmHost, VmState } from "../api/vm.ts";
 import { bytes } from "./bytes.ts";
@@ -36,17 +40,28 @@ export const CHECK_SOURCE =
 /** The chunk name MUSHclient gives it. */
 export const CHECK_CHUNK = "Check function";
 
-/** One replacement module. */
-export interface ReplacementModule {
+/** A module written in Lua. */
+export interface LuaSourceModule {
   /**
    * Lua source of the loader's body: it receives the module name as `...`
    * and returns the module's table. Shipped inside the engine, never a
    * file in the store.
    */
   readonly source: string;
+  /** The body also receives the table of private host functions (host-table.ts): `(name, host)`. */
+  readonly host?: boolean;
   /** Names of functions the module does not have yet: each raises a named error. */
   readonly unbuilt?: readonly string[];
 }
+
+/** A module compiled into the VM. */
+export interface NativeModule {
+  /** The name the VM knows its loader by (`H.native`); the loader is registered as it is. */
+  readonly native: string;
+}
+
+/** One replacement module. */
+export type ReplacementModule = LuaSourceModule | NativeModule;
 
 /** Replacement modules by the name a script requires. */
 export type ReplacementModules = Readonly<Record<string, ReplacementModule>>;
@@ -64,10 +79,20 @@ function quote(s: string): string {
   return out + '"';
 }
 
-/** The Lua that registers `modules` in `package.preload`. */
+/** The Lua that registers `modules` in `package.preload`: a set-up chunk (`VmHost.runSetup`). */
 export function preloadSource(modules: ReplacementModules): string {
   const parts: string[] = [];
   for (const [name, m] of Object.entries(modules)) {
+    if ("native" in m) {
+      parts.push(
+        `do\n` +
+          `  local f = H.native[${quote(m.native)}]\n` +
+          `  if f == nil then error(${quote(`the VM has no compiled module "${m.native}" (replacement module "${name}")`)}, 0) end\n` +
+          `  package.preload[${quote(name)}] = f\n` +
+          `end`,
+      );
+      continue;
+    }
     const unbuilt = (m.unbuilt ?? [])
       .map(
         (f) =>
@@ -75,13 +100,17 @@ export function preloadSource(modules: ReplacementModules): string {
           `error(${quote(`${name}.${f} is not implemented in WebMUSH yet`)}, 2) end end`,
       )
       .join("\n");
+    const call = m.host === true ? "((...), host)" : "(...)";
     parts.push(
-      `package.preload[${quote(name)}] = function (...)\n` +
-        `  local t = assert(loadstring(${quote(m.source)}, ${quote("=" + name)}))(...)\n` +
-        `  if type(t) ~= "table" then t = {} end\n${unbuilt}\n  return t\nend`,
+      `do\n` +
+        (m.host === true ? "  local host = H.host\n" : "") +
+        `  package.preload[${quote(name)}] = function (...)\n` +
+        `    local t = assert(loadstring(${quote(m.source)}, ${quote("=" + name)}))${call}\n` +
+        `    if type(t) ~= "table" then t = {} end\n${unbuilt}\n    return t\n  end\n` +
+        `end`,
     );
   }
-  return parts.length === 0 ? "" : `do\n${parts.join("\n")}\nend`;
+  return parts.length === 0 ? "" : `local H = ...\n${parts.join("\n")}`;
 }
 
 // ------------------------------------------------------------------ package
@@ -263,6 +292,18 @@ export interface PrepareOptions {
   readonly program?: string;
 }
 
+function setPackage(host: VmHost, state: VmState, program: string): void {
+  const pkg = host.run(state, bytes(packageSource(program)), bytes("=preload"));
+  if (pkg.kind !== "ok") throw new Error(`the module paths were not set (${pkg.kind})`);
+}
+
+function registerModules(host: VmHost, state: VmState, modules: ReplacementModules): void {
+  const source = preloadSource(modules);
+  if (source === "") return;
+  const r = host.runSetup(state, bytes(source), bytes("=preload"));
+  if (r.kind !== "ok") throw new Error(`the replacement modules did not register (${r.kind})`);
+}
+
 /**
  * Prepares a new state: the module search paths and searchers, `check`,
  * LuaJIT's library extensions (luajit-library.ts), the world object
@@ -276,12 +317,7 @@ export function prepareState(
   modules: ReplacementModules,
   options: PrepareOptions = {},
 ): void {
-  const pkg = host.run(
-    state,
-    bytes(packageSource(options.program ?? DEFAULT_PROGRAM_FOLDER)),
-    bytes("=preload"),
-  );
-  if (pkg.kind !== "ok") throw new Error(`the module paths were not set (${pkg.kind})`);
+  setPackage(host, state, options.program ?? DEFAULT_PROGRAM_FOLDER);
   const check = host.run(state, bytes(CHECK_SOURCE), bytes(CHECK_CHUNK));
   if (check.kind !== "ok") throw new Error(`the check function did not load (${check.kind})`);
   const luajit = host.run(state, bytes(LUAJIT_LIBRARY_SOURCE), bytes(LUAJIT_LIBRARY_CHUNK));
@@ -295,8 +331,20 @@ export function prepareState(
   // utils.filterpicker runs the script's filter functions in Lua (functions/filterpicker.ts).
   const picker = host.run(state, bytes(FILTERPICKER_SOURCE), bytes(FILTERPICKER_CHUNK));
   if (picker.kind !== "ok") throw new Error(`utils.filterpicker did not install (${picker.kind})`);
-  const source = preloadSource(modules);
-  if (source === "") return;
-  const r = host.run(state, bytes(source), bytes("=preload"));
-  if (r.kind !== "ok") throw new Error(`the replacement modules did not register (${r.kind})`);
+  registerModules(host, state, modules);
+}
+
+/**
+ * Prepares the plain state of a thread `llthreads2` started: the module
+ * search paths and searchers, then the replacement modules, and nothing
+ * else, as MUSHclient adds its own Lua only to the script states it makes.
+ */
+export function prepareThreadState(
+  host: VmHost,
+  state: VmState,
+  modules: ReplacementModules,
+  options: PrepareOptions = {},
+): void {
+  setPackage(host, state, options.program ?? DEFAULT_PROGRAM_FOLDER);
+  registerModules(host, state, modules);
 }

@@ -14,6 +14,7 @@ import { ENGINE_TO_PAGE, PAGE_TO_ENGINE } from "./messages.ts";
 import { REQUESTS } from "./requests.ts";
 import { STOP_SIGNAL } from "./stop.ts";
 import type { Field, Schema } from "./schema.ts";
+import { THREAD_BLOCK } from "./thread.ts";
 import { transferables } from "./transfer.ts";
 
 /** Every path to a `bytes` field in a schema, with union members named by their discriminant. */
@@ -72,6 +73,8 @@ const HANDED_OVER = [
   "notepad.changes[](op=replace).text",
   "notepadAction.action(op=edit).text",
   "sendToWorld.action(op=start).text",
+  "threadStart.code",
+  "threadStart.args",
 ];
 
 test("every byte field is classified, and the large ones are exactly the handed-over list", () => {
@@ -449,6 +452,25 @@ test("a font file for the output is handed over; the other answers carry nothing
     italic: false,
   };
   assert.deepEqual(transferables(wanted), []);
+});
+
+test("a thread's code and arguments are handed over; its shared memory never is", () => {
+  const code = new Uint8Array(40);
+  const args = new Uint8Array(90);
+  const m: EngineToPage = {
+    version: v,
+    kind: "threadStart",
+    id: 1,
+    owner: "world",
+    code,
+    args,
+    block: new SharedArrayBuffer(THREAD_BLOCK.BYTES),
+    wake: new SharedArrayBuffer(4),
+    stop: new SharedArrayBuffer(STOP_SIGNAL.BYTES),
+    joinable: true,
+  };
+  assert.deepEqual(transferables(m), [code.buffer, args.buffer]);
+  assert.deepEqual(transferables({ version: v, kind: "threadEnd", id: 1 }), []);
 });
 
 test("pixels are handed over", () => {

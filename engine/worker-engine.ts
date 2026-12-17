@@ -92,6 +92,7 @@ import type { Wire, WireClose, WireConnector } from "./api/wire.ts";
 import { MiniwinSession } from "./miniwin/session.ts";
 import { bytes, text } from "./script/bytes.ts";
 import type { ReplacementModules } from "./script/preload.ts";
+import { ThreadManager } from "./script/thread-manager.ts";
 import {
   AcceleratorTable,
   type Binding,
@@ -249,8 +250,8 @@ export interface WorkerEdge {
   connector(servedFrom: string): WireConnector;
   readonly clock: CoreClock;
   readonly loop: CoreEventLoop;
-  /** `Atomics.wait(i32, index, value)`: sleeps while the value is unchanged. */
-  wait(i32: Int32Array, index: number, value: number): void;
+  /** `Atomics.wait`: sleeps while the value is unchanged, for at most `timeoutMs` when given. */
+  wait(i32: Int32Array, index: number, value: number, timeoutMs?: number): void;
   /** The glyph source for miniwindow text in this scope. */
   glyphs(): GlyphSource | undefined;
   /** Replacement modules registered in every Lua state. */
@@ -350,6 +351,8 @@ interface WorldExtras {
   readonly menuItems: FunctionMenuItems;
   /** The facts of its main window and the changes plugins hear of (worker-facts.ts). */
   readonly facts: WorldFacts;
+  /** The `llthreads2` threads its scripts started. */
+  readonly threads: ThreadManager;
 }
 
 /** One open world and what was built for it. */
@@ -954,6 +957,23 @@ export class EngineWorker {
       });
   }
 
+  /** The last thread number given: unique for this engine worker, across worlds. */
+  #threadId = 0;
+
+  /** A world's thread manager. Threads need shared memory, which a cross-origin isolated page gave. */
+  #makeThreads(): ThreadManager {
+    return new ThreadManager({
+      shared:
+        typeof SharedArrayBuffer === "function" &&
+        (this.#stopSignal !== null || this.#answerWindow !== null),
+      nextId: () => ++this.#threadId,
+      start: (m) => this.#post(m),
+      end: (id) => this.#post({ version: V, kind: "threadEnd", id }),
+      wait: (i32, index, value, timeoutMs) => this.edge.wait(i32, index, value, timeoutMs),
+      now: () => performance.now(),
+    });
+  }
+
   async #loadHost(): Promise<VmHost> {
     const storage = this.#storage;
     const host = await this.edge.loadHost({
@@ -1160,6 +1180,7 @@ export class EngineWorker {
     let databases: DatabaseFunctions | null = null;
     let engine: WorldEngine;
     const extras: WorldExtras = {
+      threads: this.#makeThreads(),
       accelerators: new AcceleratorTable(() => this.#postAccelerators(extras)),
       notLoaded: new Map(),
       loadedFiles: new Set(),
@@ -1213,6 +1234,7 @@ export class EngineWorker {
         loop: this.edge.loop,
         output: this.#coreOutput,
         asker: this.#asker,
+        threads: extras.threads,
         modules: this.edge.modules ?? PRODUCTION_MODULES,
         afterState: (host, state) => this.#luaNames.afterState(host, state),
         sessionRegistries: (parts) => {
@@ -1317,6 +1339,7 @@ export class EngineWorker {
         },
       });
     } catch (e) {
+      extras.threads.endAll();
       if (this.#extras === extras) this.#extras = null;
       this.#worldStatus = { state: "failed", file, reason: `${thrownText(e)}.` };
       this.#status();
@@ -1998,6 +2021,7 @@ export class EngineWorker {
       }
       if (stage !== "closing") return;
       off();
+      world.extras.threads.endAll();
       world.miniwin?.dispose();
       world.databases?.closeAll();
       if (this.#world === world) this.#world = null;

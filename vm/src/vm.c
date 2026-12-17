@@ -4,7 +4,7 @@
 
 /*
  * vm.c -- the C glue of WebMUSH's WebAssembly module: the exports the host
- * calls (vm_new, vm_run, vm_call, vm_has, vm_close, the limits, the result
+ * calls (vm_new, vm_new_plain, vm_run, vm_run_setup, vm_call, vm_has, vm_close, the limits, the result
  * buffer, the re-entry charge, PNG decoding), the outcome codes, the value
  * encoding (byte format in vm_internal.h), MUSHclient's dotted-name lookup,
  * the stop check's C side (patch 02 is the interpreter side), and print to
@@ -22,6 +22,10 @@
  *   Module.bridgeRunEnd(L, stopped) ...and ends (stopped = 1 if a stop hit it)
  *   Module.bridgePollStop() -> 0|1  1 if the page asked to stop the current run
  *   Module.vmWorldCall(...)         a world function was called (world.c)
+ *   Module.bridgeSleep(ms) -> 0|1   socket.sleep: sleep up to ms milliseconds
+ *                                   (less if the page asks for a stop); 1 if
+ *                                   the host slept, 0 if it has no sleep
+ *                                   (luasocket_standins.c)
  *   Module.vmStore(op, a, b, c, d)  a file operation on the host's store,
  *                                   once vm_storage_attach was called (store.h)
  *   Module.vmTestHost(L, n) -> int  TEST BUILD ONLY: see _webmush.host below
@@ -62,6 +66,8 @@ int luaopen_lpeg(lua_State *L);
 int luaopen_bc(lua_State *L);
 /* LuaBitOp */
 int luaopen_bit(lua_State *L);
+/* LuaSocket 2.0.2's `socket.core` (luasocket.h), compiled into the module */
+int luaopen_socket_core(lua_State *L);
 /* patch 09 (ldo.c, lparser.c) and patch 08 (lsqlite3.c) */
 void webmush_set_maxccalls(int n);
 void webmush_set_parselimit(int n);
@@ -80,7 +86,11 @@ void webmush_probe_register(lua_State *L);
 #endif
 
 /* The version of this module's interface (vm_version); the host refuses a
-   module whose number it does not know. 6: the store answers one more
+   module whose number it does not know. 7: adds a state with stock Lua only
+   (vm_new_plain), vm_run_setup (a chunk that receives the loaders compiled
+   into the module and the private host functions, table 2 of the world
+   table), the import bridgeSleep, and `socket.core` (LuaSocket 2.0.2) in
+   the module. 6: the store answers one more
    operation, ST_SQL_IDENTITY (store.h), which keys the shared memory of
    SQLite's write-ahead log; a host without it cannot serve a database in
    that mode. 5: adds SQLite's C interface for
@@ -94,7 +104,7 @@ void webmush_probe_register(lua_State *L);
    (vm_world_load, vm_world_loaded, vm_world_reserve, the import
    vmWorldCall); a host that loads a world table must know it. 1: the
    interface without world functions. */
-#define VM_INTERFACE_VERSION 6
+#define VM_INTERFACE_VERSION 7
 
 #define INTERRUPT_MSG "interrupted"
 
@@ -765,6 +775,22 @@ int vm_world_loaded(void) {
   return vm_world_count();
 }
 
+/* A new Lua state with stock Lua only: the standard libraries and print to
+   JavaScript, none of MUSHclient's libraries and no world functions, as the
+   state of a thread that llthreads2 starts. NULL if the state cannot be
+   made. */
+EMSCRIPTEN_KEEPALIVE
+lua_State *vm_new_plain(void) {
+  lua_State *L;
+  states_made = 1;
+  L = luaL_newstate();
+  if (L == NULL) return NULL;
+  luaL_openlibs(L);
+  lua_register(L, "print", vm_print);
+  install_check();
+  return L;
+}
+
 /* A new Lua state with every library open. NULL on failure (the error goes
    to onLuaError with L = the failed state). Nothing of WebMUSH's is left in
    the state's globals. */
@@ -810,19 +836,38 @@ lua_State *vm_new(void) {
   return L;
 }
 
-/* Run a chunk: `len` bytes at `code`, named by the C string `chunkname`.
-   Returns the outcome; the result buffer holds the outcome byte and its
-   payload (ok: the chunk's return values). */
-EMSCRIPTEN_KEEPALIVE
-int vm_run(lua_State *L, const char *code, size_t len, const char *chunkname) {
-  int status, base, out, top;
+/* Protected: pushes the one argument of a set-up chunk, a new table H:
+   H.native, the loaders of the modules compiled into the module, by the name
+   a script requires them under; H.host, the private host functions
+   (vm_world_push_private). */
+static int push_setup_table(lua_State *L) {
+  lua_newtable(L);
+  lua_newtable(L);
+  lua_pushcfunction(L, luaopen_socket_core);
+  lua_setfield(L, -2, "socket.core");
+  lua_setfield(L, -2, "native");
+  vm_world_push_private(L);
+  lua_setfield(L, -2, "host");
+  return 1;
+}
+
+/* The body of vm_run and vm_run_setup. With `setup`, the chunk is called
+   with the table of push_setup_table, built inside a protected call so that
+   a memory error is an outcome like any other. */
+static int run_chunk(lua_State *L, const char *code, size_t len, const char *chunkname, int setup) {
+  int status, base, out, top, nargs = 0;
   enter(L);
   tb_valid = 0;
   top = lua_gettop(L);
   lua_pushcfunction(L, traceback);
   base = lua_gettop(L);
   status = luaL_loadbuffer(L, code, len, chunkname);
-  if (status == 0) status = lua_pcall(L, 0, LUA_MULTRET, base);
+  if (status == 0 && setup) {
+    lua_pushcfunction(L, push_setup_table);
+    status = lua_pcall(L, 0, 1, base);
+    nargs = 1;
+  }
+  if (status == 0) status = lua_pcall(L, nargs, LUA_MULTRET, base);
   out = outcome_of(status);
   if (out == OUT_OK) {
     out = encode_results(L, lua_gettop(L) - base);
@@ -832,6 +877,22 @@ int vm_run(lua_State *L, const char *code, size_t len, const char *chunkname) {
   lua_settop(L, top);
   leave(L);
   return out;
+}
+
+/* Run a chunk: `len` bytes at `code`, named by the C string `chunkname`.
+   Returns the outcome; the result buffer holds the outcome byte and its
+   payload (ok: the chunk's return values). */
+EMSCRIPTEN_KEEPALIVE
+int vm_run(lua_State *L, const char *code, size_t len, const char *chunkname) {
+  return run_chunk(L, code, len, chunkname, 0);
+}
+
+/* As vm_run, except that the chunk is called with one argument, the table H
+   (push_setup_table). For the host's own code that sets a state up, never
+   for a script's source. */
+EMSCRIPTEN_KEEPALIVE
+int vm_run_setup(lua_State *L, const char *code, size_t len, const char *chunkname) {
+  return run_chunk(L, code, len, chunkname, 1);
 }
 
 /* Protected: decode the arguments, then look the function up. Its one

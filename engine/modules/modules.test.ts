@@ -14,6 +14,7 @@ import fs from "node:fs";
 import { test } from "node:test";
 import { INSTALL, testWorld } from "../script/world-testing.test.ts";
 import { PRODUCTION_MODULES } from "./index.ts";
+import { type ThreadPage, threadPage, withThreads } from "./thread-testing.test.ts";
 import { NO_THREADS } from "./threads.ts";
 
 const ROOT = new URL("../../", import.meta.url);
@@ -21,6 +22,10 @@ const STOCK = new URL("external/mushclient/lua/", ROOT);
 
 const world = (files: Record<string, string> = {}) =>
   testWorld({ files, setup: { modules: PRODUCTION_MODULES } });
+
+/** A world whose threads run in real workers (thread-testing.test.ts). */
+const threaded = (page: ThreadPage, files: Record<string, string> = {}) =>
+  testWorld({ files, setup: { modules: PRODUCTION_MODULES, threads: page.manager } });
 
 test("the preloaded list is exactly the set, and nothing else is offered", async () => {
   const w = await world();
@@ -63,28 +68,75 @@ test("no module is a file in the store", async () => {
   assert.deepEqual(listing.map((e) => e.name).sort(), [".", "..", "placeholder.lua"]);
 });
 
-test("llthreads2: a thread starts, is never alive, and its join reports failure", async () => {
-  const w = await world();
-  assert.deepEqual(
-    w.lua(
-      null,
-      `local llthreads = require "llthreads2"
-       local code = string.dump(function (...) return "would have run", ... end)
-       local th = llthreads.new(code, "url", 5)
-       local started = th:start()
-       local alive = th:alive()
-       local ok, err = th:join()
-       local ok2 = th:join(1)
-       return started == th, alive, ok, err, ok2, llthreads.new("return 1"):start(true, false) ~= nil`,
-    ),
-    [true, false, false, NO_THREADS, false, true],
-  );
-  const bad = w.lua(null, `return pcall(require("llthreads2").new, nil)`);
-  assert.equal(bad[0], false);
-  assert.match(String(bad[1]), /bad argument #1 to 'new' \(string expected, got no value\)/);
-  const logger = w.lua(null, `return pcall(require("llthreads2").set_logger, print)`);
-  assert.equal(logger[0], false);
-  assert.match(String(logger[1]), /llthreads2\.set_logger is not implemented in WebMUSH yet$/);
+/**
+ * `llthreads2` where no thread can run (no shared memory). Two ways to get
+ * there: a world with no thread manager (a bare VM), and one whose manager
+ * says threads are not supported.
+ */
+for (const how of ["no thread manager", "a manager without shared memory"] as const) {
+  test(`llthreads2 without shared memory (${how}): a thread starts, is never alive, and its join reports failure`, async () => {
+    const page = threadPage({ shared: false });
+    try {
+      const w = await testWorld({
+        setup: {
+          modules: PRODUCTION_MODULES,
+          ...(how === "no thread manager" ? {} : { threads: page.manager }),
+        },
+      });
+      assert.deepEqual(
+        w.lua(
+          null,
+          `local llthreads = require "llthreads2"
+           local code = string.dump(function (...) return "would have run", ... end)
+           local th = llthreads.new(code, "url", 5)
+           local started = th:start()
+           local alive = th:alive()
+           local ok, err = th:join()
+           local ok2 = th:join(1)
+           return started == th, alive, ok, err, ok2, llthreads.new("return 1"):start(true, false) ~= nil`,
+        ),
+        [true, false, false, NO_THREADS, false, true],
+      );
+      const bad = w.lua(null, `return pcall(require("llthreads2").new, nil)`);
+      assert.equal(bad[0], false);
+      assert.match(String(bad[1]), /bad argument #1 to 'new' \(string expected, got nil\)/);
+      assert.deepEqual(page.starts, [], "no worker was asked for");
+    } finally {
+      await page.close();
+    }
+  });
+}
+
+test("llthreads2: the module's members and its errors", async () => {
+  await withThreads(async (page) => {
+    const w = await threaded(page);
+    const bad = w.lua(null, `return pcall(require("llthreads2").new)`);
+    assert.equal(bad[0], false);
+    assert.match(String(bad[1]), /bad argument #1 to 'new' \(string expected, got no value\)/);
+    const nil = w.lua(null, `return pcall(require("llthreads2").new, nil)`);
+    assert.match(String(nil[1]), /bad argument #1 to 'new' \(string expected, got nil\)/);
+    const tbl = w.lua(null, `return pcall(require("llthreads2").new, {})`);
+    assert.match(String(tbl[1]), /bad argument #1 to 'new' \(string expected, got table\)/);
+    const logger = w.lua(null, `return pcall(require("llthreads2").set_logger, print)`);
+    assert.equal(logger[0], false);
+    assert.match(String(logger[1]), /llthreads2\.set_logger is not implemented in WebMUSH yet$/);
+    assert.deepEqual(
+      w.lua(
+        null,
+        `local l = require "llthreads2"
+         local t = {} for k in pairs(l) do t[#t + 1] = k end table.sort(t)
+         return table.concat(t, " "), l._VERSION, l.interrupted_error, select("#", l.version()),
+           (l.version())`,
+      ),
+      [
+        "_VERSION interrupted_error new set_logger version",
+        "0.1.7-dev",
+        "llthreads2: thread was interrupted",
+        4,
+        0,
+      ],
+    );
+  });
 });
 
 test("openssl: every member reads as a namespace, every call raises the named error", async () => {
@@ -153,35 +205,45 @@ end
 function M.request(u, callback)
   local th = llthreads.new(string.dump(fetch), { url = u, protocol = u:match("^(%a+):") })
   assert(th:start())
-  -- the plugin's timer polls; here the poll is a loop
-  for i = 1, 10 do
-    if not th:alive() then
-      local ok, page, status = th:join()
-      return callback(ok, page, status)
-    end
-  end
-  return callback(false, "timed out")
+  -- the plugin's timer polls; here the poll is a loop with a limit
+  local limit = os.time() + 30
+  while th:alive() and os.time() < limit do end
+  if th:alive() then return callback(false, "timed out") end
+  local ok, page, status = th:join()
+  return callback(ok, page, status)
 end
 return M`;
 
-test("a request helper that uses a thread loads and takes its error path", {
+// The thread runs, and fails where its code asks for a module: a thread has no
+// file access, so the files in the store are not found.
+test("a request helper that uses a thread loads, runs its thread, and gets the thread's error", {
   skip: SKIP,
 }, async () => {
-  const w = await world({
-    ...stock!,
-    "lua\\ssl.lua": SSL,
-    "lua\\ssl\\https.lua": HTTPS,
-    "lua\\threaded_request.lua": HELPER,
-  });
-  assert.deepEqual(
-    w.lua(
+  await withThreads(async (page) => {
+    const w = await threaded(page, {
+      ...stock!,
+      "lua\\ssl.lua": SSL,
+      "lua\\ssl\\https.lua": HTTPS,
+      "lua\\threaded_request.lua": HELPER,
+    });
+    const [ok, error] = w.lua(
       null,
       `local helper = require "threaded_request"
        local seen
        helper.request("https://translate.example/x?q=" .. require("socket.url").escape("bonjour"),
          function (ok, page) seen = { ok, page } end)
        return seen[1], seen[2]`,
-    ),
-    [false, NO_THREADS],
-  );
+    );
+    assert.equal(ok, false);
+    assert.match(String(error), /^Error from child thread: .*module 'ssl\.https' not found:/s);
+    // a plain address asks for socket.http
+    const [, plain] = w.lua(
+      null,
+      `local seen
+       require("threaded_request").request("http://translate.example/x", function (ok, page) seen = { ok, page } end)
+       return seen[1], seen[2]`,
+    );
+    assert.match(String(plain), /module 'socket\.http' not found:/);
+    assert.equal(page.starts.length, 2, "a worker per thread");
+  });
 });

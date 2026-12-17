@@ -504,6 +504,7 @@ test("the repository's own external.json is valid and agrees with vm/sources.sha
     "gavinhoward-bc",
     "lua-5.1.4",
     "LuaBitOp-1.0.3",
+    "luasocket-2.0.2",
     "lua5.1-tests",
   ]);
   const sums = new Map();

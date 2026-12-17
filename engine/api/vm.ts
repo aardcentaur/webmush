@@ -384,8 +384,12 @@ export interface VmHost {
    * only wraps `os.setlocale` so that it refuses locale names it cannot
    * honour). Nothing of WebMUSH's is visible in its globals.
    * Costs about 46 KB and 0.1 ms.
+   *
+   * With `plain`, a state with stock Lua only: the standard libraries and
+   * `print`, none of MUSHclient's libraries and no world functions, as the
+   * state of a thread that `llthreads2` starts has.
    */
-  createState(owner: string): VmState;
+  createState(owner: string, options?: { readonly plain?: boolean }): VmState;
 
   /** Closes the state, as Lua's `lua_close` does (open files and database
    * handles are closed by their finalizers). Throws if the state is running
@@ -396,6 +400,15 @@ export interface VmHost {
    * conventions: `=name` used as is, `@file` as a file name, anything else
    * quoted as source). */
   run(state: VmState, source: LuaString, chunkName: LuaString): VmResult;
+
+  /**
+   * As `run`, except that the chunk receives one argument, a new table with
+   * `native` (the loaders of the modules compiled into the VM, by the name a
+   * script requires them under) and `host` (the private host functions, by
+   * name). For the engine's own code that prepares a state; never for a
+   * script's source.
+   */
+  runSetup(state: VmState, source: LuaString, chunkName: LuaString): VmResult;
 
   /**
    * Calls the function `functionName` names in the state's globals, with
@@ -460,6 +473,9 @@ export interface VmHost {
 
 /** Options for loading a host (`loadVmHost` in engine/vm-host). */
 export interface VmHostOptions {
+  /** The longest one `socket.sleep` waits, in milliseconds (default 10,000).
+   * A sleep ends sooner when the page asks for a stop. */
+  readonly maxSleepMs?: number;
   /** Each Lua `print`: the line as bytes, tab-separated, ending in "\n",
    * and the state that printed it. */
   readonly onOutput?: (state: VmState, line: LuaString) => void;

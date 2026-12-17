@@ -28,6 +28,7 @@ import type { Notice } from "../../protocol/session.ts";
 import { createDecoder } from "../net/decoder.ts";
 import { MersenneTwister } from "./random.ts";
 import { prepareState } from "./preload.ts";
+import type { ThreadManager } from "./thread-manager.ts";
 import { ownerOfLabel, ScriptHostImpl } from "./script-host.ts";
 
 /** MUSHclient's folders, Windows style, each ending in a backslash, as the
@@ -106,6 +107,8 @@ export interface ScriptSession {
   readonly clock: CoreClock;
   /** The page, for the calls that wait for it; null without shared memory. */
   readonly asker: PageAsker | null;
+  /** The threads `llthreads2` started in this world; null where threads never run. */
+  readonly threads: ThreadManager | null;
   readonly storage: Storage | null;
   readonly dirs: SessionDirectories;
   /** The world file's path, Windows style; "" for a world never saved. */
@@ -284,6 +287,7 @@ function detachedSession(host: VmHost): ScriptSession {
     scripts,
     clock,
     asker: null,
+    threads: null,
     storage: null,
     dirs: defaultDirectories(),
     worldPath: "",

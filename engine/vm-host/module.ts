@@ -23,8 +23,14 @@ export interface WebmushVmModule {
     cbweight: number,
   ): number;
   _vm_new(): number;
+  /** A state with stock Lua only: no MUSHclient libraries, no world functions. */
+  _vm_new_plain(): number;
   _vm_close(L: number): void;
   _vm_run(L: number, code: number, len: number, chunkname: number): number;
+  /** As `_vm_run`, but the chunk is called with one argument, a table with
+   * `native` (the loaders of the modules compiled into the module, by require
+   * name) and `host` (the private host functions). */
+  _vm_run_setup(L: number, code: number, len: number, chunkname: number): number;
   _vm_call(L: number, buf: number, len: number): number;
   _vm_has(L: number, name: number, len: number): number;
   _vm_result_ptr(): number;
@@ -92,6 +98,10 @@ export interface WebmushVmImports {
   bridgeRunBegin?: (L: number) => void;
   bridgeRunEnd?: (L: number, stopped: number) => void;
   bridgePollStop?: () => number;
+  /** `socket.sleep` asks the host to sleep up to `ms` milliseconds, less if
+   * a stop is asked for. Returns 1 if the host slept; on 0 the module
+   * watches the clock itself. */
+  bridgeSleep?: (ms: number) => number;
   /** A world function was called in thread L of the state whose main thread
    * is `main`; the arguments are `len` bytes at `buf` (the format is
    * vm/src/world.c's). Returns the result code. */
@@ -107,13 +117,15 @@ export interface WebmushVmImports {
 /** The default export of webmush-vm.js (Emscripten MODULARIZE). */
 export type WebmushVmFactory = (options: WebmushVmImports) => Promise<unknown>;
 
-/** The interface versions this host knows (vm_version). 6: the VM
+/** The interface versions this host knows (vm_version). 7: the VM
  * interface, the world-function binding (vm_world_load, vm_world_reserve, the
  * import vmWorldCall), files on the host's store (vm_storage_attach, the
  * import vmStore), the regular-expression service (vm_regex_compile,
  * vm_regex_exec, vm_regex_free), the lpeg capture nesting limit
  * (vm_set_lpeg_limit, webmush_get_lpeg_maxreclevel) and SQLite's C interface
  * (vm_sqlite_*), and the store's identity of a file (the `vmStore`
- * operation that keys the shared memory of SQLite's write-ahead log). The
+ * operation that keys the shared memory of SQLite's write-ahead log), a
+ * state with stock Lua only (vm_new_plain), set-up chunks (vm_run_setup),
+ * the import `bridgeSleep`, and LuaSocket's `socket.core` in the module. The
  * host offers that interface, so a module without it is refused. */
-export const KNOWN_VERSIONS: readonly number[] = [6];
+export const KNOWN_VERSIONS: readonly number[] = [7];

@@ -14,7 +14,8 @@ import { requestStop, STOP_SIGNAL } from "../protocol/stop.ts";
 import { Worker } from "node:worker_threads";
 import { encodeAnswer } from "../protocol/answer.ts";
 import { PROTOCOL_VERSION } from "../protocol/envelope.ts";
-import type { EngineToPage, PageToEngine } from "../protocol/messages.ts";
+import { checkMessage, type EngineToPage, type PageToEngine } from "../protocol/messages.ts";
+import { blockCells, decodeValueList, THREAD_BLOCK } from "../protocol/thread.ts";
 import type { PageState } from "../protocol/startup.ts";
 import type { SettingsResponse } from "../protocol/client-settings.ts";
 import type {
@@ -43,6 +44,8 @@ import {
 } from "./worker-engine.ts";
 import { SESSION_REGISTRIES } from "./script/registries.ts";
 import { SELFTEST_MODULES } from "./worker-selftest.ts";
+import { PRODUCTION_MODULES } from "./modules/index.ts";
+import type { ReplacementModules } from "./script/preload.ts";
 import { tinyFixedFon } from "./miniwin/fon-build.test.ts";
 
 const V = PROTOCOL_VERSION;
@@ -196,6 +199,8 @@ function rig(
     forced?: readonly ("no-storage" | "not-persistent" | "no-dialogs" | "no-stop")[];
     /** More files in the bundle, by path, one byte per character. */
     files?: Readonly<Record<string, string>>;
+    /** Replacement modules in place of the self-test's. */
+    modules?: ReplacementModules;
     /** The server's answers to `GET client`, one per request, the last repeated (default: 404). */
     client?: readonly SettingsResponse[];
   } = {},
@@ -257,7 +262,7 @@ function rig(
     loop,
     wait: (i32, index, value) => void Atomics.wait(i32, index, value, 0),
     glyphs: () => undefined,
-    modules: SELFTEST_MODULES,
+    modules: o.modules ?? SELFTEST_MODULES,
     ...(o.forced === undefined ? {} : { forced: o.forced }),
   };
   const worker = new EngineWorker(edge);
@@ -4497,4 +4502,72 @@ test("worldInfo's time connected adds the earlier connections", async () => {
   assert.equal(info["connectedSeconds"], 75);
   const [d] = await luaLink(r, `Note (GetConnectDuration ())`);
   assert.equal(d, "10");
+});
+
+// ---------------------------------------------------------------------------
+// Threads (`llthreads2`): the engine's side of the edge. The page is the rig:
+// it sees `threadStart` and `threadEnd` and starts no worker.
+
+const THREAD_PLUGIN = PLUGIN.replace(
+  "</aliases>",
+  '<alias name="thr" enabled="y" match="thr" script="on_thr" sequence="100" /></aliases>',
+).replace(
+  "]]></script>",
+  `function on_thr()
+  th = require("llthreads2").new("return ...", "arg")
+  local started = th:start()
+  Note("thread " .. tostring(started == th) .. " " .. tostring(th:alive()) .. " " .. tostring(th:join(0)))
+end
+]]></script>`,
+);
+
+test("threads: a script's thread is started on the page, with shared memory, and ended with the world", async () => {
+  const r = rig({
+    modules: PRODUCTION_MODULES,
+    files: { "worlds\\plugins\\p.xml": THREAD_PLUGIN },
+  });
+  await openWorld(r);
+  r.send({ version: V, kind: "command", text: enc.encode("thr"), origin: "typed" });
+  await r.settle();
+  // started, queued on the page so alive, and a join that waits no time says timeout
+  assert.ok(r.lines().includes("thread true true nil"), JSON.stringify(r.lines()));
+  const starts = r.posted.filter((m) => m.kind === "threadStart");
+  assert.equal(starts.length, 1);
+  const m = starts[0] as Extract<EngineToPage, { kind: "threadStart" }>;
+  assert.equal(m.owner, PLUGIN_ID);
+  assert.equal(m.joinable, true);
+  assert.equal(latin1(m.code), "return ...");
+  assert.deepEqual(
+    [...decodeValueList(m.args)].map((v) => latin1(v as Uint8Array)),
+    ["arg"],
+  );
+  assert.equal(m.block.byteLength, THREAD_BLOCK.BYTES);
+  assert.ok(m.stop.byteLength >= STOP_SIGNAL.BYTES);
+  assert.equal(checkMessage("engine", m).length, 0);
+  assert.equal(r.posted.filter((x) => x.kind === "threadEnd").length, 0);
+  r.send({ version: V, kind: "closeWorld" });
+  await r.settle();
+  const ends = r.posted.filter((x) => x.kind === "threadEnd");
+  assert.deepEqual(
+    ends.map((e) => (e as { id: number }).id),
+    [m.id],
+  );
+  // the thread's stop was written (or its interrupt cell set, if it had not begun)
+  assert.notEqual(Atomics.load(blockCells(m.block), THREAD_BLOCK.INTERRUPT), 0);
+});
+
+test("threads: without shared memory the page is asked for nothing and join fails", async () => {
+  const r = rig({
+    modules: PRODUCTION_MODULES,
+    files: { "worlds\\plugins\\p.xml": THREAD_PLUGIN },
+  });
+  r.send(start(false));
+  await r.settle();
+  const ready = last(r, "ready");
+  r.send({ version: V, kind: "openWorld", file: ready!.worlds[0]!.file });
+  await r.settle();
+  r.send({ version: V, kind: "command", text: enc.encode("thr"), origin: "typed" });
+  await r.settle();
+  assert.ok(r.lines().includes("thread true false false"), JSON.stringify(r.lines()));
+  assert.equal(r.posted.filter((m) => m.kind === "threadStart").length, 0);
 });

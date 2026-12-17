@@ -17,6 +17,9 @@
 //   random   math.random: seeded from the clock once per instance,
 //            math.randomseed's fixed sequence, one sequence for every state
 //            of an instance
+//   plain    the state with stock Lua only (vm_new_plain), vm_run_setup's
+//            table H, LuaSocket's socket.core in the module and its sleep,
+//            the private (host) functions of the world table
 //   changes  one test per change to third-party source (vm/patches/) or
 //            build setting
 //   lpeg     the lpeg changes (patches 11 to 13): regression, boundary,
@@ -38,12 +41,12 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { trace } from './lib.mjs';
 
-const ALL = ['smoke', 'hashes', 'bc', 'random', 'changes', 'lpeg', 'stop', 'sqlite', 'database', 'wal', 'suite'];
+const ALL = ['smoke', 'hashes', 'bc', 'random', 'plain', 'changes', 'lpeg', 'stop', 'sqlite', 'database', 'wal', 'suite'];
 // Seconds of running time each group may take: about fifteen times or more its
 // time in Node 24 on a loaded Mac (smoke 0.1 s, hashes 0.3 s, bc 1 s,
-// random 0.3 s, changes 7 to 13 s, lpeg 2 s, stop 3 s, sqlite 0.6 s,
+// random 0.3 s, plain 0.5 s, changes 7 to 13 s, lpeg 2 s, stop 3 s, sqlite 0.6 s,
 // database 0.2 s, wal 1 s, suite 2.5 s).
-const LIMIT = { smoke: 30, hashes: 30, bc: 30, random: 30, changes: 180, lpeg: 60, stop: 60, sqlite: 30, database: 30, wal: 60, suite: 120 };
+const LIMIT = { smoke: 30, hashes: 30, bc: 30, random: 30, plain: 30, changes: 180, lpeg: 60, stop: 60, sqlite: 30, database: 30, wal: 60, suite: 120 };
 const args = process.argv.slice(2);
 const verbose = args.includes('-v');
 const named = args.filter((a) => !a.startsWith('-'));

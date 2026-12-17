@@ -81,6 +81,8 @@ import {
 } from "./storage.ts";
 import type { PointerMessage, SurfaceMessage } from "./surface.ts";
 import { pointerSchema, surfaceSchema } from "./surface.ts";
+import type { ThreadEndMessage, ThreadStartMessage } from "./thread.ts";
+import { threadEndSchema, threadStartSchema } from "./thread.ts";
 
 /** Every message the engine (the worker) sends to the page. */
 export type EngineToPage =
@@ -104,7 +106,9 @@ export type EngineToPage =
   | StorageSpaceMessage
   | RequestPersistenceMessage
   | FontFileMessage
-  | NotepadMessage;
+  | NotepadMessage
+  | ThreadStartMessage
+  | ThreadEndMessage;
 
 /** Every message the page sends to the engine. */
 export type PageToEngine =
@@ -154,6 +158,8 @@ export const ENGINE_TO_PAGE = {
   requestPersistence: requestPersistenceSchema,
   fontFile: fontFileSchema,
   notepad: notepadSchema,
+  threadStart: threadStartSchema,
+  threadEnd: threadEndSchema,
 } as const satisfies { readonly [K in EngineToPageKind]: s.Schema };
 
 /** The schema of each message the page sends, by kind. */
@@ -216,6 +222,8 @@ export const messagesAgree: {
     requestPersistence: true,
     fontFile: true,
     notepad: true,
+    threadStart: true,
+    threadEnd: true,
   },
   page: {
     start: true,

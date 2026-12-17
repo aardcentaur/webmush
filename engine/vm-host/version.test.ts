@@ -21,17 +21,21 @@ function withVersion(version: (() => number) | undefined): WebmushVmFactory {
   };
 }
 
-test("the module as built reports interface version 6 (world functions, files on a store, regular expressions, the lpeg limit, SQLite's C interface, the identity of a file for write-ahead logging) and loads", async () => {
+test("the module as built reports interface version 7 (world functions, files on a store, regular expressions, the lpeg limit, SQLite's C interface, the identity of a file for write-ahead logging, a plain state, set-up chunks, the sleep import) and loads", async () => {
   const M = (await real({})) as { _vm_version(): number };
-  assert.equal(M._vm_version(), 6);
+  assert.equal(M._vm_version(), 7);
   const host = await loadVmHostWith(real);
   assert.equal(host.death, null);
 });
 
 test("a module reporting an unknown version is refused", async () => {
   await assert.rejects(
-    loadVmHostWith(withVersion(() => 7)),
-    /VM module implements interface version 7/,
+    loadVmHostWith(withVersion(() => 8)),
+    /VM module implements interface version 8/,
+  );
+  await assert.rejects(
+    loadVmHostWith(withVersion(() => 6)),
+    /VM module implements interface version 6/,
   );
   await assert.rejects(
     loadVmHostWith(withVersion(() => 5)),

@@ -35,6 +35,7 @@ import { WATCH_MS } from "./runwatch.ts";
 import { DomSound } from "./dom-sound.ts";
 import { DomSurfaces } from "./dom-surfaces.ts";
 import { createSharedBlocks, findingsFrom, pageStateFrom } from "./startup.ts";
+import { ThreadWorkers } from "./threads.ts";
 import { cssFamily, fontAvailable, outputColumns, outputStyle } from "./outputfont.ts";
 import type { MaskChange } from "./noecho.ts";
 import { InputMask } from "./noecho.ts";
@@ -498,7 +499,27 @@ async function assemble(
   let closeDialog: (() => void) | null = null;
   let frameQueued: (() => void)[] = [];
 
+  const threadUrl = new URL("thread-worker.js", workerUrl);
+  const threads = new ThreadWorkers({
+    spawn: (events) => {
+      const w = new Worker(threadUrl, { type: "module", name: "WebMUSH thread" });
+      w.addEventListener("message", (e: MessageEvent) => events.message(e.data));
+      w.addEventListener("messageerror", () => events.error("a message could not be read"));
+      w.addEventListener("error", (e: Event) => {
+        e.preventDefault();
+        const text = e instanceof ErrorEvent && typeof e.message === "string" ? e.message : "";
+        events.error(text !== "" ? text : "it stopped without saying why");
+      });
+      return {
+        post: (message, transfer) => w.postMessage(message, transfer),
+        end: () => w.terminate(),
+      };
+    },
+    log: (level, text) => core?.addLog(level, text),
+  });
+  addEventListener("pagehide", () => threads.endAll());
   const env: PageEnv = {
+    threads,
     post: (message, transfer) => worker?.postMessage(message, transfer),
     frame: (callback) => {
       frameQueued.push(callback);

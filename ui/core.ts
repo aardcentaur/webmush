@@ -76,6 +76,7 @@ import { replyDetail, replyProblem, RequestClient } from "./requests.ts";
 import type { SharedBlocks } from "./startup.ts";
 import { samePageState } from "./startup.ts";
 import { Stats } from "./stats.ts";
+import type { PageThreads } from "./threads.ts";
 import type { Hover, Keys, SurfaceSink } from "./surfaces.ts";
 import { cursorFor, PointerTracker, SurfaceModel } from "./surfaces.ts";
 import { bytesToChars, charsToBytes, editSelection, openable, pasted } from "./scripted.ts";
@@ -222,6 +223,8 @@ export interface PageEnv {
    * (Firefox and Safari), or without the focus (Chromium).
    */
   writeClipboard(text: string): Promise<boolean>;
+  /** The workers that run `llthreads2` threads; absent where the page makes none. */
+  readonly threads?: PageThreads;
 }
 
 export interface LogEntry {
@@ -368,6 +371,8 @@ const handlers = {
   requestPersistence: (_m, c) => c.onRequestPersistence(),
   fontFile: (m, c) => c.onFontFile(m),
   notepad: (m, c) => c.notepads.receive(m.changes),
+  threadStart: (m, c) => c.env.threads?.start(m),
+  threadEnd: (m, c) => c.env.threads?.end(m.id),
 } satisfies PageHandlers<PageCore>;
 
 /** The handler table, for the tests that check it covers exactly the engine's messages. */
@@ -491,6 +496,7 @@ export class PageCore {
     const setup = clientSetup(client);
     this.#found = found;
     this.#engineDead = false;
+    this.env.threads?.endAll();
     // A stale answer a restarted engine never took must not be written for this one.
     this.#answers?.gone();
     this.#stopSignal = shared.stopSignal === null ? null : new Int32Array(shared.stopSignal);
@@ -578,6 +584,7 @@ export class PageCore {
    */
   #engineGone(text: string): void {
     this.#engineDead = true;
+    this.env.threads?.endAll();
     this.fail(text, "engine");
     this.requests.engineGone();
     this.#answers?.gone();

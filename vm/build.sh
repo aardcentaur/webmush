@@ -104,6 +104,7 @@ lib_of() {
   case "$1" in
     external/lua-5.1.4/*) echo lua-5.1.4 ;;
     external/LuaBitOp-1.0.3/*) echo LuaBitOp-1.0.3 ;;
+    external/luasocket-2.0.2/*) echo luasocket-2.0.2 ;;
     external/lua5.1-tests/*) echo lua5.1-tests ;;
     external/mushclient/pcre/*) echo pcre-8.45 ;;
     external/mushclient/sqlite3/*) echo sqlite-3.50.1 ;;
@@ -162,7 +163,7 @@ while IFS= read -r line; do
   f="${line#*  }"
   case "$f" in
     external/lua5.1-tests/*) continue ;;            # read by the tests in place
-    external/lua-5.1.4/*|external/LuaBitOp-1.0.3/*) d="${f#external/}" ;;
+    external/lua-5.1.4/*|external/LuaBitOp-1.0.3/*|external/luasocket-2.0.2/*) d="${f#external/}" ;;
     external/mushclient/*) d="mushclient/${f#external/mushclient/}" ;;
     third_party/openwall-md5/*|third_party/crypto-algorithms/*) d="${f#third_party/}" ;;
     external/gavinhoward-bc/*) d="bc-7.1.0/${f#external/gavinhoward-bc/}" ;;
@@ -226,6 +227,7 @@ PNG_SRC="png pngerror pngget pngmem pngpread pngread pngrio pngrtran pngrutil
 LPEG_SRC="lpcap lpcode lptree lpvm"
 BCL_SRC="data library num rand vector vm"
 BCL="$S/bc-7.1.0"
+LSOCK="$S/luasocket-2.0.2"
 # bc's library build (bcl), as bc's configure.sh --library and Makefile.in
 # compile it: a release build (NDEBUG), bc and dc on, extra math on (the
 # library build always has it), history and NLS off, no line library.
@@ -269,6 +271,13 @@ sources() {
     case $f in lapi|ldebug) echo "api|lua_${f}_apicheck|-DLUA_USE_APICHECK|$LUA/$f.c|" ;; esac
   done
   echo "both|bitop||$S/LuaBitOp-1.0.3/bit.c|"
+  # LuaSocket 2.0.2's `socket.core`, unchanged; the network modules that
+  # luasocket.c opens are src/luasocket_standins.c.
+  # Build setting: timeout.c's nanosleep is named webmush_nanosleep
+  # (src/luasocket_standins.c), which asks the host to sleep and sees a stop.
+  for f in luasocket auxiliar except; do echo "both|luasocket_$f||$LSOCK/$f.c|"; done
+  echo "both|luasocket_timeout|-Dnanosleep=webmush_nanosleep|$LSOCK/timeout.c|"
+  echo "both|luasocket_standins|-I$LSOCK|$SRC/luasocket_standins.c|"
   for f in $PCRE_SRC; do
     case $f in
       pcre_compile|pcre_config)
@@ -363,7 +372,7 @@ say "compiled $nbuilt objects (${#PROD_OBJS[@]} in the module, ${#PROBE_OBJS[@]}
 # are not exported from the module: limits are set through
 # vm_set_depth_limits and vm_set_lpeg_limit, which refuse once a state
 # exists. The test build exports them for its probes and tests.
-EXPORTS="_vm_version,_vm_world_load,_vm_world_loaded,_vm_world_reserve,_vm_new,_vm_close,_vm_run,_vm_call,_vm_has,_vm_result_ptr,_vm_result_len,\
+EXPORTS="_vm_version,_vm_world_load,_vm_world_loaded,_vm_world_reserve,_vm_new,_vm_new_plain,_vm_close,_vm_run,_vm_run_setup,_vm_call,_vm_has,_vm_result_ptr,_vm_result_len,\
 _vm_charge,_vm_uncharge,_vm_nesting,_vm_set_depth_limits,_vm_set_lpeg_limit,_vm_state_bytes,_vm_png_decode,\
 _vm_set_hook_count,_vm_set_calls_per_poll,_vm_storage_attach,_vm_regex_compile,_vm_regex_exec,_vm_regex_free,\
 _vm_sqlite_open,_vm_sqlite_close,_vm_sqlite_prepare,_vm_sqlite_finalize,_vm_sqlite_reset,_vm_sqlite_step,\

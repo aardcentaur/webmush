@@ -14,6 +14,7 @@ import { ANSWER_WINDOW } from "../protocol/ask.ts";
 import { PROTOCOL_VERSION } from "../protocol/envelope.ts";
 import type { PageHandlers } from "../protocol/handlers.ts";
 import { ENGINE_TO_PAGE } from "../protocol/messages.ts";
+import { THREAD_BLOCK } from "../protocol/thread.ts";
 import type { PageState } from "../protocol/startup.ts";
 import { STOP_DETAIL, STOP_SIGNAL } from "../protocol/stop.ts";
 import { PAGE_HANDLERS, PageCore } from "./core.ts";
@@ -570,4 +571,45 @@ test("the stop bar stays away while a script waits in a dialog", () => {
   env.time += 5000;
   core.watchRun();
   assert.equal(core.view.runaway, false);
+});
+
+test("the engine's thread messages go to the page's thread workers, which end with the worker", () => {
+  const { env, core } = started();
+  const calls: string[] = [];
+  Object.assign(env, {
+    threads: {
+      start: (m: { id: number }) => calls.push(`start ${m.id}`),
+      end: (id: number) => calls.push(`end ${id}`),
+      endAll: () => calls.push("all"),
+    },
+  });
+  core.receive({
+    version: V,
+    kind: "threadStart",
+    id: 4,
+    owner: "world",
+    code: new Uint8Array(1),
+    args: new Uint8Array(1),
+    block: new SharedArrayBuffer(THREAD_BLOCK.BYTES),
+    wake: new SharedArrayBuffer(4),
+    stop: new SharedArrayBuffer(STOP_SIGNAL.BYTES),
+    joinable: false,
+  });
+  core.receive({ version: V, kind: "threadEnd", id: 4 });
+  assert.deepEqual(calls, ["start 4", "end 4"]);
+  // the engine is replaced: its threads end; and when it dies
+  core.start(
+    { crossOriginIsolated: true, privateFileSystem: true, workers: true },
+    { stopSignal: null, answerWindow: null },
+    PAGE,
+    "http://127.0.0.1:8400/ui/",
+  );
+  core.workerFailed("it stopped");
+  assert.deepEqual(calls.slice(2), ["all", "all"]);
+});
+
+test("without thread workers the page ignores the engine's thread messages", () => {
+  const { core } = started();
+  core.receive({ version: V, kind: "threadEnd", id: 4 });
+  assert.equal(core.view.phase, "starting");
 });

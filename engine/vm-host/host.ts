@@ -94,6 +94,39 @@ interface Entry {
 
 const STDERR_LINES = 20;
 
+/** The longest one `socket.sleep` waits unless `VmHostOptions.maxSleepMs` says otherwise. */
+export const DEFAULT_MAX_SLEEP_MS = 10_000;
+
+/** How long one wait lasts between looks at the stop signal. */
+const SLEEP_SLICE_MS = 10;
+
+/**
+ * Waits `ms` milliseconds, or until `stopped()` says a stop was asked for.
+ * It sleeps with `Atomics.wait` on a private cell nobody wakes; without
+ * shared memory, or where `Atomics.wait` is refused, it watches the clock.
+ */
+function sleepUntil(ms: number, stopped: () => boolean): void {
+  const end = performance.now() + ms;
+  let cell: Int32Array | null = null;
+  try {
+    if (typeof SharedArrayBuffer === "function") cell = new Int32Array(new SharedArrayBuffer(4));
+  } catch {
+    cell = null;
+  }
+  for (;;) {
+    if (stopped()) return;
+    const left = end - performance.now();
+    if (!(left > 0)) return;
+    if (cell !== null) {
+      try {
+        Atomics.wait(cell, 0, 0, Math.min(left, SLEEP_SLICE_MS));
+      } catch {
+        cell = null;
+      }
+    }
+  }
+}
+
 function isBytes(v: unknown): v is Uint8Array {
   return v instanceof Uint8Array;
 }
@@ -445,7 +478,7 @@ export class HostImpl implements VmHost {
 
   // ------------------------------------------------------------------ VmHost
 
-  createState(owner: string): VmState {
+  createState(owner: string, options?: { readonly plain?: boolean }): VmState {
     const call: VmCallInProgress = Object.freeze({
       state: null,
       operation: "createState",
@@ -453,7 +486,8 @@ export class HostImpl implements VmHost {
     });
     this.#openError = null;
     this.#statesMade = true;
-    const L = this.#invoke(call, () => this.#M._vm_new());
+    const plain = options?.plain === true;
+    const L = this.#invoke(call, () => (plain ? this.#M._vm_new_plain() : this.#M._vm_new()));
     if (L === 0) {
       throw new Error("the VM could not create a Lua state", { cause: this.#openError });
     }
@@ -491,6 +525,14 @@ export class HostImpl implements VmHost {
   }
 
   run(state: VmState, source: LuaString, chunkName: LuaString): VmResult {
+    return this.#runChunk(state, source, chunkName, false);
+  }
+
+  runSetup(state: VmState, source: LuaString, chunkName: LuaString): VmResult {
+    return this.#runChunk(state, source, chunkName, true);
+  }
+
+  #runChunk(state: VmState, source: LuaString, chunkName: LuaString, setup: boolean): VmResult {
     const rec = this.#record(state);
     if (!isBytes(source) || !isBytes(chunkName)) {
       throw new TypeError("source and chunk name must be bytes (Uint8Array)");
@@ -504,7 +546,8 @@ export class HostImpl implements VmHost {
       M.HEAPU8.set(source, p);
       M.HEAPU8.set(name, p + source.length);
       M.HEAPU8[p + source.length + name.length] = 0;
-      M._vm_run(L, p, source.length, p + source.length);
+      if (setup) M._vm_run_setup(L, p, source.length, p + source.length);
+      else M._vm_run(L, p, source.length, p + source.length);
       M._free(p);
       return this.#result();
     });
@@ -622,6 +665,11 @@ export async function loadVmHostWith(
     bridgeRunBegin: () => stop.begin(),
     bridgeRunEnd: () => stop.end(),
     bridgePollStop: () => stop.poll(),
+    bridgeSleep: (ms) => {
+      const limit = options.maxSleepMs ?? DEFAULT_MAX_SLEEP_MS;
+      sleepUntil(Math.min(ms, limit), () => stop.poll() === 1);
+      return 1;
+    },
   };
   const hook = test.testHost;
   imports.vmWorldCall = (L, main, index, buf) =>

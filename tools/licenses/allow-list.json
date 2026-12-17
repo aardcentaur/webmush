@@ -28,6 +28,12 @@
       "use": "compiled into the VM module (vm/): the bit library."
     },
     {
+      "name": "LuaSocket",
+      "version": "2.0.2",
+      "license": "MIT",
+      "use": "compiled into the VM module (vm/): socket.core's entry point, exception helpers, clock and sleep; its network parts are not compiled."
+    },
+    {
       "name": "PCRE",
       "version": "8.45",
       "license": "BSD-3-Clause",

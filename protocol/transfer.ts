@@ -22,6 +22,7 @@
 // | `notepad` text        | `changes[].text`        | a notepad may hold megabytes; made to send |
 // | `notepadAction` edit  | `action.text`           | a paste may be large; encoded to send      |
 // | `sendToWorld` start   | `action.text`           | a file or paste for the MUD; read to send  |
+// | `threadStart`         | `code`, `args`          | a thread's code and arguments; made to send |
 //
 // Everything else is copied. An output image's file is copied: the engine
 // keeps it, to send again when the page needs it. `planImport` carries the same files as the
@@ -70,6 +71,9 @@ export function transferables(message: EngineToPage | PageToEngine): ArrayBuffer
       break;
     case "sendToWorld":
       if (message.action.op === "start") arrays.push(message.action.text);
+      break;
+    case "threadStart":
+      arrays.push(message.code, message.args);
       break;
     case "request":
       if (message.request.op === "importZip") arrays.push(message.request.zip);

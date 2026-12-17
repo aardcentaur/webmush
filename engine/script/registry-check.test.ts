@@ -12,6 +12,7 @@ import { test } from "node:test";
 import type { WorldQualifiedName, WorldRegistry, WorldSignature } from "../api/world.ts";
 import { assembleRegistries } from "./binding.ts";
 import { REGISTRIES, sessionRegistryShapes } from "./registries.ts";
+import { HOST_SIGNATURES } from "./host-table.ts";
 import { WORLD_AARDWOLF_ONLY, WORLD_IN_MODULE, WORLD_SIGNATURES } from "./world-table.ts";
 
 /** Every disagreement, as lines; empty when all agree. */
@@ -52,10 +53,13 @@ test("every function only the Aardwolf build has has a signature", () => {
 
 test("the registries and the signatures agree", () => {
   const all = [...REGISTRIES, ...sessionRegistryShapes()];
-  const problems = checkRegistries(all, WORLD_SIGNATURES, WORLD_IN_MODULE);
+  // the private host functions (host-table.ts) are bound beside MUSHclient's
+  const problems = checkRegistries(all, [...WORLD_SIGNATURES, ...HOST_SIGNATURES], WORLD_IN_MODULE);
   const reg = assembleRegistries(all);
-  const done = [...reg.values()].filter((x) => x.entry.status === "done").length;
-  const stubbed = [...reg.values()].filter((x) => x.entry.status === "stubbed").length;
+  // MUSHclient's functions only: the private host functions are counted apart
+  const world = [...reg.entries()].filter(([name]) => !name.startsWith("host.")).map(([, x]) => x);
+  const done = world.filter((x) => x.entry.status === "done").length;
+  const stubbed = world.filter((x) => x.entry.status === "stubbed").length;
   console.log(
     `registry check: ${all.length} registries; ${WORLD_SIGNATURES.length} functions: ` +
       `${done} done, ${stubbed} stubbed, ${WORLD_SIGNATURES.length - done - stubbed} missing ` +

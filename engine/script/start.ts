@@ -38,6 +38,7 @@ import { prepareState, type ReplacementModules } from "./preload.ts";
 import { MersenneTwister } from "./random.ts";
 import { REGISTRIES } from "./registries.ts";
 import { ScriptHostImpl } from "./script-host.ts";
+import type { ThreadManager } from "./thread-manager.ts";
 import {
   attachSession,
   defaultDirectories,
@@ -60,6 +61,8 @@ export interface WorldEngineSetup {
   readonly output: CoreOutput;
   readonly dirs?: SessionDirectories;
   readonly asker?: PageAsker | null;
+  /** The `llthreads2` threads of this world. Absent: threads never run. */
+  readonly threads?: ThreadManager | null;
   readonly registries?: readonly WorldRegistry[];
   /**
    * Registries made per session, bound with the static ones on every VM of
@@ -191,6 +194,8 @@ export async function startWorldEngine(setup: WorldEngineSetup): Promise<WorldEn
       prepareState(h, state, modules, { program: dirs.program });
       setup.afterState?.(h, state);
     },
+    stateClosing: (label) => setup.threads?.endOwner(label),
+    statesDropped: () => setup.threads?.endAll(),
   });
   let session: ScriptSession | null = null;
   const loader = new WorldLoaderImpl({
@@ -250,6 +255,7 @@ export async function startWorldEngine(setup: WorldEngineSetup): Promise<WorldEn
     scripts,
     clock: setup.clock,
     asker: setup.asker ?? null,
+    threads: setup.threads ?? null,
     storage: setup.storage,
     dirs,
     worldPath: setup.worldPath,

@@ -131,7 +131,7 @@ const engine = new EngineWorker({
   connector: () => createWireConnector({ base: new URL("../", here) }),
   clock: { now: () => Date.now() },
   loop: workerLoop(),
-  wait: (i32, index, value) => void Atomics.wait(i32, index, value),
+  wait: (i32, index, value, timeoutMs) => void Atomics.wait(i32, index, value, timeoutMs),
   glyphs: () => glyphSourceFor(globalThis as unknown as GlyphScope, []),
   ...(testHooks ? { modules: SELFTEST_MODULES } : {}),
   ...(noStorage ? { forced: ["no-storage"] as const } : {}),

@@ -13,6 +13,7 @@ import fs from "node:fs";
 import { test } from "node:test";
 import { Worker } from "node:worker_threads";
 import { testWorld } from "../script/world-testing.test.ts";
+import { loadVmHost, DEFAULT_MAX_SLEEP_MS } from "../vm-host/host.ts";
 import { PRODUCTION_MODULES } from "./index.ts";
 import { HOST_NOT_FOUND, MAX_SLEEP, SOCKET_CORE_MODULE, UNREACHABLE } from "./socket.ts";
 
@@ -51,6 +52,8 @@ const world = (files: Record<string, string> = {}) =>
   testWorld({ files, setup: { modules: PRODUCTION_MODULES } });
 
 test("socket.core registers as LuaSocket's C module does", async () => {
+  // the loader is the one compiled into the VM, registered as it is
+  assert.deepEqual(SOCKET_CORE_MODULE, { native: "socket.core" });
   const w = await world();
   assert.deepEqual(
     w.lua(
@@ -104,21 +107,52 @@ test("sleep waits, returns at once for nothing, and checks its argument", async 
   ) as number[];
   assert.ok(slept! >= 0.15 && slept! < 1.5, `slept ${slept}`);
   assert.ok(none! < 0.05, `no sleep took ${none}`);
+  // called through pcall there is no name to report: Lua words the error with '?'
   const r = w.lua(null, `return pcall(require("socket.core").sleep)`);
   assert.equal(r[0], false);
-  assert.match(String(r[1]), /bad argument #1 to 'sleep' \(number expected, got no value\)/);
+  assert.match(String(r[1]), /bad argument #1 to '\?' \(number expected, got no value\)/);
+  const named = w.lua(
+    null,
+    `local s = require "socket.core"
+     return pcall(function () local x = s.sleep() return x end)`,
+  );
+  assert.equal(named[0], false);
+  assert.match(String(named[1]), /bad argument #1 to 'sleep' \(number expected, got no value\)/);
   assert.equal(MAX_SLEEP, 10);
 });
 
-test("a long sleep is cut to the limit", async () => {
-  // the same module with a limit of 0.2 s, so that the test does not wait ten seconds
-  const source = SOCKET_CORE_MODULE.source.replace(
-    `local MAX_SLEEP = ${MAX_SLEEP}`,
-    "local MAX_SLEEP = 0.2",
-  );
-  assert.notEqual(source, SOCKET_CORE_MODULE.source);
+test("a number string, a negative number, NaN and a huge number are sleeps that neither trap nor hang", async () => {
   const w = await testWorld({
-    setup: { modules: { ...PRODUCTION_MODULES, "socket.core": { source } } },
+    setup: { modules: PRODUCTION_MODULES },
+    loadHost: (storage) => loadVmHost({ storage, onOutput: () => {}, maxSleepMs: 100 }),
+  });
+  const [text, negative, nan, huge, inf, hugeTime] = w.lua(
+    null,
+    `local s = require "socket.core"
+     local t = utils.timer
+     local a = t() s.sleep("0.05") local b = t()
+     s.sleep(-1e300) local c = t()
+     s.sleep(0/0) local d = t()
+     s.sleep(1e300) local e = t()
+     s.sleep(math.huge) local f = t()
+     s.sleep(-math.huge) local g = t()
+     return b - a, c - b, d - c, e - d, f - e, g - f`,
+  ) as number[];
+  assert.ok(text! >= 0.05 && text! < 1, `a string number slept ${text}`);
+  assert.ok(negative! < 0.05, `a negative number slept ${negative}`);
+  assert.ok(nan! < 0.05, `NaN slept ${nan}`);
+  assert.ok(huge! >= 0.1 && huge! < 1, `1e300 slept ${huge} (the host's limit is 0.1 s here)`);
+  assert.ok(inf! < 1, `math.huge slept ${inf}`);
+  assert.ok(hugeTime! < 0.05, `-math.huge slept ${hugeTime}`);
+});
+
+test("a long sleep is cut to the host's limit, which is MAX_SLEEP seconds unless set", async () => {
+  assert.equal(MAX_SLEEP * 1000, DEFAULT_MAX_SLEEP_MS);
+  // the same module on a host with a limit of 0.2 s, so that the test does
+  // not wait ten seconds
+  const w = await testWorld({
+    setup: { modules: PRODUCTION_MODULES },
+    loadHost: (storage) => loadVmHost({ storage, onOutput: () => {}, maxSleepMs: 200 }),
   });
   const [slept] = w.lua(
     null,
@@ -184,6 +218,56 @@ test("newtry, protect and skip", async () => {
       `local ok, e = pcall(require("socket.core").newtry(), nil, "msg") return ok, type(e), e[1]`,
     ),
     [false, "table", "msg"],
+  );
+});
+
+test("protect, newtry and skip at their edges, as LuaSocket's C does", async () => {
+  const w = await world();
+  assert.deepEqual(
+    w.lua(
+      null,
+      `local s = require "socket.core"
+       -- protect checks nothing: any value gives a function, and calling one
+       -- that is not callable raises Lua's own error (a string, rethrown as is)
+       local p = s.protect(nil)
+       local ok1, e1 = pcall(p)
+       local ok2, e2 = pcall(s.protect(42))
+       -- protect catches any error that is a table, not only newtry's: the
+       -- result is nil and the table's first element
+       local a, b = s.protect(function () error({ "mine" }) end)()
+       local c, d = s.protect(function () error({}) end)()
+       -- newtry's exception is a plain table {message}, with no metatable
+       local _, ex = pcall(s.newtry(), nil, "msg")
+       local m = getmetatable(ex)
+       -- a failing finalizer is ignored (lua_pcall), a non-function too
+       local _, ex2 = pcall(s.newtry(function () error("ignored") end), false, "first")
+       local _, ex3 = pcall(s.newtry(42), nil, "third")
+       -- skip counts with luaL_checkint: a fraction is cut toward zero, a
+       -- numeric string is a number
+       local n1 = select("#", s.skip(1.9, "a", "b", "c"))
+       local n2 = select("#", s.skip("2", "a", "b", "c"))
+       local n3 = select("#", s.skip(-1, "a"))
+       local ok3, e3 = pcall(function () local x = s.skip("x") return x end)
+       return ok1, e1, ok2, e2, a, b, c, d, m, ex2[1], ex3[1], n1, n2, n3, ok3, e3`,
+    ),
+    [
+      false,
+      "attempt to call a nil value",
+      false,
+      "attempt to call a number value",
+      null,
+      "mine",
+      null,
+      null,
+      null,
+      "first",
+      "third",
+      2,
+      1,
+      2,
+      false,
+      "test:22: bad argument #1 to 'skip' (number expected, got string)",
+    ],
   );
 });
 

@@ -28,6 +28,7 @@ import { WINDOW_STATIC_FUNCTIONS } from "./functions/windows.ts";
 import { WORLD_LIST_FUNCTIONS } from "./functions/worlds.ts";
 import { FILTERPICKER_FUNCTIONS } from "./functions/filterpicker.ts";
 import { PROGRAM_FUNCTIONS } from "./functions/program.ts";
+import { THREAD_FUNCTIONS } from "./functions/threads.ts";
 
 export const SCRIPT_REGISTRY: WorldRegistry = {
   owner: "script",
@@ -55,5 +56,6 @@ export const SCRIPT_REGISTRY: WorldRegistry = {
     ...WORLD_LIST_FUNCTIONS,
     ...FILTERPICKER_FUNCTIONS,
     ...PROGRAM_FUNCTIONS,
+    ...THREAD_FUNCTIONS,
   },
 };

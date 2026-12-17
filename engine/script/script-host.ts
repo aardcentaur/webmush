@@ -54,6 +54,10 @@ export function isStopping(host: VmHost): boolean {
 export interface ScriptHostOptions {
   /** Runs in every new state before anything else (MUSHclient's own Lua additions). */
   readonly prepareState?: (host: VmHost, state: VmState) => void;
+  /** Called with a state's label just before the state is closed. */
+  readonly stateClosing?: (label: string) => void;
+  /** Called when the host takes another VM or none (`attach`): every state of the old VM is gone. */
+  readonly statesDropped?: () => void;
 }
 
 /**
@@ -107,6 +111,7 @@ export class ScriptHostImpl implements ScriptHost {
    * forgotten: they died with it.
    */
   attach(host: VmHost | null): void {
+    this.#options.statesDropped?.();
     this.#host = host;
     this.#states.clear();
     this.#current.length = 0;
@@ -245,6 +250,7 @@ export class ScriptHostImpl implements ScriptHost {
     const state = this.#states.get(label);
     if (state === undefined) return;
     this.#states.delete(label);
+    this.#options.stateClosing?.(label);
     const host = this.#host;
     if (host === null || host.death !== null) return;
     try {

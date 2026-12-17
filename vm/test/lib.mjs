@@ -95,6 +95,12 @@ export class Instance {
     if (!L) throw new Error('vm_new failed: ' + this.errors.join('\n'));
     return L;
   }
+  // A state with stock Lua only (vm_new_plain)
+  newPlainState() {
+    const L = this.M._vm_new_plain();
+    if (!L) throw new Error('vm_new_plain failed: ' + this.errors.join('\n'));
+    return L;
+  }
   cstr(s) {
     const n = this.M.lengthBytesUTF8(s) + 1;
     const p = this.M._malloc(n);
@@ -103,7 +109,9 @@ export class Instance {
   }
   // Run a chunk; status is the outcome. Never throws: a trap or a browser-level stack overflow
   // inside the module marks the instance dead and is reported as such.
-  run(L, code, chunkname = '=chunk') {
+  // `entry` names the export that runs the chunk: _vm_run, or _vm_run_setup
+  // (which passes the chunk the table H).
+  run(L, code, chunkname = '=chunk', entry = '_vm_run') {
     if (this.dead) return { ok: false, status: -1, died: true, error: 'instance already dead: ' + this.dead, out: '', ms: 0 };
     this.out = []; this.errors = [];
     const [p, len] = this.cstr(code);
@@ -112,7 +120,7 @@ export class Instance {
     const t0 = performance.now();
     let status;
     try {
-      status = this.M._vm_run(L, p, len, q);
+      status = this.M[entry](L, p, len, q);
     } catch (e) {
       this.dead = `${e && e.constructor && e.constructor.name}: ${e && e.message || e}`;
       return { ok: false, status: -1, died: true, error: 'module died: ' + this.dead, out: this.out.join(''), ms: performance.now() - t0 };

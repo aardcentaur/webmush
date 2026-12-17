@@ -26,6 +26,11 @@
  * external/mushclient/licences. The luaL_ forms follow Lua
  * 5.1.4's lauxlib.c (MIT, Copyright (C) 1994-2008 Lua.org, PUC-Rio).
  *
+ * Table 2, host, is private: its functions are registered in no global and in
+ * no table a script can reach. vm_world_push_private makes a new table of
+ * them for the code that sets a state up (vm_run_setup). They are checked,
+ * passed and answered like any other function.
+ *
  * Every "no value" test uses the argument count at entry (`top`), because the
  * routine may push values of its own above the arguments (a joined string,
  * the name table) before the last check.
@@ -35,7 +40,7 @@
  * then u32 length and a value list (vm_internal.h) of 2k values: name
  * (string), value, for the globals every state gets (the constant tables).
  *
- * A function: u8 table (0 world, 1 utils); u8 name length, the name; u8 N
+ * A function: u8 table (0 world, 1 utils, 2 host); u8 name length, the name; u8 N
  * declared arguments, N kind bytes; u8 K, K order entries (argument 1..N to
  * check, in the order MUSHclient checks them; 0 = the variadic part); u8
  * variadic kind and its data:
@@ -99,7 +104,7 @@
 #define MAX_NAMES 4096   /* names interned per state; beyond, sent as bytes */
 
 typedef struct {
-  unsigned char table;               /* 0 world, 1 utils */
+  unsigned char table;               /* 0 world, 1 utils, 2 host */
   const char *name;
   unsigned char namelen;
   unsigned char nargs;
@@ -150,7 +155,7 @@ int vm_world_parse(const unsigned char *buf, size_t len) {
     unsigned char seen[MAX_DECLARED + 1];
     NEED(2);
     f->table = *p++;
-    if (f->table > 1) goto badf;
+    if (f->table > 2) goto badf;
     f->namelen = *p++;
     if (f->namelen == 0) goto badf;
     NEED(f->namelen);
@@ -625,6 +630,7 @@ static int register_body(lua_State *L) {
   utils = lua_gettop(L);
   for (i = 0; i < nwfuncs; i++) {
     const WFunc *f = &wfuncs[i];
+    if (f->table == 2) continue;   /* private: vm_world_push_private */
     lua_pushlstring(L, f->name, f->namelen);
     lua_pushcfunction(L, wf_table[i]);
     lua_rawset(L, f->table == 0 ? world : utils);
@@ -653,6 +659,30 @@ static int register_body(lua_State *L) {
   lua_rawset(L, LUA_REGISTRYINDEX);
   lua_settop(L, 0);
   return 0;
+}
+
+/* Pushes a new table of the private host functions (table 2), by name; an
+   empty table if there are none or no table is loaded. Also makes sure the
+   state has its name table (put_name needs it, and a plain state never ran
+   register_body). May raise a memory error: call it protected. */
+void vm_world_push_private(lua_State *L) {
+  int i;
+  lua_pushlightuserdata(L, &intern_key);
+  lua_rawget(L, LUA_REGISTRYINDEX);
+  if (lua_isnil(L, -1)) {
+    lua_pushlightuserdata(L, &intern_key);
+    lua_newtable(L);
+    lua_rawset(L, LUA_REGISTRYINDEX);
+  }
+  lua_pop(L, 1);
+  lua_newtable(L);
+  for (i = 0; i < nwfuncs; i++) {
+    const WFunc *f = &wfuncs[i];
+    if (f->table != 2) continue;
+    lua_pushlstring(L, f->name, f->namelen);
+    lua_pushcfunction(L, wf_table[i]);
+    lua_rawset(L, -3);
+  }
 }
 
 int vm_world_register(lua_State *L) {
