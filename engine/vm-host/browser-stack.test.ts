@@ -139,19 +139,20 @@ end`;
 export const BROWSER_STACKS: Readonly<Record<VmEngineColumn, BrowserStack>> = {
   // Chromium 156 (the measurement page, production limits, tab in front):
   // nested pcall died at 830 in five loads, 720 on the first load after a
-  // rebuild (no optimised code cached yet). In Node with baseline code only,
+  // rebuild (no optimised code cached yet). In Node on arm64, baseline code only,
   // the depths that reproduce each figure are: nested pcall 720 -> 720;
   // expression depth from deep Lua 889 -> 653; lpeg captures from Lua depth
   // 193, 1,600 -> 595; LIKE from deep Lua 1,774 wildcards -> 534; parser
   // 630 -> 491; LIKE from the alias's own call 2,424 wildcards -> 466;
   // views stacked on views from deep Lua, queried once each in one load,
-  // 325 -> 455. The calibration is the smallest, less a little so that each
+  // 325 -> 455. On x86-64 the smallest is the LIKE from the alias's own call,
+  // at 402. The calibration is the smallest, less a little so that each
   // figure dies in Node with some room to spare.
   chromium: {
-    pcallDeath: 450,
+    pcallDeath: 400,
     basis:
       "Chromium 156: the smallest of the depths reproducing each measured figure " +
-      "(views stacked on views from deep Lua, 325)",
+      "(on x86-64, LIKE wildcards from the alias's call, 2,424)",
     figures: [
       {
         name: "nested pcall",

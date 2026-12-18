@@ -687,8 +687,8 @@ const ALL: Record<string, string> = {
  * calibration, measured 50 times in fresh processes per column, found the
  * same tower every time, and ten runs each side of an attempt's edge all
  * agreed. In the Chromium column the smallest margin (the tower levels an
- * attempt survives beyond the calibration) is 106 levels
- * (`sqlite_view_chains`), the next 116; in the Firefox column and on Node's
+ * attempt survives beyond the calibration) is 56 levels
+ * (`sqlite_view_chains`), the next 65; in the Firefox column and on Node's
  * own stack for `other` it is 459 or more.
  */
 const SAFETY_LEVELS = 20;
@@ -822,7 +822,7 @@ if (JOB !== undefined) {
   const bad = (outcome: unknown): boolean =>
     typeof outcome !== "string" || /^(DIED|threw|FAILED)/.test(outcome);
 
-  // On GitHub a calibrated stack only reports: its calibration fails there.
+  // On GitHub Actions the browser-sized stack checks are reported, not enforced.
   const ON_GITHUB = process.env["GITHUB_ACTIONS"] === "true";
   const SUMMARY = process.env["GITHUB_STEP_SUMMARY"];
   const ENVIRONMENT =
