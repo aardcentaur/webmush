@@ -317,17 +317,21 @@ export async function kills(
   return host.death !== null;
 }
 
-/** The smallest v in (lo, hi] whose probe kills, if lo survives and hi kills;
- * null if hi survives. */
-export async function deathBetween(
+/** The smallest v whose probe kills, searched upward; null if `limit` survives. */
+export async function deathUpward(
   eater: Eater,
   column: VmEngineColumn,
   build: "killable" | "testbuild",
   lua: string,
-  lo: number,
-  hi: number,
+  limit: number,
 ): Promise<number | null> {
-  if (!(await kills(eater, column, build, lua, hi))) return null;
+  let lo = 0;
+  let hi = 1;
+  while (!(await kills(eater, column, build, lua, hi))) {
+    if (hi >= limit) return null;
+    lo = hi;
+    hi = Math.min(hi * 2, limit);
+  }
   while (hi - lo > 1) {
     const mid = Math.floor((lo + hi) / 2);
     if (await kills(eater, column, build, lua, mid)) hi = mid;
@@ -346,7 +350,8 @@ export async function calibratedEater(column: VmEngineColumn): Promise<Eater> {
   const want = BROWSER_STACKS[column].pcallDeath;
   const none = await loadEater(0);
   if (want <= 0) return none;
-  const measure = (eater: Eater) => deathBetween(eater, column, "killable", PCALL, 1, 20000);
+  // Upward: a process's first successful probe dies early when it runs near the limit.
+  const measure = (eater: Eater) => deathUpward(eater, column, "killable", PCALL, 20000);
   const free = await measure(none);
   if (free === null) throw new Error("nested pcall did not die by 20,000 levels");
   const levels = free - want;
