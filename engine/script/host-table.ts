@@ -40,4 +40,6 @@ export const HOST_SIGNATURES: readonly WorldSignature[] = [
   host("thread_flags", [NUMBER]),
   host("thread_interrupt", [NUMBER, BOOLEAN]),
   host("thread_release", [NUMBER]),
+  // web requests
+  host("web_request", [{ kind: "any" }]),
 ];

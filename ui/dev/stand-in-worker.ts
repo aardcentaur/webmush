@@ -258,6 +258,7 @@ async function readOwnSettings(page: StartMessage["client"]): Promise<SingleSett
     knownSites: [],
     skipPlugins: page.skipPlugins.map(dec1252),
     maskTypingDefault: false,
+    webAccess: [],
   };
 }
 

@@ -12,6 +12,7 @@ import { PROTOCOL_VERSION } from "./envelope.ts";
 import type { EngineToPage, PageToEngine } from "./messages.ts";
 import { ENGINE_TO_PAGE, PAGE_TO_ENGINE } from "./messages.ts";
 import { REQUESTS } from "./requests.ts";
+import { ANSWER_WINDOW } from "./ask.ts";
 import { STOP_SIGNAL } from "./stop.ts";
 import type { Field, Schema } from "./schema.ts";
 import { THREAD_BLOCK } from "./thread.ts";
@@ -107,6 +108,9 @@ const COPIED = [
   "ask.request(type=filter).choices[].value",
   "ask.request(type=filter).filter",
   "ask.request(type=filter).title",
+  "ask.request(type=web).body",
+  "ask.request(type=web).headers[].name",
+  "ask.request(type=web).headers[].value",
   "ask.request(type=folder).defaultName",
   "ask.request(type=folder).title",
   "ask.request(type=inputbox).default",
@@ -467,6 +471,7 @@ test("a thread's code and arguments are handed over; its shared memory never is"
     block: new SharedArrayBuffer(THREAD_BLOCK.BYTES),
     wake: new SharedArrayBuffer(4),
     stop: new SharedArrayBuffer(STOP_SIGNAL.BYTES),
+    answer: new SharedArrayBuffer(ANSWER_WINDOW.BYTES),
     joinable: true,
   };
   assert.deepEqual(transferables(m), [code.buffer, args.buffer]);

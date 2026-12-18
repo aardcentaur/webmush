@@ -8,6 +8,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseSettings, readSettings, retryDelayMs, sameSettings } from "./client-settings.ts";
 
+const MANY = { mode: "many", webAccess: [] } as const;
+
 const SINGLE = {
   mode: "single",
   target: "examplemud",
@@ -16,6 +18,7 @@ const SINGLE = {
   knownSites: ["mud.example.invalid"],
   skipPlugins: ["Some_Plugin.xml"],
   maskTypingDefault: true,
+  webAccess: [],
 };
 
 test("a 200 with settings that fit is definite, single or many", () => {
@@ -28,7 +31,7 @@ test("a 200 with settings that fit is definite, single or many", () => {
     readSettings({ status: 200, body: JSON.stringify({ ...many, skipPlugins: [] }) }),
     {
       definite: true,
-      settings: { mode: "many" },
+      settings: { mode: "many", webAccess: [] },
     },
   );
   // A missing or null title is the target; empty names are dropped from the lists.
@@ -44,16 +47,73 @@ test("the masking default is false when absent, and must be true or false", () =
     maskTypingDefault: false,
   });
   // Many has none, whatever the answer carries.
-  assert.deepEqual(parseSettings({ mode: "many", maskTypingDefault: true }), { mode: "many" });
+  assert.deepEqual(parseSettings({ mode: "many", maskTypingDefault: true }), {
+    mode: "many",
+    webAccess: [],
+  });
   for (const v of [null, "true", 1, 0, []]) {
     assert.match(String(parseSettings({ ...SINGLE, maskTypingDefault: v })), /maskTypingDefault/);
+  }
+});
+
+test("web access: absent is none; entries are kept for the page to judge", () => {
+  const { webAccess: _, ...without } = SINGLE;
+  assert.deepEqual(parseSettings(without), SINGLE);
+  assert.deepEqual(parseSettings({ mode: "many" }), MANY);
+  const list = [
+    "https://raw.githubusercontent.com/owner/repo/",
+    "HTTPS://Example.ORG",
+    "https://api.example.org:8443/v1/exact",
+    "http://insecure.example/",
+    "https://user:pw@example.org/",
+    "https://user@example.org/",
+    "https://example.org/a?q=1",
+    "https://example.org/a?",
+    "https://example.org/a#frag",
+    "https://example.org/a#",
+    "ftp://example.org/",
+    "example.org/",
+    "https://",
+    "",
+    "https://example.org/",
+  ];
+  const kept = list;
+  assert.deepEqual(parseSettings({ mode: "many", webAccess: list }), {
+    mode: "many",
+    webAccess: kept,
+  });
+  assert.deepEqual(parseSettings({ ...SINGLE, webAccess: list }), { ...SINGLE, webAccess: kept });
+  const answer = readSettings({
+    status: 200,
+    body: JSON.stringify({ mode: "many", webAccess: list }),
+  });
+  assert.deepEqual(answer, { definite: true, settings: { mode: "many", webAccess: kept } });
+});
+
+test("web access that is not a list of strings is an answer that does not fit", () => {
+  for (const webAccess of [
+    null,
+    "https://example.org/",
+    1,
+    {},
+    [1],
+    ["https://example.org/", null],
+  ]) {
+    for (const base of [{ mode: "many" }, SINGLE]) {
+      const answer = readSettings({
+        status: 200,
+        body: JSON.stringify({ ...base, webAccess }),
+      });
+      assert.equal(answer.definite, false, JSON.stringify(webAccess));
+      assert.match(answer.definite ? "" : answer.reason, /does not fit: webAccess/);
+    }
   }
 });
 
 test("a 404 is a server with no settings: any number of worlds", () => {
   assert.deepEqual(readSettings({ status: 404, body: "<html>Not Found</html>" }), {
     definite: true,
-    settings: { mode: "many" },
+    settings: { mode: "many", webAccess: [] },
   });
 });
 
@@ -103,7 +163,10 @@ test("two readings are the same client when target, world and plugins left out a
   );
   // The masking default is the page's alone.
   assert.ok(sameSettings(a, { ...SINGLE, maskTypingDefault: false } as typeof a));
-  assert.ok(!sameSettings(a, { mode: "many" }));
+  // Nor does the web access list.
+  assert.ok(sameSettings(a, { ...SINGLE, webAccess: ["https://example.org/"] } as typeof a));
+  assert.ok(sameSettings(MANY, { mode: "many", webAccess: ["https://example.org/"] }));
+  assert.ok(!sameSettings(a, MANY));
   assert.ok(!sameSettings(a, { ...SINGLE, target: "othermud" } as typeof a));
-  assert.ok(sameSettings({ mode: "many" }, { mode: "many" }));
+  assert.ok(sameSettings(MANY, MANY));
 });

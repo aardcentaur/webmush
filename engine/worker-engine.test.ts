@@ -2786,6 +2786,7 @@ test("the server's settings: each kind of answer, and nothing starts before a de
     knownSites: ["amethystmud.example"],
     skipPlugins: ["skip_me.XML"],
     maskTypingDefault: false,
+    webAccess: [],
   });
   // Neither: no store, no world, no connection, until a definite answer.
   let stores = 0;

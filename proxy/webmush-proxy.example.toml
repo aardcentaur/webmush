@@ -46,6 +46,27 @@ connect_timeout = 10   # seconds allowed to reach the MUD
 # does. On unless set false; a MUD at a private address is warned of in the log.
 # send_mud_address = true
 
+# Sites that plugins may request with socket.http and ssl.https: HTTPS
+# addresses, each a prefix when it ends in "/" and one exact address when it
+# does not. Empty, the default, lets scripts reach no site at all. The
+# request leaves from the player's browser, so the site sees the player's
+# address, and it must allow requests from web pages (CORS); the browser
+# enforces this list as well, through a Content-Security-Policy header.
+#
+# Listing a site trusts it with your players' sessions. A plugin that
+# updates itself runs the code it downloads, with the world file and its
+# saved password within reach: listing a code repository trusts its owner,
+# so narrow such an entry to that one repository's path. Do not list a site
+# where others can read what is sent to it.
+#
+# The entry "https:" allows every HTTPS site, and the other entries are then
+# ignored. The page still refuses its own host, IP addresses and names on the
+# player's network such as localhost or *.local, but any plugin can then send
+# what it can read, saved passwords included, to any site.
+web_access = [
+  # "https://raw.githubusercontent.com/fiendish/aardwolfclientpackage/",
+]
+
 # CHANGE: the MUD. The browser asks for it by this name (`?target=mud`) and
 # never supplies an address. Use the host and telnet port the MUD publishes.
 [targets.mud]

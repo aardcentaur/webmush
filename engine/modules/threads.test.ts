@@ -761,7 +761,7 @@ test("a thread's state is stock Lua with the DLLs an install ships, and nothing 
         true,
         "",
         "string=table table=table math=table io=table os=table debug=table package=table coroutine=table print=function require=function",
-        "llthreads2 mime.core openssl socket.core",
+        "llthreads2 mime.core openssl socket.core socket.http ssl.https",
         "Lua 5.1",
         4,
       ],

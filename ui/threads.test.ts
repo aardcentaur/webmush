@@ -10,6 +10,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { PROTOCOL_VERSION as V } from "../protocol/envelope.ts";
+import { decodeAnswer, takePiece } from "../protocol/answer.ts";
+import { ANSWER_WINDOW } from "../protocol/ask.ts";
 import { STOP_SIGNAL } from "../protocol/stop.ts";
 import {
   blockCells,
@@ -26,6 +28,8 @@ import {
   type ThreadWorkerHandle,
   ThreadWorkers,
 } from "./threads.ts";
+import { WebRequester } from "./web.ts";
+import { readWebAnswer } from "../protocol/web.ts";
 
 const text = (b: Uint8Array): string => new TextDecoder().decode(b);
 
@@ -40,6 +44,7 @@ function start(id: number): ThreadStartMessage {
     block: new SharedArrayBuffer(THREAD_BLOCK.BYTES),
     wake: new SharedArrayBuffer(4),
     stop: new SharedArrayBuffer(STOP_SIGNAL.BYTES),
+    answer: new SharedArrayBuffer(ANSWER_WINDOW.BYTES),
     joinable: true,
   };
 }
@@ -50,7 +55,14 @@ interface FakeWorker {
   ended: boolean;
 }
 
-function rig(options: { cap?: number; refuse?: (n: number) => boolean; failPost?: boolean } = {}) {
+function rig(
+  options: {
+    cap?: number;
+    refuse?: (n: number) => boolean;
+    failPost?: boolean;
+    web?: WebRequester;
+  } = {},
+) {
   const workers: FakeWorker[] = [];
   const log: string[] = [];
   let made = 0;
@@ -72,6 +84,8 @@ function rig(options: { cap?: number; refuse?: (n: number) => boolean; failPost?
       return handle;
     },
     log: (level, t) => log.push(`${level}: ${t}`),
+    web: () => options.web ?? null,
+    later: () => {},
   });
   return { threads, workers, log };
 }
@@ -221,4 +235,57 @@ test("a worker that says it failed, or sends nonsense, is ended and its thread m
   assert.match(text(readEndedReason(d.block)), /malformed message/);
   assert.ok(workers.every((w) => w.ended));
   assert.equal(threads.running, 0);
+});
+
+test("a thread's web request is made by the page's requester and answered in its own window", async () => {
+  const signals: (AbortSignal | null | undefined)[] = [];
+  const web = new WebRequester({
+    fetch: (url, init) => {
+      signals.push(init.signal);
+      return url.endsWith("/hang") ? new Promise(() => {}) : Promise.resolve(new Response("ok"));
+    },
+    allowed: ["https://api.github.com/"],
+    timer: () => () => {},
+  });
+  const { threads, workers, log } = rig({ web });
+  const m = start(4);
+  threads.start(m);
+  const ask = (id: number, url: string) => ({
+    version: V,
+    kind: "ask",
+    id,
+    from: { plugin: null },
+    request: {
+      type: "web",
+      url,
+      method: "GET",
+      headers: [],
+      body: null,
+      timeoutMs: 1000,
+      redirect: true,
+    },
+  });
+  workers[0]!.events.message(ask(1, "https://api.github.com/x"));
+  workers[0]!.events.message({ version: V, kind: "paused", ask: 1 });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const piece = takePiece(m.answer);
+  assert.equal(piece?.ask, 1);
+  const r = readWebAnswer(decodeAnswer(piece?.bytes ?? new Uint8Array()));
+  assert.ok(r?.ok);
+  assert.equal(text(r.body), "ok");
+  workers[0]!.events.message({ version: V, kind: "resumed", ask: 1, status: "answered" });
+
+  workers[0]!.events.message(ask(2, "https://api.github.com/hang"));
+  assert.equal(web.inFlight, 1);
+  threads.end(4);
+  assert.equal(web.inFlight, 0);
+  assert.equal(signals[1]?.aborted, true);
+  assert.deepEqual(log, []);
+
+  const n = start(5);
+  threads.start(n);
+  workers[1]!.events.message({ ...ask(1, "x"), request: { type: "clipboard" } });
+  assert.equal(workers[1]!.ended, true);
+  assert.match(text(readEndedReason(n.block)), /asked for a clipboard/);
 });

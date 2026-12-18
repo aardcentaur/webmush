@@ -335,7 +335,7 @@ class Checks {
 const cases = [];
 const test = (name, fn) => cases.push({ name, fn });
 
-let E, S, EX, mud;
+let E, S, W, EX, mud;
 const flat = (s) => s.split(/\s+/).filter(Boolean).join(" ");
 
 if (BARE) {
@@ -688,6 +688,21 @@ test("configurations it must refuse stop it at start, naming the field (exit 2)"
     ["an unknown field", `${base}colour = 1\n${mine}`, "colour"],
     ["a bad origin", `listen = "127.0.0.1:1"\nallowed_origins = ["x"]\n${mine}`, "allowed_origins"],
     ["broken TOML", `${base}${mine}listen =\n`, "TOML"],
+    [
+      "web access over http",
+      `${base}web_access = ["http://example.org/"]\n${mine}`,
+      'web_access: "http://example.org/" does not start with https://',
+    ],
+    [
+      "web access at an address",
+      `${base}web_access = ["https://127.0.0.1/"]\n${mine}`,
+      "web_access: \"https://127.0.0.1/\" is an IP address",
+    ],
+    [
+      "a bad dev_connect_src",
+      `${base}dev_connect_src = ["http://example.org:80"]\n${mine}`,
+      "dev_connect_src:",
+    ],
   ];
   const obs = [];
   for (const [label, text, want] of bad) {
@@ -843,6 +858,7 @@ test("client: the built-in single-mode settings, no address", async (t) => {
     title: D.client.title,
     knownSites: ["127.0.0.1"],
     skipPlugins: D.client.skip_plugins,
+    webAccess: [],
     maskTypingDefault: D.client.mask_typing_default === true,
   });
   t.eq("HTTP status", r.status, 200);
@@ -852,6 +868,42 @@ test("client: the built-in single-mode settings, no address", async (t) => {
   t.eq("body", text, want);
   t.eq("the MUD's port in the body", text.includes(String(mud.ports.echo)), false);
   return text;
+});
+
+const CSP_EMPTY = "connect-src 'self'";
+const CSP_LISTED = "connect-src 'self' https://example.org/ https://api.example.org:8443/v1/ " +
+  "http://127.0.0.1:8741";
+
+test("the content security policy is exact on every response, with an empty list and with a list", async (t) => {
+  const obs = [];
+  const check = (label, r, status, want) => {
+    obs.push(`${label} ${r.status}`);
+    t.eq(`${label}: HTTP status`, r.status, status);
+    t.eq(`${label}: Content-Security-Policy`, r.headers["content-security-policy"], want);
+  };
+  for (const [name, p, want] of [["empty list", E, CSP_EMPTY], ["list", W, CSP_LISTED]]) {
+    check(`${name}: client page`, await get(p.port, "/ui/"), 200, want);
+    check(`${name}: client`, await get(p.port, "/client"), 200, want);
+    check(`${name}: targets`, await get(p.port, "/targets"), 200, want);
+    check(`${name}: 404`, await get(p.port, "/no/such/file.js"), 404, want);
+    check(`${name}: POST`, await get(p.port, "/", {}, "POST"), 405, want);
+    check(`${name}: root redirect`, await get(p.port, "/"), 307, want);
+    const foreign = await connectRaw({
+      port: p.port,
+      path: `/ws?target=${T}`,
+      origin: "http://elsewhere.test",
+    });
+    foreign.destroy();
+    check(`${name}: foreign origin`, foreign, 403, want);
+  }
+  const c = await get(W.port, "/client");
+  t.eq(
+    "the list in client, normalised, without the dev origin",
+    JSON.stringify(JSON.parse(c.body.toString("utf8")).webAccess),
+    '["https://example.org/","https://api.example.org:8443/v1/"]',
+  );
+  t.eq("the dev origin is not in client", c.body.toString("utf8").includes("8741"), false);
+  return obs.join("; ");
 });
 
 test("targets: the one MUD only", async (t) => {
@@ -899,6 +951,13 @@ async function main() {
     `listen = "127.0.0.1:${port}"\nallowed_origins = ["${ORIGIN}"]\n` +
     `[targets.${T}]\naddress = "127.0.0.1:${mud.ports.echo}"\n`;
   E = await startServer("embedded", BIN, single);
+  W = await startServer(
+    "web-access",
+    BIN,
+    (port) =>
+      `web_access = ["https://example.org", "https://Api.Example.org:8443/v1/"]\n` +
+      `dev_connect_src = ["http://127.0.0.1:8741/"]\n${single(port)}`,
+  );
   S = await startServer(
     "static",
     STATIC_BIN,

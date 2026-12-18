@@ -7,11 +7,13 @@
 //
 //   { "mode": "single" | "many", "target": string | null, "world": string | null,
 //     "title": string | null, "knownSites": string[], "skipPlugins": string[],
-//     "maskTypingDefault": boolean }
+//     "maskTypingDefault": boolean, "webAccess": string[] }
 //
-// Every field but "mode" matters only in single mode. "maskTypingDefault" is
-// optional (absent is false): whether the page masks what is typed while the
-// MUD has echo off for a player who has made no choice of their own.
+// Every field but "mode" and "webAccess" matters only in single mode.
+// "maskTypingDefault" is optional (absent is false): whether the page masks
+// what is typed while the MUD has echo off for a player who has made no
+// choice of their own. "webAccess" is optional (absent is none): the HTTPS
+// URL prefixes scripts may request; the page drops an entry that is not one.
 //
 // The rule fails closed. Only two answers are definite: HTTP 200 with JSON
 // that fits the shape above, and HTTP 404 (no such endpoint, as a plain
@@ -36,9 +38,12 @@ export interface SingleSettings {
   readonly skipPlugins: readonly string[];
   /** Whether typing is masked while echo is off for a player who has kept no choice. */
   readonly maskTypingDefault: boolean;
+  /** HTTPS URL prefixes scripts may request; none by default. */
+  readonly webAccess: readonly string[];
 }
 
-export type ClientSettings = { readonly mode: "many" } | SingleSettings;
+export type ClientSettings =
+  { readonly mode: "many"; readonly webAccess: readonly string[] } | SingleSettings;
 
 /** What one request for the settings gave, before it is read. */
 export type SettingsResponse =
@@ -59,7 +64,9 @@ export function parseSettings(json: unknown): ClientSettings | string {
   }
   const o = json as Record<string, unknown>;
   const mode = o["mode"];
-  if (mode === "many") return { mode: "many" };
+  const webAccess = o["webAccess"] === undefined ? [] : o["webAccess"];
+  if (!isStrings(webAccess)) return "webAccess is not a list of strings";
+  if (mode === "many") return { mode: "many", webAccess: [...webAccess] };
   if (mode !== "single") return `the mode ${JSON.stringify(mode)} is not "single" or "many"`;
   const target = o["target"];
   const world = o["world"];
@@ -83,6 +90,7 @@ export function parseSettings(json: unknown): ClientSettings | string {
     knownSites: knownSites.filter((x) => x !== ""),
     skipPlugins: skipPlugins.filter((x) => x !== ""),
     maskTypingDefault,
+    webAccess: [...webAccess],
   };
 }
 
@@ -91,7 +99,9 @@ export function readSettings(response: SettingsResponse): SettingsAnswer {
   if ("error" in response) {
     return { definite: false, reason: `the server could not be reached (${response.error})` };
   }
-  if (response.status === 404) return { definite: true, settings: { mode: "many" } };
+  if (response.status === 404) {
+    return { definite: true, settings: { mode: "many", webAccess: [] } };
+  }
   if (response.status !== 200) {
     return { definite: false, reason: `the server answered with status ${response.status}` };
   }
@@ -118,8 +128,8 @@ export const SETTINGS_TIMEOUT_MS = 5000;
 
 /**
  * Whether two sets of settings describe the same client, by what the engine
- * holds to (the title, the known sites and the masking default are only
- * for what the page draws).
+ * holds to (the title, the known sites, the masking default and the web
+ * access list matter only to the page).
  */
 export function sameSettings(a: ClientSettings, b: ClientSettings): boolean {
   if (a.mode !== b.mode) return false;

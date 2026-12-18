@@ -9,8 +9,9 @@
 #                       output of passing stages
 #   make build          VM module, browser modules and bundle into dist/web,
 #                       release proxy
-#   make serve [SECONDS=n]
-#                       build, then the fake MUD and the proxy on 127.0.0.1
+#   make serve [SECONDS=n] [WEB_ACCESS="https://a.example/ https://b.example/"]
+#                       build, then the fake MUD and the proxy on 127.0.0.1;
+#                       WEB_ACCESS lists the sites scripts may request
 #   make client         build, then the proxy for the MUDs named in
 #                       webmush-proxy.local.toml (made on the first run)
 #   make midgaardlocal [LAN=1]
@@ -98,7 +99,7 @@ build:
 	cd proxy && cargo build $(CARGO_FLAGS) --release
 
 serve: build
-	$(NODE) tools/serve/serve.mjs $(if $(SECONDS),--seconds $(SECONDS),)
+	$(NODE) tools/serve/serve.mjs $(if $(SECONDS),--seconds $(SECONDS),) $(if $(WEB_ACCESS),--web-access "$(WEB_ACCESS)",)
 
 skeleton-run: build
 	$(NODE) tools/serve/run.mjs $(if $(BROWSERS),--browsers "$(BROWSERS)",)

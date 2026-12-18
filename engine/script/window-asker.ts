@@ -19,12 +19,12 @@
 // The sleep itself (`Atomics.wait`) is passed in, so this runs in Node's
 // tests with a page that answers from inside `post`.
 
-import type { Asker, AskMessage, AskRequest } from "../protocol/ask.ts";
-import { ANSWER_WINDOW } from "../protocol/ask.ts";
-import { decodeAnswer, takePiece } from "../protocol/answer.ts";
-import { PROTOCOL_VERSION } from "../protocol/envelope.ts";
-import type { EngineToPage } from "../protocol/messages.ts";
-import type { PageAnswer, PageAsker } from "./api/script.ts";
+import type { Asker, AskMessage, AskRequest } from "../../protocol/ask.ts";
+import { ANSWER_WINDOW } from "../../protocol/ask.ts";
+import { decodeAnswer, takePiece } from "../../protocol/answer.ts";
+import { PROTOCOL_VERSION } from "../../protocol/envelope.ts";
+import type { EngineToPage } from "../../protocol/messages.ts";
+import type { PageAnswer, PageAsker } from "../api/script.ts";
 
 export interface WindowAskerOptions {
   /** The answer window the page made (`ANSWER_WINDOW.BYTES` long). */
@@ -40,6 +40,8 @@ export interface WindowAskerOptions {
   readonly beforeAsk?: () => void;
   /** Called with each ask as it ends, for the worker's own record. */
   readonly onEnd?: (ask: AskMessage, answer: PageAnswer, pieces: number) => void;
+  /** Asked each time `wait` returns with nothing for this ask: true ends the ask as stopped. */
+  readonly stopped?: () => boolean;
 }
 
 export class WindowAsker implements PageAsker {
@@ -76,7 +78,13 @@ export class WindowAsker implements PageAsker {
       for (;;) {
         o.wait(this.#header, W.SIGNAL, W.SIGNAL_EMPTY);
         const piece = takePiece(o.window);
-        if (piece === null || piece.ask !== id) continue;
+        if (piece === null || piece.ask !== id) {
+          if (o.stopped?.() !== true) continue;
+          const answer: PageAnswer = { status: "stopped" };
+          o.post({ version: PROTOCOL_VERSION, kind: "resumed", ask: id, status: "stopped" });
+          o.onEnd?.(message, answer, pieces);
+          return answer;
+        }
         pieces++;
         if (piece.status !== "answered") {
           const answer: PageAnswer = { status: piece.status };

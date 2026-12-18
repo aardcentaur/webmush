@@ -42,7 +42,7 @@ Not yet implemented:
 - VBScript, JScript, Perl, or any other language that MUSHclient ran through
   Windows Script Host
 - Windows-only features like DLLs and COM objects
-- Scripts and plugins that reach out to websites
+- Downloading files from scripts (e.g., autoupdating plugins or downloading soundpacks)
 - MUSHclient's chat and UDP functions and spell checking
 - MXP and Pueblo
 
@@ -158,6 +158,29 @@ Other targets:
 
 `ui/dev/stand-in.html` runs the page against a scripted stand-in engine, for
 UI work without the VM.
+
+## Content Security Policy
+
+Unlike the original MUSHclient, web browsers have strict rules on how client
+code can reach other URLs. The `Content-Security-Policy` header restricts which
+URLs WebMUSH and any loaded scripts and plugins can access. By default, for the
+highest security, WebMUSH is only allowed to communicate to its proxy. However,
+some admins may prefer to configure WebMUSH to allow plugins to download files,
+check for updates, use APIs, etc.
+
+To let plugins reach other sites with `socket.http` and `ssl.https`, list them
+in `web_access` at the top of the configuration file (`webmush-proxy.local.toml`,
+or the one `webmush-single` reads). Each entry is added to `connect-src`:
+
+```toml
+web_access = [
+  "https://raw.githubusercontent.com/owner/repo/",  # every address under this path
+  "https://api.example.org/status",                 # this address alone
+]
+```
+
+Even with allowing this access in WebMUSH, the URL server (which is not controlled
+by WebMUSH) must also be configured through CORS to allow cross-origin access.
 
 ## License
 

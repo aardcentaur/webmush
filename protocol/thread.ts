@@ -5,7 +5,7 @@
 // engine that started it and the page, and the messages that start and end a
 // thread's worker.
 //
-// The engine makes three pieces of shared memory at `start`; the page hands
+// The engine makes four pieces of shared memory at `start`; the page hands
 // them to the thread's worker:
 //
 //   the thread block   `THREAD_BLOCK`: this thread's state, the request to
@@ -16,13 +16,22 @@
 //                      changes a thread's `STATE` adds 1 to it and notifies
 //                      it. The engine reads the cell before it reads a state
 //                      and sleeps only while the cell still holds that
-//                      value, so a change cannot be missed.
+//                      value, so a change cannot be missed;
+//   the answer window  between the thread and the page (ask.ts), for its web
+//                      requests.
 //
 // Values (the arguments in, the results out) are lists in the answer value's
 // bytes (answer.ts): a table whose array part is the list.
 
 import { decodeAnswer, encodeAnswer } from "./answer.ts";
-import type { AnswerValue } from "./ask.ts";
+import type {
+  AnswerValue,
+  AskAckMessage,
+  AskMessage,
+  PausedMessage,
+  ResumedMessage,
+} from "./ask.ts";
+import { ANSWER_WINDOW } from "./ask.ts";
 import type { Bytes, MessageBase } from "./envelope.ts";
 import { envelopeFields } from "./envelope.ts";
 import * as s from "./schema.ts";
@@ -259,6 +268,8 @@ interface ThreadStartFields {
   readonly wake: SharedArrayBuffer;
   /** The thread VM's stop signal (`STOP_SIGNAL.BYTES`). */
   readonly stop: SharedArrayBuffer;
+  /** The thread's answer window to the page, for its web requests (`ANSWER_WINDOW.BYTES`). */
+  readonly answer: SharedArrayBuffer;
   /** Whether anyone can collect the results: the worker waits for `join` if so, and ends at once if not. */
   readonly joinable: boolean;
 }
@@ -287,6 +298,10 @@ export interface ThreadDoneMessage extends MessageBase<"threadDone"> {
   readonly failure?: string;
 }
 
+/** What a thread's worker posts to the page: its end, and the asks of its web requests. */
+export type ThreadToPage =
+  ThreadDoneMessage | AskMessage | PausedMessage | ResumedMessage | AskAckMessage;
+
 const startFields = {
   id: s.integer,
   owner: s.string,
@@ -295,10 +310,11 @@ const startFields = {
   block: s.shared,
   wake: s.shared,
   stop: s.shared,
+  answer: s.shared,
   joinable: s.boolean,
 } as const;
 
-/** Checks the sizes of the three buffers, which `s.shared` does not. */
+/** Checks the sizes of the buffers, which `s.shared` does not. */
 function checkSizes(value: Record<string, unknown>, path: string): string[] {
   const out: string[] = [];
   const size = (name: string, least: number): void => {
@@ -310,6 +326,7 @@ function checkSizes(value: Record<string, unknown>, path: string): string[] {
   size("block", THREAD_BLOCK.BYTES);
   size("wake", 4);
   size("stop", STOP_SIGNAL.BYTES);
+  size("answer", ANSWER_WINDOW.BYTES);
   return out;
 }
 

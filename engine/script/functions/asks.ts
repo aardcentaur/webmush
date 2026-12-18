@@ -89,10 +89,10 @@ function pairsOf(t: LuaTable): (readonly [LuaValue, LuaValue])[] {
   return [...t.array.map((v, i) => [i + 1, v] as const), ...t.keyed];
 }
 
-const isTable = (v: WorldArg): v is LuaTable =>
+export const isTable = (v: WorldArg): v is LuaTable =>
   v !== null && typeof v === "object" && !(v instanceof Uint8Array) && v.kind === "table";
 
-function field(t: LuaTable, name: string): LuaValue | undefined {
+export function field(t: LuaTable, name: string): LuaValue | undefined {
   for (const [k, v] of t.keyed) if (k instanceof Uint8Array && text(k) === name) return v;
   return undefined;
 }

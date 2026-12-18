@@ -377,22 +377,20 @@ test("LuaSocket's own files load on these modules", { skip: SKIP_STOCK }, async 
   );
 });
 
-test("an HTTP request fails as with no network, never raising", { skip: SKIP_STOCK }, async () => {
+test("the stock socket.http file is replaced; connecting still fails as with no network", {
+  skip: SKIP_STOCK,
+}, async () => {
   const w = await world(stock!);
   assert.deepEqual(
     w.lua(
       null,
-      `local http = require "socket.http"
-       local ltn12 = require "ltn12"
-       local socket = require "socket"
-       local a, b = http.request("http://www.example.com/page")
-       local t = {}
-       local c, d = http.request { url = "http://www.example.com/", sink = ltn12.sink.table(t) }
+      `local socket = require "socket"
+       local http = require "socket.http"
        local e, f = socket.connect("www.example.com", 80)
        local g, h = socket.bind("*", 4000)
-       return a, b, c, d, e, f, g, h`,
+       return http == socket.http, type(http.request), e, f, g, h`,
     ),
-    [null, UNREACHABLE, null, UNREACHABLE, null, UNREACHABLE, null, UNREACHABLE],
+    [true, "function", null, UNREACHABLE, null, UNREACHABLE],
   );
 });
 

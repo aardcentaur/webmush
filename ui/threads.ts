@@ -8,11 +8,24 @@
 // At most `THREAD_CAP` workers run at once; the rest wait in the order they
 // were started, their state still queued, so that `alive` is true for them.
 //
+// A thread's web requests come to the page as asks on its own answer window,
+// and go to the same requester as the engine's; ending the worker ends them.
+//
 // A worker that fails, could not be made, or was unable to run its thread
 // leaves its thread marked ended in the thread block, with a short reason,
 // and wakes the engine, so that a `join` never waits for it. A worker the
 // engine ended is not marked: the engine has forgotten the thread.
 
+import { encodeAnswer } from "../protocol/answer.ts";
+import {
+  type AskAckMessage,
+  type AskMessage,
+  type ResumedMessage,
+  askAckSchema,
+  askSchema,
+  pausedSchema,
+  resumedSchema,
+} from "../protocol/ask.ts";
 import { isEnvelope } from "../protocol/envelope.ts";
 import * as s from "../protocol/schema.ts";
 import {
@@ -24,6 +37,9 @@ import {
   threadDoneSchema,
 } from "../protocol/thread.ts";
 import { transferables } from "../protocol/transfer.ts";
+import { webAnswer, type WebResult } from "../protocol/web.ts";
+import { AnswerWriter } from "./answer.ts";
+import { NO_WEB_HERE, type WebRequester } from "./web.ts";
 
 /** How many threads' workers run at once; each holds a VM instance of 2 MB or more. */
 export const THREAD_CAP = 8;
@@ -55,17 +71,34 @@ export interface ThreadWorkersOptions {
   /** At most this many run at once (default `THREAD_CAP`). */
   readonly cap?: number;
   readonly log?: (level: "info" | "warning" | "error", text: string) => void;
+  /** The requester that makes threads' web requests, if the page has one now. */
+  readonly web?: () => WebRequester | null;
+  /** Runs `run` after about `ms` (default `setTimeout`). */
+  readonly later?: (run: () => void, ms: number) => void;
 }
 
 interface Entry {
   readonly message: ThreadStartMessage;
   handle: ThreadWorkerHandle | null;
+  answers: AnswerWriter | null;
 }
+
+const ownerOf = (id: number): string => `thread ${id}`;
+
+const MESSAGES = {
+  ask: askSchema,
+  askAck: askAckSchema,
+  paused: pausedSchema,
+  resumed: resumedSchema,
+  threadDone: threadDoneSchema,
+} as const;
 
 export class ThreadWorkers implements PageThreads {
   readonly #spawn: ThreadWorkersOptions["spawn"];
   readonly #cap: number;
   readonly #log: NonNullable<ThreadWorkersOptions["log"]>;
+  readonly #web: NonNullable<ThreadWorkersOptions["web"]>;
+  readonly #later: NonNullable<ThreadWorkersOptions["later"]>;
   readonly #entries = new Map<number, Entry>();
   /** Threads waiting for a place, in the order they were started. */
   readonly #queue: Entry[] = [];
@@ -75,6 +108,8 @@ export class ThreadWorkers implements PageThreads {
     this.#spawn = options.spawn;
     this.#cap = options.cap ?? THREAD_CAP;
     this.#log = options.log ?? (() => {});
+    this.#web = options.web ?? (() => null);
+    this.#later = options.later ?? ((run, ms) => void setTimeout(run, ms));
   }
 
   get running(): number {
@@ -88,7 +123,7 @@ export class ThreadWorkers implements PageThreads {
 
   start(message: ThreadStartMessage): void {
     if (this.#entries.has(message.id)) return;
-    const entry: Entry = { message, handle: null };
+    const entry: Entry = { message, handle: null, answers: null };
     this.#entries.set(message.id, entry);
     this.#queue.push(entry);
     this.#pump();
@@ -110,6 +145,9 @@ export class ThreadWorkers implements PageThreads {
     this.#entries.delete(entry.message.id);
     const queued = this.#queue.indexOf(entry);
     if (queued >= 0) this.#queue.splice(queued, 1);
+    this.#web()?.abortAll(ownerOf(entry.message.id));
+    entry.answers?.gone();
+    entry.answers = null;
     if (entry.handle !== null) {
       this.#running--;
       const handle = entry.handle;
@@ -139,6 +177,7 @@ export class ThreadWorkers implements PageThreads {
       return;
     }
     entry.handle = handle;
+    entry.answers = new AnswerWriter(m.answer, this.#later);
     this.#running++;
     try {
       handle.post(runMessageFor(m), transferables(m));
@@ -150,14 +189,39 @@ export class ThreadWorkers implements PageThreads {
   #heard(id: number, value: unknown): void {
     const entry = this.#entries.get(id);
     if (entry === undefined) return;
-    if (!isEnvelope(value) || value.kind !== "threadDone") {
+    if (!isEnvelope(value) || !Object.hasOwn(MESSAGES, value.kind)) {
       this.#failed(id, "the thread's worker sent a message the page does not know");
       return;
     }
-    const problems = s.check(threadDoneSchema, value);
-    const done = value as ThreadDoneMessage;
-    if (problems.length > 0 || done.id !== id) {
+    const kind = value.kind as keyof typeof MESSAGES;
+    const problems = s.check(MESSAGES[kind], value);
+    if (problems.length > 0) {
       this.#failed(id, `the thread's worker sent a malformed message: ${problems.join("; ")}`);
+      return;
+    }
+    switch (kind) {
+      case "ask":
+        this.#asked(entry, value as AskMessage);
+        return;
+      case "askAck": {
+        const m = value as unknown as AskAckMessage;
+        entry.answers?.acknowledged(m.ask, m.received);
+        return;
+      }
+      case "resumed": {
+        const ask = (value as unknown as ResumedMessage).ask;
+        entry.answers?.resumed(ask);
+        this.#web()?.abort(ownerOf(id), ask);
+        return;
+      }
+      case "paused":
+        return;
+      case "threadDone":
+        break;
+    }
+    const done = value as ThreadDoneMessage;
+    if (done.id !== id) {
+      this.#failed(id, "the thread's worker sent a malformed message: another thread's id");
       return;
     }
     if (done.failure !== undefined) {
@@ -165,6 +229,26 @@ export class ThreadWorkers implements PageThreads {
       return;
     }
     this.end(id);
+  }
+
+  #asked(entry: Entry, ask: AskMessage): void {
+    const id = entry.message.id;
+    if (ask.request.type !== "web") {
+      this.#failed(
+        id,
+        `the thread's worker asked for a ${ask.request.type}, which a thread cannot`,
+      );
+      return;
+    }
+    const answer = (r: WebResult): void => {
+      this.#entries.get(id)?.answers?.answer(ask.id, "answered", encodeAnswer(webAnswer(r)));
+    };
+    const requester = this.#web();
+    if (requester === null) {
+      answer({ ok: false, message: new TextEncoder().encode(NO_WEB_HERE) });
+      return;
+    }
+    requester.request(ownerOf(id), ask.id, ask.request, answer);
   }
 
   /** Marks the thread ended, with a reason the engine's `join` can give. */

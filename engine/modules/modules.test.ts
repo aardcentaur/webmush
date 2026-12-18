@@ -10,15 +10,11 @@
 // polls it, joins it and hands the result to a callback.
 
 import assert from "node:assert/strict";
-import fs from "node:fs";
 import { test } from "node:test";
 import { INSTALL, testWorld } from "../script/world-testing.test.ts";
 import { PRODUCTION_MODULES } from "./index.ts";
 import { type ThreadPage, threadPage, withThreads } from "./thread-testing.test.ts";
 import { NO_THREADS } from "./threads.ts";
-
-const ROOT = new URL("../../", import.meta.url);
-const STOCK = new URL("external/mushclient/lua/", ROOT);
 
 const world = (files: Record<string, string> = {}) =>
   testWorld({ files, setup: { modules: PRODUCTION_MODULES } });
@@ -41,8 +37,10 @@ test("the preloaded list is exactly the set, and nothing else is offered", async
     "mime.core",
     "openssl",
     "socket.core",
+    "socket.http",
+    "ssl.https",
   ]);
-  for (const name of ["jit", "jit.opt", "jit.util", "socket.http", "ltn12", "ssl", "luacom"]) {
+  for (const name of ["jit", "jit.opt", "jit.util", "ltn12", "ssl", "luacom"]) {
     const r = w.lua(null, `return pcall(require, "${name}")`);
     assert.equal(r[0], false, name);
     assert.match(String(r[1]), new RegExp(`^module '${name.replace(".", "\\.")}' not found:`));
@@ -161,89 +159,52 @@ test("openssl: every member reads as a namespace, every call raises the named er
   assert.deepEqual(r.slice(9), ["kept", "openssl.x509 (not available in WebMUSH)", null]);
 });
 
-/** LuaSocket's Lua files from a stock MUSHclient's lua folder, by store path; null when absent. */
-function stockLuaSocket(): Record<string, string> | null {
-  const out: Record<string, string> = {};
-  for (const f of ["socket.lua", "ltn12.lua", "mime.lua", "socket/http.lua", "socket/url.lua"]) {
-    const p = new URL(f, STOCK);
-    if (!fs.existsSync(p)) return null;
-    out["lua\\" + f.replace("/", "\\")] = fs.readFileSync(p, "latin1");
-  }
-  return out;
-}
-const stock = stockLuaSocket();
-const SKIP =
-  stock === null
-    ? `LuaSocket's Lua files are not in ${STOCK.pathname}: the request-in-a-thread test is skipped`
-    : false;
-if (stock === null) console.log(SKIP);
-
-// Of this test's own writing: an ssl module on lua-openssl, an HTTPS module on it, and a helper
-// that runs one request per thread and polls for it.
-const SSL = `local openssl = require "openssl"
-local M = {}
-function M.wrap(sock, params) return openssl.ssl.ctx_new(params.protocol) end
-return M`;
-const HTTPS = `local socket = require "socket"
-local ssl = require "ssl"
-local ltn12 = require "ltn12"
-local http = require "socket.http"
-local url = require "socket.url"
-local try = socket.try
-local M = { PORT = 443, TIMEOUT = 60 }
-function M.request(u, body) return nil, "would wrap with " .. tostring(ssl.wrap) end
-return M`;
-const HELPER = `local llthreads = require "llthreads2"
-local http = require "socket.http"
-local https = require "ssl.https"
-local ltn12 = require "ltn12"
-local M = {}
-local function fetch(args)
-  local h = args.protocol == "https" and require "ssl.https" or require "socket.http"
-  return h.request(args.url, args.body)
-end
-function M.request(u, callback)
-  local th = llthreads.new(string.dump(fetch), { url = u, protocol = u:match("^(%a+):") })
-  assert(th:start())
-  -- the plugin's timer polls; here the poll is a loop with a limit
-  local limit = os.time() + 30
-  while th:alive() and os.time() < limit do end
-  if th:alive() then return callback(false, "timed out") end
-  local ok, page, status = th:join()
-  return callback(ok, page, status)
-end
-return M`;
-
-// The thread runs, and fails where its code asks for a module: a thread has no
-// file access, so the files in the store are not found.
-test("a request helper that uses a thread loads, runs its thread, and gets the thread's error", {
-  skip: SKIP,
-}, async () => {
-  await withThreads(async (page) => {
-    const w = await threaded(page, {
-      ...stock!,
-      "lua\\ssl.lua": SSL,
-      "lua\\ssl\\https.lua": HTTPS,
-      "lua\\threaded_request.lua": HELPER,
-    });
-    const [ok, error] = w.lua(
-      null,
-      `local helper = require "threaded_request"
-       local seen
-       helper.request("https://translate.example/x?q=" .. require("socket.url").escape("bonjour"),
-         function (ok, page) seen = { ok, page } end)
-       return seen[1], seen[2]`,
-    );
-    assert.equal(ok, false);
-    assert.match(String(error), /^Error from child thread: .*module 'ssl\.https' not found:/s);
-    // a plain address asks for socket.http
-    const [, plain] = w.lua(
-      null,
-      `local seen
-       require("threaded_request").request("http://translate.example/x", function (ok, page) seen = { ok, page } end)
-       return seen[1], seen[2]`,
-    );
-    assert.match(String(plain), /module 'socket\.http' not found:/);
-    assert.equal(page.starts.length, 2, "a worker per thread");
-  });
+test("a thread's request gets the page's answer through socket.http and ssl.https", async () => {
+  const asked: string[] = [];
+  await withThreads(
+    async (page) => {
+      const w = await threaded(page);
+      w.lua(
+        null,
+        `local llthreads = require "llthreads2"
+         local function fetch(u)
+           local h = u:match("^https") and require "ssl.https" or require "socket.http"
+           return h.request(u)
+         end
+         threads = {}
+         for i, u in ipairs { "https://translate.example/x?q=bonjour", "http://translate.example/x" } do
+           threads[i] = llthreads.new(string.dump(fetch), u)
+           assert(threads[i]:start())
+         end`,
+      );
+      const end = performance.now() + 10000;
+      while (w.lua(null, `return threads[1]:alive() or threads[2]:alive()`)[0] === true) {
+        assert.ok(performance.now() < end, "the threads did not finish");
+        await new Promise((r) => setTimeout(r, 5));
+      }
+      const r = w.lua(
+        null,
+        `local a, b, c = threads[1]:join()
+         local d, e, f = threads[2]:join()
+         return a, b, c, d, e, f`,
+      );
+      assert.deepEqual(r, [true, "answer 1", 200, true, "answer 2", 200]);
+      assert.deepEqual(asked.sort(), [
+        "http://translate.example/x",
+        "https://translate.example:443/x?q=bonjour",
+      ]);
+    },
+    {
+      web: (ask) => {
+        asked.push(ask.url);
+        return {
+          ok: true,
+          status: 200,
+          statusLine: new TextEncoder().encode("HTTP/1.1 200 OK"),
+          headers: [],
+          body: new TextEncoder().encode(`answer ${ask.url.startsWith("https") ? 1 : 2}`),
+        };
+      },
+    },
+  );
 });

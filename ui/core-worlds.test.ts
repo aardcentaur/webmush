@@ -318,6 +318,7 @@ const ACME = {
   knownSites: ["amethystmud.example"],
   skipPlugins: ["Automatic_Backup.xml"],
   maskTypingDefault: false,
+  webAccess: [],
 };
 
 function single(exists: boolean) {

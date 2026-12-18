@@ -8,6 +8,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { PROTOCOL_VERSION as V } from "../../protocol/envelope.ts";
+import { ANSWER_WINDOW } from "../../protocol/ask.ts";
 import { STOP_SIGNAL } from "../../protocol/stop.ts";
 import {
   blockCells,
@@ -39,6 +40,7 @@ function message(code: string, args: unknown[] = [], joinable = true): ThreadRun
     block: new SharedArrayBuffer(B.BYTES),
     wake: new SharedArrayBuffer(4),
     stop: new SharedArrayBuffer(STOP_SIGNAL.BYTES),
+    answer: new SharedArrayBuffer(ANSWER_WINDOW.BYTES),
     joinable,
   };
 }
@@ -64,6 +66,7 @@ async function run(m: ThreadRunMessage, edge: Partial<ThreadRuntimeEdge> = {}): 
       out.options.push(options);
       return loadVmHost(options);
     },
+    post: () => {},
     wait: (_i32, index) => {
       if (index === B.COLLECT) {
         Atomics.store(cells, B.COLLECT, THREAD_COLLECT.SEND);

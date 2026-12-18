@@ -28,6 +28,7 @@ const SINGLE = {
   knownSites: ["amethystmud.example", "amethyst.example"],
   skipPlugins: ["Automatic_Backup.xml"],
   maskTypingDefault: false,
+  webAccess: [],
 };
 
 test("start carries the MUD, the world file and the plugins left out, as bytes; nothing for many", () => {

@@ -19,6 +19,7 @@ pub mod origin;
 pub mod page;
 pub mod statics;
 pub mod targets;
+pub mod web_access;
 
 /// The WebSocket subprotocol of version 1 of the wire protocol.
 pub const SUBPROTOCOL: &str = "webmush.wire.1";

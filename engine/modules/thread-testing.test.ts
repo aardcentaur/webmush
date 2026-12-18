@@ -7,16 +7,21 @@
 // that runs the real thread runtime (thread-runtime.ts, through
 // thread-node-entry.test.ts) on a VM of its own, as the browser's thread
 // worker does, with the same cap and queue as the page's (the page's own is
-// ui/threads.ts, tested there with a fake worker). Every worker is ended by
-// `close`, so that `node --test` exits.
+// ui/threads.ts, tested there with a fake worker). It answers a thread's web
+// requests from `web`, in one piece. Every worker is ended by `close`, so
+// that `node --test` exits.
 
 import { Worker } from "node:worker_threads";
+import { encodeAnswer } from "../../protocol/answer.ts";
+import { ANSWER_STATUS, ANSWER_WINDOW, type AskStatus, type WebAsk } from "../../protocol/ask.ts";
 import {
   endThread,
   runMessageFor,
   type ThreadDoneMessage,
   type ThreadStartMessage,
+  type ThreadToPage,
 } from "../../protocol/thread.ts";
+import { webAnswer, type WebResult } from "../../protocol/web.ts";
 import { ThreadManager } from "../script/thread-manager.ts";
 
 const ENTRY = new URL("./thread-node-entry.test.ts", import.meta.url).href;
@@ -30,6 +35,8 @@ export interface ThreadPage {
   readonly ends: number[];
   /** What threads printed and logged, in order: `info: ...` or `error: ...`. */
   readonly logs: string[];
+  /** The messages threads posted about their web requests, in order. */
+  readonly posted: Exclude<ThreadToPage, ThreadDoneMessage>[];
   /** Workers running now. */
   running(): number;
   /** Ends every worker. */
@@ -41,6 +48,28 @@ export interface ThreadPageOptions {
   readonly cap?: number;
   /** Without shared memory: the manager says threads are not supported. */
   readonly shared?: boolean;
+  /** Answers a thread's web request; null leaves it waiting. */
+  readonly web?: (ask: WebAsk) => WebResult | null;
+}
+
+/** Writes a whole answer into a thread's answer window as one piece. */
+function answerInWindow(
+  window: SharedArrayBuffer,
+  ask: number,
+  status: AskStatus,
+  value: Uint8Array,
+): void {
+  const W = ANSWER_WINDOW;
+  if (value.length > W.DATA_BYTES) throw new RangeError("the test page answers in one piece");
+  const h = new Int32Array(window, 0, W.HEADER_BYTES / 4);
+  new Uint8Array(window, W.HEADER_BYTES, value.length).set(value);
+  Atomics.store(h, W.ASK, ask);
+  Atomics.store(h, W.STATUS, ANSWER_STATUS[status]);
+  Atomics.store(h, W.TOTAL, value.length);
+  Atomics.store(h, W.OFFSET, 0);
+  Atomics.store(h, W.LENGTH, value.length);
+  Atomics.store(h, W.SIGNAL, W.SIGNAL_READY);
+  Atomics.notify(h, W.SIGNAL);
 }
 
 export function threadPage(options: ThreadPageOptions = {}): ThreadPage {
@@ -48,6 +77,7 @@ export function threadPage(options: ThreadPageOptions = {}): ThreadPage {
   const starts: ThreadStartMessage[] = [];
   const ends: number[] = [];
   const logs: string[] = [];
+  const posted: Exclude<ThreadToPage, ThreadDoneMessage>[] = [];
   const live = new Map<number, Worker>();
   const waiting: ThreadStartMessage[] = [];
   let ids = 0;
@@ -62,8 +92,20 @@ export function threadPage(options: ThreadPageOptions = {}): ThreadPage {
     live.set(m.id, worker);
     worker.on(
       "message",
-      (v: { done?: ThreadDoneMessage; log?: { level: string; text: string } }) => {
+      (v: {
+        done?: ThreadDoneMessage;
+        log?: { level: string; text: string };
+        post?: Exclude<ThreadToPage, ThreadDoneMessage>;
+      }) => {
         if (v.log !== undefined) logs.push(`${v.log.level}: ${v.log.text}`);
+        if (v.post !== undefined) {
+          posted.push(v.post);
+          if (v.post.kind === "ask" && v.post.request.type === "web") {
+            const r = options.web?.(v.post.request) ?? null;
+            if (r !== null)
+              answerInWindow(m.answer, v.post.id, "answered", encodeAnswer(webAnswer(r)));
+          }
+        }
         if (v.done === undefined) return;
         if (v.done.failure !== undefined)
           endThread(m.block, m.wake, new TextEncoder().encode(v.done.failure));
@@ -113,6 +155,7 @@ export function threadPage(options: ThreadPageOptions = {}): ThreadPage {
     starts,
     ends,
     logs,
+    posted,
     running: () => live.size,
     async close() {
       waiting.length = 0;

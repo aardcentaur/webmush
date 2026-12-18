@@ -25,7 +25,7 @@ export type SingleClient = SingleSettings;
 
 export type ClientConfig = ClientSettings;
 
-export const MANY: ClientConfig = { mode: "many" };
+export const MANY: ClientConfig = { mode: "many", webAccess: [] };
 
 /** What `start` tells the engine of a client for one MUD; nothing for "many". */
 export function clientSetup(config: ClientConfig): ClientSetup | undefined {
@@ -48,6 +48,7 @@ export function configFromSetup(setup: ClientSetup | undefined, title?: string):
     knownSites: [],
     skipPlugins: setup.skipPlugins.map((p) => decodeBytes(p, "windows-1252")),
     maskTypingDefault: false,
+    webAccess: [],
   };
 }
 

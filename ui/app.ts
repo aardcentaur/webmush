@@ -516,10 +516,19 @@ async function assemble(
       };
     },
     log: (level, text) => core?.addLog(level, text),
+    web: () => core?.webRequester ?? null,
   });
   addEventListener("pagehide", () => threads.endAll());
   const env: PageEnv = {
     threads,
+    web: {
+      fetch: (url, init) => fetch(url, init),
+      ownHost: location.hostname,
+      timer: (run, ms) => {
+        const t = setTimeout(run, ms);
+        return () => clearTimeout(t);
+      },
+    },
     post: (message, transfer) => worker?.postMessage(message, transfer),
     frame: (callback) => {
       frameQueued.push(callback);

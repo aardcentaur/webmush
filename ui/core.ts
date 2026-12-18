@@ -13,6 +13,7 @@
 // with another protocol version is reported, an unknown one ignored and logged.
 
 import { encodeAnswer } from "../protocol/answer.ts";
+import { webAnswer, type WebResult } from "../protocol/web.ts";
 import type { AskMessage } from "../protocol/ask.ts";
 import type { Encoding } from "../protocol/envelope.ts";
 import { PROTOCOL_VERSION } from "../protocol/envelope.ts";
@@ -47,6 +48,7 @@ import { sameSettings, type SingleSettings } from "../protocol/client-settings.t
 import { requestStop, STOP_SIGNAL } from "../protocol/stop.ts";
 import { transferables } from "../protocol/transfer.ts";
 import { AnswerWriter } from "./answer.ts";
+import { NO_WEB_HERE, WebRequester, type WebRequesterOptions } from "./web.ts";
 import type { DialogResult } from "./dialogs.ts";
 import type { Outcome } from "./history.ts";
 import { CommandHistory, commandOptionsFrom } from "./history.ts";
@@ -80,7 +82,7 @@ import type { PageThreads } from "./threads.ts";
 import type { Hover, Keys, SurfaceSink } from "./surfaces.ts";
 import { cursorFor, PointerTracker, SurfaceModel } from "./surfaces.ts";
 import { bytesToChars, charsToBytes, editSelection, openable, pasted } from "./scripted.ts";
-import { decodeBytes, encodeText } from "./text.ts";
+import { asciiBytes, decodeBytes, encodeText } from "./text.ts";
 import type { NoticeInput, ShownNotice } from "./notices.ts";
 import { NoticeBoard, noticeFromEngine } from "./notices.ts";
 import { RunWatch } from "./runwatch.ts";
@@ -225,6 +227,8 @@ export interface PageEnv {
   writeClipboard(text: string): Promise<boolean>;
   /** The workers that run `llthreads2` threads; absent where the page makes none. */
   readonly threads?: PageThreads;
+  /** What scripts' web requests go through; absent where the page makes none. */
+  readonly web?: Pick<WebRequesterOptions, "fetch" | "timer" | "ownHost">;
 }
 
 export interface LogEntry {
@@ -401,6 +405,9 @@ export class PageCore {
   #found: PageFindings | null = null;
   #stopSignal: Int32Array | null = null;
   #answers: AnswerWriter | null = null;
+  #web: WebRequester | null = null;
+  /** The engine's web request now waiting, by its ask. */
+  #webAsk: number | null = null;
   /** The worker died: what the shared memory holds is left from it. */
   #engineDead = false;
   #pageState: PageState | null = null;
@@ -499,6 +506,12 @@ export class PageCore {
     this.env.threads?.endAll();
     // A stale answer a restarted engine never took must not be written for this one.
     this.#answers?.gone();
+    this.#web?.abortAll();
+    this.#webAsk = null;
+    this.#web =
+      this.env.web === undefined
+        ? null
+        : new WebRequester({ ...this.env.web, allowed: client.webAccess });
     this.#stopSignal = shared.stopSignal === null ? null : new Int32Array(shared.stopSignal);
     this.#answers =
       shared.answerWindow === null
@@ -585,6 +598,8 @@ export class PageCore {
   #engineGone(text: string): void {
     this.#engineDead = true;
     this.env.threads?.endAll();
+    this.#web?.abortAll();
+    this.#webAsk = null;
     this.fail(text, "engine");
     this.requests.engineGone();
     this.#answers?.gone();
@@ -1215,6 +1230,15 @@ export class PageCore {
       this.addLog("error", `the engine asked (${ask.request.type}) but there is no answer window`);
       return;
     }
+    if (ask.request.type === "web") {
+      this.#webAsk = ask.id;
+      const answer = (r: WebResult): void => {
+        this.#answers?.answer(ask.id, "answered", encodeAnswer(webAnswer(r)));
+      };
+      if (this.#web === null) answer({ ok: false, message: asciiBytes(NO_WEB_HERE) });
+      else this.#web.request("engine", ask.id, ask.request, answer);
+      return;
+    }
     this.view.dialog = ask;
     this.env.changed("dialog");
   }
@@ -1226,6 +1250,10 @@ export class PageCore {
 
   onResumed(ask: number): void {
     this.#answers?.resumed(ask);
+    if (this.#webAsk === ask) {
+      this.#web?.abort("engine", ask);
+      this.#webAsk = null;
+    }
     if (this.view.paused === ask) this.view.paused = null;
     if (this.view.dialog?.id === ask) this.view.dialog = null;
     this.env.changed("paused");
@@ -1254,6 +1282,11 @@ export class PageCore {
     this.env.changed("dialog");
   }
 
+  /** What makes scripts' web requests in this session, threads' included. */
+  get webRequester(): WebRequester | null {
+    return this.#web;
+  }
+
   /** Whether the stop control can work in this session. */
   get canStop(): boolean {
     return this.#stopSignal !== null;
@@ -1269,9 +1302,10 @@ export class PageCore {
   watchRun(): void {
     if (this.#stopSignal === null || this.#engineDead) return;
     const run = Atomics.load(this.#stopSignal, STOP_SIGNAL.RUNNING);
+    // a web request is not waiting for the player: the stop bar shows for a slow one
     const waiting =
       this.view.dialog !== null ||
-      this.view.paused !== null ||
+      (this.view.paused !== null && this.view.paused !== this.#webAsk) ||
       (this.#answers?.answering ?? null) !== null;
     const busy = this.#runWatch.sample(run, waiting, this.env.now(), this.#worldOpening);
     if (busy === this.view.runaway) return;
@@ -1299,7 +1333,10 @@ export class PageCore {
     // A dead worker's last run id is still in the running cell; no script runs.
     const run = this.#engineDead ? 0 : requestStop(this.#stopSignal, disable);
     const waiting = this.view.dialog?.id ?? this.view.paused ?? this.#answers?.answering ?? null;
-    if (waiting !== null) this.#answers?.stop(waiting);
+    if (waiting !== null) {
+      this.#answers?.stop(waiting);
+      this.#web?.abort("engine", waiting);
+    }
     if (this.view.dialog !== null) {
       this.view.dialog = null;
       this.env.changed("dialog");

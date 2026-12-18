@@ -67,7 +67,7 @@ test("a world's plugin gets every production module by name, and no jit", async 
         "openssl table false",
         "jit false nil",
         "shell true",
-        "preloaded 5",
+        "preloaded 7",
       ];
       for (const line of want) {
         assert.ok(lines.includes(line), `missing "${line}" in ${JSON.stringify(lines)}`);

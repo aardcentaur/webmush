@@ -10,7 +10,10 @@
 // the target name `skeleton`. Both listen on 127.0.0.1 only, on ports from
 // 8500 to 8599 that are checked free first.
 //
-//   node tools/serve/serve.mjs [--seconds N] [--bin PATH] [--storage]
+//   node tools/serve/serve.mjs [--seconds N] [--bin PATH] [--storage] [--web-access URLS]
+//
+// `--web-access` lists the sites scripts may request, as the proxy's
+// `web_access` (URLs separated by spaces or commas; none by default).
 //
 // With `--storage` the page is served on the storage measurement's own port
 // (`STORAGE_PORT`), as `make skeleton-storage` serves it.
@@ -63,12 +66,21 @@ export async function freePorts(count, first = FIRST_PORT, last = LAST_PORT) {
   return out;
 }
 
-/** The proxy's configuration for one MUD target. */
-export function proxyConfig(proxyPort, mudPort) {
+/** The URLs of a `--web-access` value: separated by spaces or commas. */
+export function parseWebAccess(text) {
+  return String(text ?? "")
+    .split(/[\s,]+/)
+    .filter((u) => u !== "");
+}
+
+/** The proxy's configuration for one MUD target and the results receiver's origin. */
+export function proxyConfig(proxyPort, mudPort, reportPort, webAccess = []) {
   return [
     `listen = "127.0.0.1:${proxyPort}"`,
     "ping_interval = 5",
     "ping_timeout = 20",
+    `web_access = [${webAccess.map((u) => JSON.stringify(u)).join(", ")}]`,
+    `dev_connect_src = ["http://127.0.0.1:${reportPort}"]`,
     "",
     "[targets.skeleton]",
     `address = "127.0.0.1:${mudPort}"`,
@@ -116,6 +128,7 @@ export function skeletonAddresses(base, reportPort) {
  *   onResults?: (saved: { name: string, file: string, results: any }) => void,
  *   log?: (line: string) => void,
  *   pagePort?: number | null,
+ *   webAccess?: string[],
  * }} options
  */
 export async function startServe({
@@ -124,6 +137,7 @@ export async function startServe({
   onResults,
   log = console.log,
   pagePort = null,
+  webAccess = [],
 }) {
   if (!existsSync(bin)) throw new Error(`no proxy binary at ${bin}: run make build`);
   if (!existsSync(path.join(WEB, "ui", "index.html"))) {
@@ -146,7 +160,7 @@ export async function startServe({
   });
   const dir = mkdtempSync(path.join(tmpdir(), "webmush-serve-"));
   const config = path.join(dir, "proxy.toml");
-  writeFileSync(config, proxyConfig(proxyPort, mudPort));
+  writeFileSync(config, proxyConfig(proxyPort, mudPort, reportPort, webAccess));
   const proxy = spawn(bin, ["--config", config, "--static", WEB], {
     stdio: ["ignore", "inherit", "inherit"],
   });
@@ -207,6 +221,7 @@ async function main() {
     seconds,
     bin: arg("bin") ?? DEFAULT_BIN,
     pagePort: process.argv.includes("--storage") ? STORAGE_PORT : null,
+    webAccess: parseWebAccess(arg("web-access")),
   });
   process.on("SIGINT", () => void serve.stop("Ctrl-C"));
   process.on("SIGTERM", () => void serve.stop("terminated"));

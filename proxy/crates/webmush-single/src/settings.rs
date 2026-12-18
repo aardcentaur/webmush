@@ -650,6 +650,26 @@ mod tests {
     }
 
     #[test]
+    fn web_access_is_read_and_checked_like_the_proxys() {
+        let c = configure(&with_target(""), &DEFAULTS).unwrap();
+        assert!(c.web_access.is_empty() && c.dev_connect_src.is_empty());
+        let text = format!(
+            "web_access = [\"HTTPS://Api.Example.org\"]\n\
+             dev_connect_src = [\"http://127.0.0.1:8741\"]\n{}",
+            with_target("")
+        );
+        let c = configure(&text, &DEFAULTS).unwrap();
+        assert_eq!(c.web_access, vec!["https://api.example.org/"]);
+        assert_eq!(c.dev_connect_src, vec!["http://127.0.0.1:8741"]);
+        let bad = format!("web_access = [\"http://x.org/\"]\n{}", with_target(""));
+        assert!(
+            configure(&bad, &DEFAULTS)
+                .unwrap_err()
+                .starts_with("web_access: ")
+        );
+    }
+
+    #[test]
     fn hosts_of_addresses() {
         assert_eq!(host_of("mud.test:4000"), "mud.test");
         assert_eq!(host_of("[2001:db8::1]:23"), "2001:db8::1");

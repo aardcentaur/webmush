@@ -7,7 +7,7 @@
 // (engine/modules/threads.ts) holds one number per thread object and no
 // more; every flag, state and result is here.
 
-import type { AnswerValue } from "../../protocol/ask.ts";
+import { ANSWER_WINDOW, type AnswerValue } from "../../protocol/ask.ts";
 import { PROTOCOL_VERSION } from "../../protocol/envelope.ts";
 import { requestStop, STOP_SIGNAL } from "../../protocol/stop.ts";
 import {
@@ -164,6 +164,7 @@ export class ThreadManager {
     if (wake === null) return THREAD_FAILURES.unsupported;
     const block = new SharedArrayBuffer(THREAD_BLOCK.BYTES);
     const stop = new SharedArrayBuffer(STOP_SIGNAL.BYTES);
+    const answer = new SharedArrayBuffer(ANSWER_WINDOW.BYTES);
     Atomics.store(blockCells(block), THREAD_BLOCK.INTERRUPT, t.pendingInterrupt ? 1 : 0);
     t.block = block;
     t.stop = stop;
@@ -180,6 +181,7 @@ export class ThreadManager {
       block,
       wake,
       stop,
+      answer,
       // llthreads2 keeps results only for a thread that is attached and joinable
       joinable: !detached && joinable,
     };

@@ -392,6 +392,7 @@ export const readySchema = s.object({
       knownSites: s.array(s.string),
       skipPlugins: s.array(s.string),
       maskTypingDefault: s.boolean,
+      webAccess: s.array(s.string),
     }),
   ),
 });

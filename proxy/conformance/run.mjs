@@ -431,7 +431,7 @@ const fmtClose = (c) => (c ? `${c.code} "${c.reason}"` : "none");
 /** The close the socket ended with, or null when nothing came within `ms`. */
 const endOf = (ws, ms) => Promise.race([ws.ended, limit(ms)]);
 
-let P1, P2, P3, P4, P5, P6, P7, P8, P9, mud, ports, blackhole, staticDir, recordDir;
+let P1, P2, P3, P4, P5, P6, P7, P8, P9, P10, mud, ports, blackhole, staticDir, recordDir;
 // P5 exists for the host name that does not resolve: a lookup's time depends
 // on the machine's resolver, so it gets a connect_timeout well above what a
 // lookup normally takes, and is the only target on it.
@@ -1261,7 +1261,7 @@ test("client: many mode, nulls and empty lists, when there is no [client] sectio
     "body",
     r.text,
     '{"mode":"many","target":null,"world":null,"title":null,"knownSites":[],"skipPlugins":[],' +
-      '"maskTypingDefault":false}',
+      '"webAccess":[],"maskTypingDefault":false}',
   );
   t.eq("addresses in the body", leaked(r.text, ["127.0.0.1", String(ports.echo)]), "none");
   return `${r.status} ${r.headers["content-type"]} ${r.headers["cache-control"]}: ${r.text}`;
@@ -1275,6 +1275,7 @@ test("client: single mode, the section as JSON, title from the target, no addres
     r.text,
     '{"mode":"single","target":"hold","world":"worlds\\\\Hold.mcl","title":"Hold MUD",' +
       '"knownSites":["hold.example.org","10.9.8.7"],"skipPlugins":["Automatic_Backup.xml"],' +
+      '"webAccess":["https://raw.githubusercontent.com/owner/repo/","https://api.example.org:8443/v1/"],' +
       '"maskTypingDefault":true}',
   );
   t.eq("the world as the page reads it", r.json?.world, "worlds\\Hold.mcl");
@@ -1350,7 +1351,7 @@ test("the example configuration starts, and serves its [client] section", async 
     r.text,
     '{"mode":"single","target":"mud","world":"worlds\\\\Example MUD.mcl",' +
       '"title":"Example MUD","knownSites":["mud.example.org"],"skipPlugins":[],' +
-      '"maskTypingDefault":false}',
+      '"webAccess":[],"maskTypingDefault":false}',
   );
   t.eq("address in the body", leaked(r.text, ["mud.example.org:4000", "4000"]), "none");
   const targets = await getJson(P7.port, "/targets");
@@ -1380,6 +1381,119 @@ test("a [client] section the proxy cannot use stops it at start with the reason"
       `listen = "127.0.0.1:0"\n[targets.hold]\naddress = "127.0.0.1:${ports.hold}"\n` +
         `[client]\n${section}\n`,
     );
+    const child = spawn(process.execPath, watched([BIN, "--config", cfg]), {
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    children.push(child);
+    let err = "";
+    child.stderr.on("data", (d) => (err += d));
+    const exit = await Promise.race([
+      new Promise((r) => child.on("exit", (code) => r({ code }))),
+      limit(10000),
+    ]);
+    if (!exit) child.kill("SIGKILL");
+    obs.push(`${i}: exit ${exit?.code} ${err.trim().slice(0, 120)}`);
+    t.eq(`case ${i}: exit code`, exit?.code, 2);
+    t.ok(
+      `case ${i}: the message`,
+      err.includes(want),
+      `stderr containing ${show(want)}`,
+      show(err),
+    );
+  }
+  return obs.join("; ");
+});
+
+const CSP_EMPTY = "connect-src 'self'";
+const CSP_LISTED = "connect-src 'self' https://example.org/ https://api.example.org:8443/v1/ " +
+  "http://127.0.0.1:8741";
+const CSP_SINGLE = "connect-src 'self' https://raw.githubusercontent.com/owner/repo/ " +
+  "https://api.example.org:8443/v1/";
+
+test("the content security policy is exact on every response: empty list, and a list", async (t) => {
+  const [found, missing] = await embeddedJs();
+  if (missing) {
+    t.ok("an embedded .js file to ask for", false, "a .js file", missing);
+    return "";
+  }
+  const obs = [];
+  const check = (label, r, status, want) => {
+    const h = r.headers["content-security-policy"];
+    obs.push(`${label} ${r.status}`);
+    t.eq(`${label}: HTTP status`, r.status, status);
+    t.eq(`${label}: Content-Security-Policy`, h, want);
+  };
+  const each = async (name, p, want, file, extra) => {
+    check(`${name} embedded file`, await get(p.port, `/${file}`), 200, want);
+    check(`${name} client`, await get(p.port, "/client"), 200, want);
+    check(`${name} targets`, await get(p.port, "/targets"), 200, want);
+    check(`${name} 404`, await get(p.port, "/no/such/file.js"), 404, want);
+    check(`${name} POST`, await get(p.port, "/", {}, "POST"), 405, want);
+    check(`${name} root redirect`, await get(p.port, "/"), 307, want);
+    check(`${name} ws without upgrade`, await get(p.port, "/ws?target=hold"), 400, want);
+    const ws = await connectRaw({
+      port: p.port,
+      path: "/ws?target=hold",
+      origin: "http://evil.example",
+    });
+    check(`${name} ws foreign origin`, ws, 403, want);
+    ws.destroy();
+    await extra?.();
+  };
+  await each("empty list:", P1, CSP_EMPTY, found.rel);
+  await each("single mode with a list:", P6, CSP_SINGLE, found.rel);
+  await each("list and dev_connect_src:", P10, CSP_LISTED, found.rel);
+  check("--static file", await get(P4.port, "/vm.wasm"), 200, CSP_EMPTY);
+  check("--static 404", await get(P4.port, "/missing.html"), 404, CSP_EMPTY);
+  const ws = await connectRaw({ port: P10.port, path: "/ws?target=hold" });
+  check("ws upgrade", ws, 101, CSP_LISTED);
+  await closeAndWait(ws);
+  const policy = await get(P1.port, "/targets");
+  t.eq(
+    "only connect-src is set",
+    policy.headers["content-security-policy"].split(";").length,
+    1,
+  );
+  return obs.join("; ");
+});
+
+test("client: webAccess is the normalised list in both modes, and never holds dev_connect_src", async (t) => {
+  const many = await getJson(P10.port, "/client");
+  clientReplyChecks(t, many);
+  t.eq("many mode", many.json?.mode, "many");
+  t.eq(
+    "many mode: webAccess list",
+    JSON.stringify(many.json?.webAccess),
+    '["https://example.org/","https://api.example.org:8443/v1/"]',
+  );
+  t.eq("many mode: no dev origin in the body", many.text.includes("8741"), false);
+  const empty = await getJson(P1.port, "/client");
+  t.eq("many mode with no list: webAccess", JSON.stringify(empty.json?.webAccess), "[]");
+  const single = await getJson(P6.port, "/client");
+  t.eq("single mode", single.json?.mode, "single");
+  t.eq(
+    "single mode: webAccess, lower-cased and without the duplicate",
+    JSON.stringify(single.json?.webAccess),
+    '["https://raw.githubusercontent.com/owner/repo/","https://api.example.org:8443/v1/"]',
+  );
+  return `${many.text}; ${single.text}`;
+});
+
+test("a web_access or dev_connect_src entry the proxy cannot use stops it at start with the reason", async (t) => {
+  const obs = [];
+  const bad = [
+    ['web_access = ["http://example.org/"]', 'web_access: "http://example.org/" does not start with https://'],
+    ['web_access = ["https://127.0.0.1/"]', "is an IP address, not a host name"],
+    ['web_access = ["https://localhost/x"]', "is localhost"],
+    ['web_access = ["https://user@example.org/"]', "has credentials"],
+    ['web_access = ["https://example.org/?q=1"]', "has a query"],
+    ['web_access = ["https://example.org/#f"]', "has a fragment"],
+    ['web_access = ["https://example.org/a,b"]', "has a comma or semicolon"],
+    ['dev_connect_src = ["http://example.org:80"]', "dev_connect_src: \"http://example.org:80\" is not a loopback origin"],
+  ];
+  for (const [i, [line, want]] of bad.entries()) {
+    const cfg = path.join(TMP, `bad-web-access-${i}.toml`);
+    writeFileSync(cfg, `listen = "127.0.0.1:0"\n${line}\n`);
     const child = spawn(process.execPath, watched([BIN, "--config", cfg]), {
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -1817,6 +1931,7 @@ ${targets([["nohost", "no-such-host.invalid:23"]])}`,
     (port) =>
       `listen = "127.0.0.1:${port}"
 allow_no_origin = true
+web_access = ["HTTPS://Raw.GitHubUserContent.com/owner/repo/", "https://api.example.org:8443/v1/", "https://raw.githubusercontent.com/owner/repo/"]
 ${targets([["hold", local("hold"), "Hold MUD"], ["greet", local("greet")]])}
 [client]
 mode = "single"
@@ -1876,7 +1991,17 @@ allow_no_origin = true
 send_mud_address = false
 ${targets([["greet", local("greet")]])}`,
   );
-  for (const p of [P1, P2, P3, P4, P5, P6, P7, P8, P9]) ports[p.name] = p.port;
+  // The content security policy with web access listed, and the dev-only extra.
+  P10 = await startProxy(
+    "p10",
+    (port) =>
+      `listen = "127.0.0.1:${port}"
+allow_no_origin = true
+web_access = ["https://example.org", "https://Api.Example.org:8443/v1/"]
+dev_connect_src = ["http://127.0.0.1:8741/"]
+${targets([["hold", local("hold")]])}`,
+  );
+  for (const p of [P1, P2, P3, P4, P5, P6, P7, P8, P9, P10]) ports[p.name] = p.port;
   console.log(
     `ports: ${Object.entries(ports).map(([n, p]) => `${n} ${p}`).join(", ")}`,
   );
@@ -1918,7 +2043,7 @@ ${targets([["greet", local("greet")]])}`,
     results.push({ name: c.name, ok, observed: text });
   }
   if (failed && process.env.SHOW_PROXY_LOGS) {
-    for (const p of [P1, P2, P3, P4, P5, P6, P7, P8, P9]) {
+    for (const p of [P1, P2, P3, P4, P5, P6, P7, P8, P9, P10]) {
       console.log(`---- ${p.name} log\n${p.log}`);
     }
   }

@@ -283,10 +283,10 @@ fn is_bare_file_name(p: &str) -> bool {
 /// The reply to `GET client`:
 /// `{"mode":"single","target":"amethyst","world":"worlds\\Amethyst.mcl",
 /// "title":"Amethyst","knownSites":["amethystmud.example"],"skipPlugins":[],
-/// "maskTypingDefault":true}`.
+/// "maskTypingDefault":true,"webAccess":["https://example.org/"]}`.
 /// Never holds a target's address.
 #[must_use]
-pub fn client_json(c: &ClientSettings) -> String {
+pub fn client_json(c: &ClientSettings, web_access: &[String]) -> String {
     let mut out = String::from("{\"mode\":");
     json_string(&mut out, c.mode.word());
     for (key, value) in [
@@ -303,8 +303,9 @@ pub fn client_json(c: &ClientSettings) -> String {
         }
     }
     for (key, list) in [
-        ("knownSites", &c.known_sites),
-        ("skipPlugins", &c.skip_plugins),
+        ("knownSites", &c.known_sites[..]),
+        ("skipPlugins", &c.skip_plugins[..]),
+        ("webAccess", web_access),
     ] {
         out.push_str(",\"");
         out.push_str(key);
@@ -352,8 +353,8 @@ address = \"10.1.2.3:23\"
         assert_eq!(c, ClientSettings::default());
         assert!(c.offers("amethyst") && c.offers("other"));
         assert_eq!(
-            client_json(&c),
-            r#"{"mode":"many","target":null,"world":null,"title":null,"knownSites":[],"skipPlugins":[],"maskTypingDefault":false}"#
+            client_json(&c, &[]),
+            r#"{"mode":"many","target":null,"world":null,"title":null,"knownSites":[],"skipPlugins":[],"webAccess":[],"maskTypingDefault":false}"#
         );
         assert_eq!(with("mode = \"many\"").unwrap(), ClientSettings::default());
         assert_eq!(with("").unwrap(), ClientSettings::default());
@@ -385,10 +386,10 @@ mask_typing_default = true
         assert!(c.offers("amethyst"));
         assert!(!c.offers("other"));
         assert!(!c.offers("nope"));
-        let j = client_json(&c);
+        let j = client_json(&c, &[]);
         assert_eq!(
             j,
-            r#"{"mode":"single","target":"amethyst","world":"worlds\\sub\\Amethyst.mcl","title":"Amethyst MUD","knownSites":["amethystmud.example","198.51.100.202","::1"],"skipPlugins":["Automatic_Backup.xml","x y.xml"],"maskTypingDefault":true}"#
+            r#"{"mode":"single","target":"amethyst","world":"worlds\\sub\\Amethyst.mcl","title":"Amethyst MUD","knownSites":["amethystmud.example","198.51.100.202","::1"],"skipPlugins":["Automatic_Backup.xml","x y.xml"],"webAccess":[],"maskTypingDefault":true}"#
         );
         assert!(!j.contains("4000") && !j.contains("10.1.2.3"));
     }
@@ -402,9 +403,22 @@ mask_typing_default = true
             !c.mask_typing_default,
             "masking is off unless the section says so"
         );
-        assert!(client_json(&c).ends_with(r#""maskTypingDefault":false}"#));
+        assert!(client_json(&c, &[]).ends_with(r#""maskTypingDefault":false}"#));
         let c = with("mode = \"single\"\ntarget = \"other\"\nworld = \"a.mcl\"").unwrap();
         assert_eq!(c.title.as_deref(), Some("other"));
+    }
+
+    #[test]
+    fn the_answer_carries_the_web_access_list_in_both_modes() {
+        let web = vec!["https://a.org/".to_string(), "https://b.org/x/".to_string()];
+        let many = client_json(&ClientSettings::default(), &web);
+        assert!(many.starts_with(r#"{"mode":"many","#), "{many}");
+        assert!(many.contains(r#""webAccess":["https://a.org/","https://b.org/x/"]"#));
+        let c = with("mode = \"single\"\ntarget = \"amethyst\"\nworld = \"a.mcl\"").unwrap();
+        assert!(
+            client_json(&c, &web).contains(r#""webAccess":["https://a.org/","https://b.org/x/"]"#)
+        );
+        assert!(client_json(&c, &[]).contains(r#""webAccess":[]"#));
     }
 
     const SINGLE: &str = "mode = \"single\"\ntarget = \"amethyst\"\n";

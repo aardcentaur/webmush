@@ -17,6 +17,7 @@
 
 import type { AnswerValue } from "../../protocol/ask.ts";
 import { PROTOCOL_VERSION } from "../../protocol/envelope.ts";
+import { STOP_SIGNAL } from "../../protocol/stop.ts";
 import {
   blockCells,
   decodeValueList,
@@ -25,16 +26,24 @@ import {
   setThreadState,
   THREAD_BLOCK,
   THREAD_COLLECT,
+  THREAD_SLICE_MS,
   THREAD_STATE,
   type ThreadDoneMessage,
   type ThreadRunMessage,
+  type ThreadToPage,
   type ThreadWait,
 } from "../../protocol/thread.ts";
 import type { VmHost, VmHostOptions, VmResult } from "../api/vm.ts";
+import type { WorldReturn } from "../api/world.ts";
 import { bytes, text } from "../script/bytes.ts";
+import { NO_WEB, webAsk, webReturn } from "../script/functions/web.ts";
+import { HOST_SIGNATURES } from "../script/host-table.ts";
 import { prepareThreadState, type ReplacementModules } from "../script/preload.ts";
 import { type CopyFault, copyValues, MAX_COPY_DEPTH } from "../script/thread-values.ts";
+import { WindowAsker } from "../script/window-asker.ts";
 import { VmDeadError } from "../vm-host/errors.ts";
+import { attachWorldFunctions } from "../vm-host/world.ts";
+import { SOCKET_HTTP_MODULE, SSL_HTTPS_MODULE } from "./http.ts";
 import { MIME_CORE_MODULE } from "./mime.ts";
 import { OPENSSL_MODULE } from "./openssl.ts";
 import { SOCKET_CORE_MODULE } from "./socket.ts";
@@ -50,6 +59,8 @@ const THREAD_MODULES: ReplacementModules = {
   "socket.core": SOCKET_CORE_MODULE,
   "mime.core": MIME_CORE_MODULE,
   openssl: OPENSSL_MODULE,
+  "socket.http": SOCKET_HTTP_MODULE,
+  "ssl.https": SSL_HTTPS_MODULE,
   llthreads2: { source: `error(${JSON.stringify(NESTED_THREADS)}, 0)` },
 };
 
@@ -70,6 +81,8 @@ export interface ThreadRuntimeEdge {
   readonly wait: ThreadWait;
   /** Tells the page this thread's worker may end. */
   done(message: ThreadDoneMessage): void;
+  /** Posts a web request's ask, and the messages about it, to the page. */
+  post(message: Exclude<ThreadToPage, ThreadDoneMessage>): void;
   /** The worker's log: what the thread printed, and its error. */
   log(level: "info" | "error", text: string): void;
 }
@@ -109,6 +122,43 @@ function outcomeOf(r: VmResult): Outcome {
   }
 }
 
+const WEB_SIGNATURES = HOST_SIGNATURES.filter((f) => f.name === "web_request");
+
+/** Whether the engine has asked this thread to end. */
+function interrupted(m: ThreadRunMessage): boolean {
+  if (Atomics.load(blockCells(m.block), THREAD_BLOCK.INTERRUPT) !== 0) return true;
+  const stop = new Int32Array(m.stop);
+  const run = Atomics.load(stop, STOP_SIGNAL.RUNNING);
+  return run !== 0 && Atomics.load(stop, STOP_SIGNAL.REQUEST) === run;
+}
+
+/** Gives the thread's VM `host.web_request`, which asks the page through the thread's window. */
+function bindWebRequests(host: VmHost, m: ThreadRunMessage, edge: ThreadRuntimeEdge): void {
+  const asker = new WindowAsker({
+    window: m.answer,
+    post: (message) => edge.post(message as Exclude<ThreadToPage, ThreadDoneMessage>),
+    wait: (i32, index, value) => edge.wait(i32, index, value, THREAD_SLICE_MS),
+    stopped: () => interrupted(m),
+  });
+  attachWorldFunctions(host, {
+    functions: WEB_SIGNATURES,
+    globals: [],
+    dispatch: (_index, _state, args): WorldReturn => {
+      try {
+        const ask = webAsk(args[0] ?? null);
+        if (typeof ask === "string") return [null, ask];
+        const answer = asker.ask(ask, { plugin: null });
+        if (answer.status === "stopped") return { kind: "raise", message: INTERRUPTED_ERROR };
+        return answer.status === "answered" ? webReturn(answer.value) : [null, NO_WEB];
+      } catch (e) {
+        if (e instanceof VmDeadError) throw e;
+        edge.log("error", `thread ${m.id}: host.web_request failed: ${String(e)}`);
+        return { kind: "raise", message: "internal error in host.web_request" };
+      }
+    },
+  });
+}
+
 /**
  * Runs one thread to its end. Resolves when the worker may end; rejects only
  * for a fault in WebMUSH.
@@ -132,6 +182,7 @@ export async function runThread(m: ThreadRunMessage, edge: ThreadRuntimeEdge): P
       onOutput: (_state, line) =>
         edge.log("info", `thread ${m.id}: ${text(line).replace(/\n$/, "")}`),
     });
+    bindWebRequests(host, m, edge);
   } catch (e) {
     done(`the thread's VM did not load: ${String(e)}`);
     return;

@@ -3,7 +3,7 @@
 
 // The thread block (thread.ts): its layout, the wake cell, a result handed
 // over in pieces with both ends in one thread (each end's sleep is where the
-// other end acts, as worker-asker.test.ts does for the answer window), the
+// other end acts, as engine/script/window-asker.test.ts does for the answer window), the
 // page's mark for a worker that failed, the value lists, and the messages.
 
 import assert from "node:assert/strict";
@@ -11,6 +11,7 @@ import { test } from "node:test";
 import { PROTOCOL_VERSION as V } from "./envelope.ts";
 import { checkMessage } from "./messages.ts";
 import * as s from "./schema.ts";
+import { ANSWER_WINDOW } from "./ask.ts";
 import { STOP_SIGNAL } from "./stop.ts";
 import {
   blockCells,
@@ -225,6 +226,7 @@ function startMessage(overrides: Partial<ThreadStartMessage> = {}): ThreadStartM
     block: new SharedArrayBuffer(B.BYTES),
     wake: new SharedArrayBuffer(4),
     stop: new SharedArrayBuffer(STOP_SIGNAL.BYTES),
+    answer: new SharedArrayBuffer(ANSWER_WINDOW.BYTES),
     joinable: true,
     ...overrides,
   };

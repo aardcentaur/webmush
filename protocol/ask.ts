@@ -331,6 +331,24 @@ export interface FilterAsk {
   readonly round: number;
 }
 
+/** One request header as the script gave it. */
+export interface WebHeader {
+  readonly name: Bytes;
+  readonly value: Bytes;
+}
+
+/** A script's HTTP request, which the page makes with its own `fetch`, never a dialog. */
+export interface WebAsk {
+  readonly type: "web";
+  readonly url: string;
+  readonly method: string;
+  readonly headers: readonly WebHeader[];
+  readonly body: Bytes | null;
+  readonly timeoutMs: number;
+  /** False when the script asked not to follow redirects. */
+  readonly redirect: boolean;
+}
+
 /** What a script is waiting for: one of the fixed request kinds. */
 export type AskRequest =
   | MsgboxAsk
@@ -346,7 +364,8 @@ export type AskRequest =
   | MenuAsk
   | ClipboardAsk
   | LocalFileAsk
-  | FilterAsk;
+  | FilterAsk
+  | WebAsk;
 
 /** The name of a request kind. */
 export type AskKind = AskRequest["type"];
@@ -596,6 +615,24 @@ export const ASK_KINDS = {
       "choices; when `shown` is not null it may instead answer with the filter box's new " +
       "text, and is asked again",
   },
+  web: {
+    functions: ["socket.http.request", "ssl.https.request"],
+    source:
+      "lua/socket/http.lua (LuaSocket 2.0.2); lua/ssl/https.lua (LuaSec 0.7, Aardwolf package)",
+    request: s.object({
+      type: s.literal("web"),
+      url: s.string,
+      method: s.string,
+      headers: s.array(s.object({ name: s.bytes, value: s.bytes })),
+      body: s.nullable(s.bytes),
+      timeoutMs: s.number,
+      redirect: s.boolean,
+    }),
+    answer: answerTableSchema,
+    returns:
+      "the body, status code, headers and status line, or nil and a message; the page " +
+      "answers with the table protocol/web.ts describes",
+  },
 } as const satisfies {
   readonly [K in AskKind]: {
     readonly functions: readonly string[];
@@ -627,6 +664,7 @@ export const askKindsAgree: {
   clipboard: true,
   localFile: true,
   filter: true,
+  web: true,
 };
 
 /** The value the page writes for each kind when the player answers. */
@@ -647,6 +685,7 @@ export const askRequestSchema = s.union(
   ASK_KINDS.clipboard.request,
   ASK_KINDS.localFile.request,
   ASK_KINDS.filter.request,
+  ASK_KINDS.web.request,
 );
 
 // ---------------------------------------------------------------------------

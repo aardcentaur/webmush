@@ -38,8 +38,11 @@ import { asciiBytes, byteString } from "./text.ts";
 
 const b = asciiBytes;
 
+// a web request is answered by the page's fetch, never a dialog
+type DialogKind = Exclude<AskKind, "web">;
+
 /** One answer per kind, as the dialog makes it. A kind missing here is a type error. */
-const ANSWERS: { readonly [K in AskKind]: readonly DialogResult[] } = {
+const ANSWERS: { readonly [K in DialogKind]: readonly DialogResult[] } = {
   msgbox: msgboxButtons("yesnocancel").map(msgboxAnswer),
   inputbox: [textAnswer("Bilbo", "windows-1252"), textAnswer("", "windows-1252")],
   editbox: [textAnswer("two\nlines", "utf-8")],
@@ -69,7 +72,7 @@ const ANSWERS: { readonly [K in AskKind]: readonly DialogResult[] } = {
   filter: [filterChoice(3), filterChanged("swo", "windows-1252")],
 };
 
-for (const kind of Object.keys(ASK_KINDS) as AskKind[]) {
+for (const kind of Object.keys(ANSWERS) as DialogKind[]) {
   test(`a ${kind} dialog answers in the protocol's form`, () => {
     const answers = ANSWERS[kind];
     assert.ok(answers.length > 0);

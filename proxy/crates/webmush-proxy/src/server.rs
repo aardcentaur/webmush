@@ -28,6 +28,7 @@ use webmush_wire::origin::origin_allowed;
 use webmush_wire::page::client_json;
 use webmush_wire::statics::{CACHE_NONE, file_for_path, redirect_for_path};
 use webmush_wire::targets::targets_json;
+use webmush_wire::web_access::content_security_policy;
 use webmush_wire::{MAX_CLIENT_MESSAGE, SUBPROTOCOL};
 
 use crate::assets::{self, Files};
@@ -44,6 +45,7 @@ pub struct AppState {
     next_id: AtomicU64,
     targets_json: String,
     client_json: String,
+    csp: HeaderValue,
     /// Targets the operator has been warned of as being at a private
     /// address: those judged by their configuration at start, then each the
     /// first time a connection to it reaches one. Once per target for the
@@ -57,7 +59,12 @@ impl AppState {
         Self {
             limits: Limits::new(config.max_connections, config.max_connections_per_client),
             targets_json: targets_json(&config.offered_targets()),
-            client_json: client_json(&config.client),
+            client_json: client_json(&config.client, &config.web_access),
+            csp: HeaderValue::from_str(&content_security_policy(
+                &config.web_access,
+                &config.dev_connect_src,
+            ))
+            .unwrap_or_else(|_| HeaderValue::from_static("connect-src 'self'")),
             private_warned: Mutex::new(
                 private_at_start(&config)
                     .into_iter()
@@ -131,12 +138,12 @@ pub async fn handle(
         "/client" => json_route(req.method(), &st.client_json),
         _ => static_handler(&st, req.method(), req.uri(), req.headers()).await,
     };
-    Ok(common_headers(res))
+    Ok(common_headers(res, &st.csp))
 }
 
-/// The three isolation headers on every response, errors
-/// included; and nothing is cached unless the handler said otherwise.
-fn common_headers(mut res: Response) -> Response {
+/// The isolation headers and the content security policy on every
+/// response, errors included; and nothing is cached unless the handler said otherwise.
+fn common_headers(mut res: Response, csp: &HeaderValue) -> Response {
     let h = res.headers_mut();
     h.insert(
         "cross-origin-opener-policy",
@@ -154,6 +161,7 @@ fn common_headers(mut res: Response) -> Response {
         "x-content-type-options",
         HeaderValue::from_static("nosniff"),
     );
+    h.insert(header::CONTENT_SECURITY_POLICY, csp.clone());
     if !h.contains_key(header::CACHE_CONTROL) {
         h.insert(header::CACHE_CONTROL, HeaderValue::from_static(CACHE_NONE));
     }
@@ -380,6 +388,16 @@ async fn static_handler(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_response_gets_the_policy_and_the_isolation_headers() {
+        let csp = HeaderValue::from_static("connect-src 'self' https://a.org/");
+        for status in [StatusCode::OK, StatusCode::NOT_FOUND, StatusCode::FORBIDDEN] {
+            let res = common_headers(refuse(status, "x\n"), &csp);
+            assert_eq!(res.headers()[header::CONTENT_SECURITY_POLICY], csp);
+            assert_eq!(res.headers()["cross-origin-opener-policy"], "same-origin");
+        }
+    }
 
     #[test]
     fn the_subprotocol_is_found_among_others() {

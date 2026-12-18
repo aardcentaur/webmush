@@ -345,6 +345,8 @@ function buildBody(
     }
     case "filter":
       return filterBody(req, encoding, answer, cancel, footer);
+    case "web":
+      throw new Error("a web request is never a dialog");
   }
 }
 

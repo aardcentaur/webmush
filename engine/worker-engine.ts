@@ -151,7 +151,7 @@ import {
 } from "./storage/transfer.ts";
 import { DEFAULTS_RECORD } from "./storage/defaults.ts";
 import { fold } from "./storage/winpath.ts";
-import { WindowAsker } from "./worker-asker.ts";
+import { WindowAsker } from "./script/window-asker.ts";
 import { FACT_INFO_SELECTORS, factInfo, WorldFacts } from "./worker-facts.ts";
 import { createTitleRegistry } from "./script/functions/titles.ts";
 import { createWindowRegistry } from "./script/functions/windows.ts";

@@ -34,6 +34,7 @@ const WAITING_CALLS: Record<string, keyof typeof ASK_KINDS> = {
   "reading the clipboard": "clipboard",
   "picking a file from the player's computer": "localFile",
   "a list narrowed by a filter box": "filter",
+  "a web request, which the page makes": "web",
 };
 
 test("the kinds are exactly the calls that wait for the player", () => {
@@ -161,6 +162,22 @@ const SAMPLES: { [K in keyof typeof ASK_KINDS]: [AskRequest & { type: K }, Answe
     },
     b("pea"),
   ],
+  web: [
+    {
+      type: "web",
+      url: "https://example.org/x",
+      method: "POST",
+      headers: [{ name: b("content-type"), value: b("text/plain") }],
+      body: b("hi"),
+      timeoutMs: 60000,
+      redirect: true,
+    },
+    {
+      kind: "table",
+      array: [true, 200, b("HTTP/1.1 200 OK"), { kind: "table", array: [], keyed: [] }, b("ok")],
+      keyed: [],
+    },
+  ],
 };
 
 test("each kind's request and answer schemas accept a real request and answer", () => {
@@ -169,7 +186,7 @@ test("each kind's request and answer schemas accept a real request and answer", 
     assert.deepEqual(s.check(entry.request, request), [], kind);
     assert.deepEqual(s.check(entry.answer, answer), [], kind);
     assert.ok(isAnswerValue(answer), kind);
-    assert.match(entry.source, /\.cpp:\d+|browser-only/, kind);
+    assert.match(entry.source, /\.cpp:\d+|browser-only|\.lua \(/, kind);
   }
 });
 

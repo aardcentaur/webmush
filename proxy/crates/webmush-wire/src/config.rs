@@ -17,6 +17,7 @@ use serde::Deserialize;
 use crate::names::is_valid_target_name;
 use crate::origin::normalise_origin;
 use crate::page::{ClientSettings, RawClient, parse_client};
+use crate::web_access::{parse_dev_connect_src, parse_web_access};
 
 /// One configured MUD.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -50,6 +51,10 @@ pub struct Config {
     /// The `[client]` section: what the page is told by `GET client`, and in
     /// single mode the one target the relay accepts.
     pub client: ClientSettings,
+    /// Normalised HTTPS URL prefixes scripts may request.
+    pub web_access: Vec<String>,
+    /// Loopback origins added to the content security policy only.
+    pub dev_connect_src: Vec<String>,
 }
 
 impl Config {
@@ -104,6 +109,8 @@ struct RawConfig {
     send_mud_address: Option<bool>,
     targets: Option<BTreeMap<String, RawTarget>>,
     client: Option<RawClient>,
+    web_access: Option<Vec<String>>,
+    dev_connect_src: Option<Vec<String>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -213,6 +220,8 @@ fn check(raw: RawConfig) -> Result<Config, ConfigError> {
 
     let targets = parse_targets(raw.targets.unwrap_or_default())?;
     let client = parse_client(raw.client, &targets)?;
+    let web_access = parse_web_access(raw.web_access.unwrap_or_default())?;
+    let dev_connect_src = parse_dev_connect_src(raw.dev_connect_src.unwrap_or_default())?;
 
     Ok(Config {
         listen,
@@ -228,6 +237,8 @@ fn check(raw: RawConfig) -> Result<Config, ConfigError> {
         send_mud_address: raw.send_mud_address.unwrap_or(true),
         targets,
         client,
+        web_access,
+        dev_connect_src,
     })
 }
 
@@ -377,6 +388,7 @@ mod tests {
         assert!(c.send_mud_address);
         assert!(c.targets.is_empty());
         assert_eq!(c.client, ClientSettings::default());
+        assert!(c.web_access.is_empty() && c.dev_connect_src.is_empty());
     }
 
     #[test]

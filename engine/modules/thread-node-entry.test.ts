@@ -23,6 +23,7 @@ export function runInWorker(port: Port, message: ThreadRunMessage): void {
     loadHost: (options) => loadVmHost(options),
     wait: (i32, index, value, timeoutMs) => void Atomics.wait(i32, index, value, timeoutMs),
     done,
+    post: (m) => port.postMessage({ post: m }),
     log: (level, text) => port.postMessage({ log: { level, text } }),
   }).catch((error: unknown) =>
     done({

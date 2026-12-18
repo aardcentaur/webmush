@@ -22,6 +22,7 @@ const SINGLE: SingleSettings = {
   knownSites: [],
   skipPlugins: ["Some_Plugin.xml"],
   maskTypingDefault: false,
+  webAccess: [],
 };
 
 function started(client: ClientConfig) {
@@ -79,5 +80,20 @@ test("agreeing, nothing changes and nothing is said", () => {
     settings: SINGLE,
   });
   assert.equal(core.view.client, SINGLE);
+  assert.ok(!core.view.log.some((l) => /engine's/.test(l.text)));
+});
+
+test("a different web access list is not a disagreement", () => {
+  const page = { ...SINGLE, webAccess: ["https://example.org/"] };
+  const { core } = started(page);
+  core.receive({
+    version: PROTOCOL_VERSION,
+    kind: "ready",
+    worlds: [],
+    degraded: [],
+    client: world,
+    settings: SINGLE,
+  });
+  assert.equal(core.view.client, page);
   assert.ok(!core.view.log.some((l) => /engine's/.test(l.text)));
 });

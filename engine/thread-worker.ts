@@ -3,7 +3,8 @@
 
 // A thread's worker: the browser's side of `llthreads2`'s child. The page
 // starts this file as a module worker, once per thread, and sends it one
-// message, `threadRun` (protocol/thread.ts). The work is
+// message, `threadRun` (protocol/thread.ts), and hears back `threadDone` and
+// the asks of the thread's web requests. The work is
 // modules/thread-runtime.ts; this file only wires the worker's message event
 // to it.
 //
@@ -51,6 +52,7 @@ scope.addEventListener("message", (e: MessageEvent) => {
     loadHost: loadVmHost,
     wait: (i32, index, value, timeoutMs) => void Atomics.wait(i32, index, value, timeoutMs),
     done: post,
+    post: (m) => scope.postMessage(m),
     log: (level, text) => (level === "error" ? console.error(text) : console.log(text)),
   }).catch((error: unknown) => refuse(`the thread could not be run: ${String(error)}`));
 });

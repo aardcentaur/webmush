@@ -9,11 +9,11 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { AnswerValue, AskRequest, AskStatus } from "../protocol/ask.ts";
-import { ANSWER_STATUS, ANSWER_WINDOW } from "../protocol/ask.ts";
-import { encodeAnswer } from "../protocol/answer.ts";
-import type { EngineToPage } from "../protocol/messages.ts";
-import { WindowAsker } from "./worker-asker.ts";
+import type { AnswerValue, AskRequest, AskStatus } from "../../protocol/ask.ts";
+import { ANSWER_STATUS, ANSWER_WINDOW } from "../../protocol/ask.ts";
+import { encodeAnswer } from "../../protocol/answer.ts";
+import type { EngineToPage } from "../../protocol/messages.ts";
+import { WindowAsker } from "./window-asker.ts";
 
 const W = ANSWER_WINDOW;
 const enc = new TextEncoder();

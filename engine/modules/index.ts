@@ -8,6 +8,7 @@
 
 import type { ReplacementModules } from "../script/preload.ts";
 import { FFI_MODULE } from "./ffi.ts";
+import { SOCKET_HTTP_MODULE, SSL_HTTPS_MODULE } from "./http.ts";
 import { MIME_CORE_MODULE } from "./mime.ts";
 import { OPENSSL_MODULE } from "./openssl.ts";
 import { SOCKET_CORE_MODULE } from "./socket.ts";
@@ -19,4 +20,6 @@ export const PRODUCTION_MODULES: ReplacementModules = {
   "mime.core": MIME_CORE_MODULE,
   llthreads2: THREADS_MODULE,
   openssl: OPENSSL_MODULE,
+  "socket.http": SOCKET_HTTP_MODULE,
+  "ssl.https": SSL_HTTPS_MODULE,
 };
