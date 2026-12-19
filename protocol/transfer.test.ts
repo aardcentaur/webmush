@@ -13,6 +13,7 @@ import type { EngineToPage, PageToEngine } from "./messages.ts";
 import { ENGINE_TO_PAGE, PAGE_TO_ENGINE } from "./messages.ts";
 import { REQUESTS } from "./requests.ts";
 import { ANSWER_WINDOW } from "./ask.ts";
+import { FILE_WINDOW } from "./thread-files.ts";
 import { STOP_SIGNAL } from "./stop.ts";
 import type { Field, Schema } from "./schema.ts";
 import { THREAD_BLOCK } from "./thread.ts";
@@ -472,6 +473,7 @@ test("a thread's code and arguments are handed over; its shared memory never is"
     wake: new SharedArrayBuffer(4),
     stop: new SharedArrayBuffer(STOP_SIGNAL.BYTES),
     answer: new SharedArrayBuffer(ANSWER_WINDOW.BYTES),
+    files: new SharedArrayBuffer(FILE_WINDOW.BYTES),
     joinable: true,
   };
   assert.deepEqual(transferables(m), [code.buffer, args.buffer]);

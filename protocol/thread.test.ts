@@ -12,6 +12,7 @@ import { PROTOCOL_VERSION as V } from "./envelope.ts";
 import { checkMessage } from "./messages.ts";
 import * as s from "./schema.ts";
 import { ANSWER_WINDOW } from "./ask.ts";
+import { FILE_WINDOW } from "./thread-files.ts";
 import { STOP_SIGNAL } from "./stop.ts";
 import {
   blockCells,
@@ -227,6 +228,7 @@ function startMessage(overrides: Partial<ThreadStartMessage> = {}): ThreadStartM
     wake: new SharedArrayBuffer(4),
     stop: new SharedArrayBuffer(STOP_SIGNAL.BYTES),
     answer: new SharedArrayBuffer(ANSWER_WINDOW.BYTES),
+    files: new SharedArrayBuffer(FILE_WINDOW.BYTES),
     joinable: true,
     ...overrides,
   };

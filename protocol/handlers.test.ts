@@ -35,6 +35,7 @@ const complete = {
   sendToWorld: ignore,
   debugPackets: ignore,
   pageCommand: ignore,
+  threadFiles: ignore,
 } satisfies EngineHandlers;
 
 const { request: _dropped, ...missingOne } = complete;
@@ -59,8 +60,8 @@ const empty: PageHandlers = {};
 
 test("the handler declarations above are refused by the compiler", () => {
   // At run time these are ordinary objects; the checks happened in tsc.
-  assert.equal(Object.keys(missing).length, 18);
-  assert.equal(Object.keys(extra).length, 20);
+  assert.equal(Object.keys(missing).length, 19);
+  assert.equal(Object.keys(extra).length, 21);
   assert.equal(typeof wrongType.pointer, "function");
   assert.equal(Object.keys(empty).length, 0);
 });

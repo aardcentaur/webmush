@@ -20,13 +20,19 @@ import {
   testWorld,
   worldXml,
 } from "../script/world-testing.test.ts";
+import { err, ok, str } from "../storage/support.test.ts";
 import { PRODUCTION_MODULES } from "./index.ts";
 import { type ThreadPage, type ThreadPageOptions, withThreads } from "./thread-testing.test.ts";
 
 /** A world whose threads run in real workers. */
 async function inWorld(
   body: (w: TestWorld, page: ThreadPage) => Promise<void> | void,
-  options: ThreadPageOptions & { files?: Record<string, string>; worldFile?: string } = {},
+  options: ThreadPageOptions & {
+    files?: Record<string, string>;
+    worldFile?: string;
+    /** Threads' file calls are answered from the world's store. */
+    fileAccess?: boolean;
+  } = {},
 ): Promise<void> {
   await withThreads(
     async (page) => {
@@ -35,6 +41,7 @@ async function inWorld(
         ...(options.files === undefined ? {} : { files: options.files }),
         ...(options.worldFile === undefined ? {} : { worldFile: options.worldFile }),
       });
+      if (options.fileAccess === true) page.serveFrom(w.storage);
       await body(w, page);
     },
     options.cap === undefined ? {} : { cap: options.cap },
@@ -767,6 +774,151 @@ test("a thread's state is stock Lua with the DLLs an install ships, and nothing 
       ],
     );
   });
+});
+
+test("a thread reads, writes, lists, renames and removes files in the engine's store", async () => {
+  await inWorld(
+    (w) => {
+      const r = w.lua(
+        null,
+        `return require "llthreads2".new([[
+           local out = {}
+           local f = assert(io.open("made.txt", "w"))
+           f:write("one\\n", "two\\n")
+           f:close()
+           for line in io.lines("made.txt") do out[#out + 1] = line end
+           f = assert(io.open("C:\\\\MUSHclient\\\\made.txt", "a"))
+           f:write("three\\n")
+           out[#out + 1] = f:seek("cur")
+           f:close()
+           f = assert(io.open("made.txt", "rb"))
+           out[#out + 1] = #f:read("*a")
+           out[#out + 1] = f:seek("set", 4)
+           out[#out + 1] = f:read(3)
+           f:close()
+           out[#out + 1] = tostring(os.rename("made.txt", "moved.txt"))
+           out[#out + 1] = io.open("made.txt") == nil
+           local t = assert(io.tmpfile())
+           t:write("scratch")
+           t:seek("set")
+           out[#out + 1] = t:read("*a")
+           t:close()
+           out[#out + 1] = require("greet").hello()
+           out[#out + 1] = select(2, io.open("C:\\\\MUSHclient\\\\none\\\\x.txt"))
+           local big = ("x"):rep(200000)
+           f = assert(io.open("big.bin", "wb"))
+           f:write(big)
+           f:close()
+           f = assert(io.open("big.bin", "rb"))
+           out[#out + 1] = f:read("*a") == big
+           f:close()
+           out[#out + 1] = tostring(os.remove("big.bin"))
+           return unpack(out)
+         ]]):start():join()`,
+      );
+      assert.deepEqual(r, [
+        true,
+        "one",
+        "two",
+        17,
+        17,
+        4,
+        "\ntw",
+        "true",
+        true,
+        "scratch",
+        "hi",
+        "C:\\MUSHclient\\none\\x.txt: No such file or directory",
+        true,
+        "true",
+      ]);
+      assert.equal(str(ok(w.storage.readFile(`${INSTALL}moved.txt`))), "one\r\ntwo\r\nthree\r\n");
+      assert.equal(err(w.storage.stat(`${INSTALL}big.bin`)).errno, 2);
+    },
+    {
+      fileAccess: true,
+      files: { "lua\\greet.lua": "return { hello = function() return 'hi' end }" },
+    },
+  );
+});
+
+test("a thread's file calls are answered while the engine is idle, and while its script polls alive", async () => {
+  await inWorld(
+    async (w) => {
+      w.lua(
+        null,
+        `idle = require "llthreads2".new([[
+           local f = assert(io.open("idle.txt", "w"))
+           f:write("written while the engine was idle")
+           f:close()
+           return true
+         ]])
+         idle:start()`,
+      );
+      await until(
+        () => (w.storage.stat(`${INSTALL}idle.txt`) as { size?: number }).size === 33,
+        "the thread's file",
+      );
+      assert.deepEqual(w.lua(null, "return idle:join()"), [true, true]);
+
+      assert.deepEqual(
+        w.lua(
+          null,
+          `local t = require "llthreads2".new([[
+             local f = assert(io.open("polled.txt", "w"))
+             f:write("polled")
+             f:close()
+             return 6
+           ]])
+           t:start()
+           while t:alive() do end
+           return t:join()`,
+        ),
+        [true, 6],
+      );
+      assert.equal(str(ok(w.storage.readFile(`${INSTALL}polled.txt`))), "polled");
+    },
+    { fileAccess: true },
+  );
+});
+
+test("the files a thread left open are closed when it ends, however it ends", async () => {
+  await inWorld(
+    async (w) => {
+      assert.deepEqual(
+        w.lua(
+          null,
+          `return require "llthreads2".new([[
+             held = assert(io.open("left.txt", "w"))
+             held:write("x")
+             return 1
+           ]]):start():join()`,
+        ),
+        [true, 1],
+      );
+      assert.equal(w.storage.remove(`${INSTALL}left.txt`), undefined);
+
+      w.lua(
+        null,
+        `stuck = require "llthreads2".new([[
+           held = assert(io.open("stuck.txt", "w"))
+           held:write("x")
+           held:flush()
+           while true do end
+         ]])
+         stuck:start()`,
+      );
+      await until(
+        () => (w.storage.stat(`${INSTALL}stuck.txt`) as { size?: number }).size === 1,
+        "the looping thread's file",
+      );
+      assert.equal(err(w.storage.remove(`${INSTALL}stuck.txt`)).errno, 13);
+      w.lua(null, "stuck:interrupt()");
+      assert.equal(w.lua(null, "return (stuck:join())")[0], false);
+      assert.equal(w.storage.remove(`${INSTALL}stuck.txt`), undefined);
+    },
+    { fileAccess: true },
+  );
 });
 
 test("in a thread, file calls fail with Input/output error and a Lua file is a module that is not found", async () => {

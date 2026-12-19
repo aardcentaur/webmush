@@ -22,6 +22,7 @@ import {
   type ThreadToPage,
 } from "../../protocol/thread.ts";
 import { webAnswer, type WebResult } from "../../protocol/web.ts";
+import type { Storage } from "../api/storage.ts";
 import { ThreadManager } from "../script/thread-manager.ts";
 
 const ENTRY = new URL("./thread-node-entry.test.ts", import.meta.url).href;
@@ -37,6 +38,8 @@ export interface ThreadPage {
   readonly logs: string[];
   /** The messages threads posted about their web requests, in order. */
   readonly posted: Exclude<ThreadToPage, ThreadDoneMessage>[];
+  /** Gives threads file access: their file calls are answered from this store. */
+  serveFrom(storage: Storage): void;
   /** Workers running now. */
   running(): number;
   /** Ends every worker. */
@@ -81,6 +84,7 @@ export function threadPage(options: ThreadPageOptions = {}): ThreadPage {
   const live = new Map<number, Worker>();
   const waiting: ThreadStartMessage[] = [];
   let ids = 0;
+  let storage: Storage | undefined;
   const closed = new Set<number>();
 
   const startWorker = (m: ThreadStartMessage): void => {
@@ -98,7 +102,8 @@ export function threadPage(options: ThreadPageOptions = {}): ThreadPage {
         post?: Exclude<ThreadToPage, ThreadDoneMessage>;
       }) => {
         if (v.log !== undefined) logs.push(`${v.log.level}: ${v.log.text}`);
-        if (v.post !== undefined) {
+        if (v.post?.kind === "threadFiles") manager.serveFiles();
+        else if (v.post !== undefined) {
           posted.push(v.post);
           if (v.post.kind === "ask" && v.post.request.type === "web") {
             const r = options.web?.(v.post.request) ?? null;
@@ -148,10 +153,17 @@ export function threadPage(options: ThreadPageOptions = {}): ThreadPage {
     },
     wait: (i32, index, value, timeoutMs) => void Atomics.wait(i32, index, value, timeoutMs),
     now: () => performance.now(),
+    get storage() {
+      return storage;
+    },
+    fault: (e) => logs.push(`fault: ${String(e)}`),
   });
 
   return {
     manager,
+    serveFrom: (s) => {
+      storage = s;
+    },
     starts,
     ends,
     logs,

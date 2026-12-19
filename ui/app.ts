@@ -517,6 +517,7 @@ async function assemble(
     },
     log: (level, text) => core?.addLog(level, text),
     web: () => core?.webRequester ?? null,
+    files: (id) => core?.threadFiles(id),
   });
   addEventListener("pagehide", () => threads.endAll());
   const env: PageEnv = {

@@ -22,8 +22,11 @@ import {
   type ThreadWait,
   takeResult,
 } from "../../protocol/thread.ts";
+import { FILE_STATE, FILE_WINDOW } from "../../protocol/thread-files.ts";
+import type { Storage } from "../api/storage.ts";
 import type { LuaValue } from "../api/vm.ts";
 import { bytes } from "./bytes.ts";
+import { ThreadFileCalls } from "./thread-files.ts";
 import { type CopyFault, copyValues, MAX_COPY_DEPTH } from "./thread-values.ts";
 
 /** What the manager needs from the engine worker. */
@@ -39,6 +42,10 @@ export interface ThreadEdge {
   readonly wait: ThreadWait;
   /** A monotonic clock, in milliseconds. */
   now(): number;
+  /** The store that answers threads' file calls; absent, they fail. */
+  readonly storage?: Storage | undefined;
+  /** A fault in WebMUSH while answering a thread's file call. */
+  readonly fault?: (error: unknown) => void;
 }
 
 /** llthreads2's failure messages, and WebMUSH's for a page without shared memory. */
@@ -82,6 +89,7 @@ interface Thread {
   pendingInterrupt: boolean;
   block: SharedArrayBuffer | null;
   stop: SharedArrayBuffer | null;
+  files: ThreadFileCalls | null;
 }
 
 /** The error `new` raises for an argument that cannot cross, as llthreads2 words it. */
@@ -144,6 +152,7 @@ export class ThreadManager {
       pendingInterrupt: false,
       block: null,
       stop: null,
+      files: null,
     });
     return { id };
   }
@@ -165,6 +174,13 @@ export class ThreadManager {
     const block = new SharedArrayBuffer(THREAD_BLOCK.BYTES);
     const stop = new SharedArrayBuffer(STOP_SIGNAL.BYTES);
     const answer = new SharedArrayBuffer(ANSWER_WINDOW.BYTES);
+    const files = new SharedArrayBuffer(FILE_WINDOW.BYTES);
+    const storage = this.#edge.storage;
+    if (storage === undefined) {
+      Atomics.store(new Int32Array(files), FILE_WINDOW.STATE, FILE_STATE.CLOSED);
+    } else {
+      t.files = new ThreadFileCalls(storage, files, this.#edge.fault ?? (() => {}));
+    }
     Atomics.store(blockCells(block), THREAD_BLOCK.INTERRUPT, t.pendingInterrupt ? 1 : 0);
     t.block = block;
     t.stop = stop;
@@ -182,6 +198,7 @@ export class ThreadManager {
       wake,
       stop,
       answer,
+      files,
       // llthreads2 keeps results only for a thread that is attached and joinable
       joinable: !detached && joinable,
     };
@@ -189,6 +206,25 @@ export class ThreadManager {
     t.args = null;
     this.#edge.start(message);
     return null;
+  }
+
+  /**
+   * Answers the file calls threads have waiting, and closes what a thread
+   * that has finished left open.
+   */
+  serveFiles(): void {
+    for (const t of this.#threads.values()) {
+      if (t.files === null || t.block === null) continue;
+      t.files.serve();
+      if (Atomics.load(blockCells(t.block), THREAD_BLOCK.STATE) >= THREAD_STATE.FINISHED) {
+        this.#endFiles(t);
+      }
+    }
+  }
+
+  #endFiles(t: Thread): void {
+    t.files?.end();
+    t.files = null;
   }
 
   /** The message `alive` and `join` fail with, or null. */
@@ -206,6 +242,7 @@ export class ThreadManager {
     const refused = this.#unavailable(t);
     if (refused !== null) return { fail: refused };
     if (t.terminated || t.block === null) return false;
+    this.serveFiles();
     const state = Atomics.load(blockCells(t.block), THREAD_BLOCK.STATE);
     return state === THREAD_STATE.QUEUED || state === THREAD_STATE.RUNNING;
   }
@@ -232,6 +269,7 @@ export class ThreadManager {
     for (;;) {
       // The wake cell is read before the state: a change after the read ends the sleep at once.
       const seen = Atomics.load(wake, 0);
+      this.serveFiles();
       state = Atomics.load(cells, THREAD_BLOCK.STATE);
       if (state >= THREAD_STATE.FINISHED) break;
       if (stopped()) return { kind: "stopped" };
@@ -239,6 +277,7 @@ export class ThreadManager {
       if (left <= 0) return { kind: "fail", message: THREAD_FAILURES.timeout };
       this.#edge.wait(wake, 0, seen, Math.min(THREAD_SLICE_MS, Math.ceil(left)));
     }
+    this.#endFiles(t);
     if (state === THREAD_STATE.ENDED) return this.#joinedWithError(t, readEndedReason(block));
     if (t.detached || !t.joinable) {
       // The thread destroyed its own state, and its worker ends itself.
@@ -353,6 +392,7 @@ export class ThreadManager {
       Atomics.store(blockCells(t.block), THREAD_BLOCK.INTERRUPT, 1);
     }
     this.#stop(t);
+    this.#endFiles(t);
     this.#edge.end(t.id);
   }
 }

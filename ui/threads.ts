@@ -35,6 +35,7 @@ import {
   type ThreadRunMessage,
   type ThreadStartMessage,
   threadDoneSchema,
+  threadFilesSchema,
 } from "../protocol/thread.ts";
 import { transferables } from "../protocol/transfer.ts";
 import { webAnswer, type WebResult } from "../protocol/web.ts";
@@ -75,6 +76,8 @@ export interface ThreadWorkersOptions {
   readonly web?: () => WebRequester | null;
   /** Runs `run` after about `ms` (default `setTimeout`). */
   readonly later?: (run: () => void, ms: number) => void;
+  /** Tells the engine that this thread has a file call waiting. */
+  readonly files?: (id: number) => void;
 }
 
 interface Entry {
@@ -91,6 +94,7 @@ const MESSAGES = {
   paused: pausedSchema,
   resumed: resumedSchema,
   threadDone: threadDoneSchema,
+  threadFiles: threadFilesSchema,
 } as const;
 
 export class ThreadWorkers implements PageThreads {
@@ -99,6 +103,7 @@ export class ThreadWorkers implements PageThreads {
   readonly #log: NonNullable<ThreadWorkersOptions["log"]>;
   readonly #web: NonNullable<ThreadWorkersOptions["web"]>;
   readonly #later: NonNullable<ThreadWorkersOptions["later"]>;
+  readonly #files: NonNullable<ThreadWorkersOptions["files"]>;
   readonly #entries = new Map<number, Entry>();
   /** Threads waiting for a place, in the order they were started. */
   readonly #queue: Entry[] = [];
@@ -110,6 +115,7 @@ export class ThreadWorkers implements PageThreads {
     this.#log = options.log ?? (() => {});
     this.#web = options.web ?? (() => null);
     this.#later = options.later ?? ((run, ms) => void setTimeout(run, ms));
+    this.#files = options.files ?? (() => {});
   }
 
   get running(): number {
@@ -215,6 +221,9 @@ export class ThreadWorkers implements PageThreads {
         return;
       }
       case "paused":
+        return;
+      case "threadFiles":
+        this.#files(id);
         return;
       case "threadDone":
         break;

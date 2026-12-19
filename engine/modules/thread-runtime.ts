@@ -47,7 +47,7 @@ import { SOCKET_HTTP_MODULE, SSL_HTTPS_MODULE } from "./http.ts";
 import { MIME_CORE_MODULE } from "./mime.ts";
 import { OPENSSL_MODULE } from "./openssl.ts";
 import { SOCKET_CORE_MODULE } from "./socket.ts";
-import { refusingStorage } from "./thread-storage.ts";
+import { threadStorage } from "./thread-storage.ts";
 import { INTERRUPTED_ERROR } from "./threads.ts";
 
 /** What `require "llthreads2"` says in a thread. */
@@ -177,7 +177,13 @@ export async function runThread(m: ThreadRunMessage, edge: ThreadRuntimeEdge): P
   try {
     host = await edge.loadHost({
       stopSignal: m.stop,
-      storage: refusingStorage(),
+      storage: threadStorage({
+        files: m.files,
+        wake: m.wake,
+        wait: edge.wait,
+        signal: () => edge.post({ version: PROTOCOL_VERSION, kind: "threadFiles", id: m.id }),
+        stopped: () => interrupted(m),
+      }),
       // MUSHclient shows a thread's print nowhere
       onOutput: (_state, line) =>
         edge.log("info", `thread ${m.id}: ${text(line).replace(/\n$/, "")}`),

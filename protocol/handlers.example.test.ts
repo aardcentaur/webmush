@@ -111,6 +111,7 @@ const engineHandlers = {
   sendToWorld: (m, c) => c.seen.push(`send ${m.action.op}`),
   debugPackets: (m, c) => c.seen.push(`debug packets ${m.on}`),
   pageCommand: (m, c) => c.seen.push(`page command ${m.command}`),
+  threadFiles: (m, c) => c.seen.push(`thread files ${m.id}`),
 } satisfies EngineHandlers<EngineContext>;
 
 // --- Checks ----------------------------------------------------------------

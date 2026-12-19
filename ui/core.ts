@@ -486,6 +486,11 @@ export class PageCore {
     this.env.post(message, transferables(message));
   }
 
+  /** A thread has a file call waiting: the engine is told to look. */
+  threadFiles(id: number): void {
+    if (!this.#engineDead) this.#post({ version: PROTOCOL_VERSION, kind: "threadFiles", id });
+  }
+
   // --- Start-up --------------------------------------------------------------
 
   /**

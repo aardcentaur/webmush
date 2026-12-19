@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { PROTOCOL_VERSION as V } from "../../protocol/envelope.ts";
 import { ANSWER_WINDOW } from "../../protocol/ask.ts";
+import { FILE_WINDOW } from "../../protocol/thread-files.ts";
 import { STOP_SIGNAL } from "../../protocol/stop.ts";
 import {
   blockCells,
@@ -41,6 +42,7 @@ function message(code: string, args: unknown[] = [], joinable = true): ThreadRun
     wake: new SharedArrayBuffer(4),
     stop: new SharedArrayBuffer(STOP_SIGNAL.BYTES),
     answer: new SharedArrayBuffer(ANSWER_WINDOW.BYTES),
+    files: new SharedArrayBuffer(FILE_WINDOW.BYTES),
     joinable,
   };
 }

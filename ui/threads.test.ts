@@ -12,6 +12,7 @@ import { test } from "node:test";
 import { PROTOCOL_VERSION as V } from "../protocol/envelope.ts";
 import { decodeAnswer, takePiece } from "../protocol/answer.ts";
 import { ANSWER_WINDOW } from "../protocol/ask.ts";
+import { FILE_WINDOW } from "../protocol/thread-files.ts";
 import { STOP_SIGNAL } from "../protocol/stop.ts";
 import {
   blockCells,
@@ -45,6 +46,7 @@ function start(id: number): ThreadStartMessage {
     wake: new SharedArrayBuffer(4),
     stop: new SharedArrayBuffer(STOP_SIGNAL.BYTES),
     answer: new SharedArrayBuffer(ANSWER_WINDOW.BYTES),
+    files: new SharedArrayBuffer(FILE_WINDOW.BYTES),
     joinable: true,
   };
 }
@@ -65,6 +67,7 @@ function rig(
 ) {
   const workers: FakeWorker[] = [];
   const log: string[] = [];
+  const fileCalls: number[] = [];
   let made = 0;
   const threads = new ThreadWorkers({
     ...(options.cap === undefined ? {} : { cap: options.cap }),
@@ -86,8 +89,9 @@ function rig(
     log: (level, t) => log.push(`${level}: ${t}`),
     web: () => options.web ?? null,
     later: () => {},
+    files: (id) => fileCalls.push(id),
   });
-  return { threads, workers, log };
+  return { threads, workers, log, fileCalls };
 }
 
 const done = (id: number, failure?: string) => ({
@@ -288,4 +292,14 @@ test("a thread's web request is made by the page's requester and answered in its
   workers[1]!.events.message({ ...ask(1, "x"), request: { type: "clipboard" } });
   assert.equal(workers[1]!.ended, true);
   assert.match(text(readEndedReason(n.block)), /asked for a clipboard/);
+});
+
+test("a thread's waiting file call is passed to the engine, by the thread's own number", () => {
+  const { threads, workers, fileCalls, log } = rig();
+  threads.start(start(7));
+  workers[0]!.events.message({ version: V, kind: "threadFiles", id: 7 });
+  workers[0]!.events.message({ version: V, kind: "threadFiles", id: 99 });
+  assert.deepEqual(fileCalls, [7, 7]);
+  assert.equal(workers[0]!.ended, false);
+  assert.deepEqual(log, []);
 });

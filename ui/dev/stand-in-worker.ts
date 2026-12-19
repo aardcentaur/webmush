@@ -1707,6 +1707,7 @@ const handlers = {
   // The stand-in has no packets to dump.
   debugPackets: () => {},
   pageCommand: () => {},
+  threadFiles: () => {},
 } satisfies EngineHandlers;
 
 scope.addEventListener("message", (e: MessageEvent) => {

@@ -36,6 +36,7 @@ import type { Bytes, MessageBase } from "./envelope.ts";
 import { envelopeFields } from "./envelope.ts";
 import * as s from "./schema.ts";
 import { STOP_SIGNAL } from "./stop.ts";
+import { FILE_WINDOW } from "./thread-files.ts";
 
 /**
  * The thread block: a header of 16 32-bit cells (64 bytes) and a data area.
@@ -270,6 +271,8 @@ interface ThreadStartFields {
   readonly stop: SharedArrayBuffer;
   /** The thread's answer window to the page, for its web requests (`ANSWER_WINDOW.BYTES`). */
   readonly answer: SharedArrayBuffer;
+  /** The thread's file-call window to the engine (`FILE_WINDOW.BYTES`). */
+  readonly files: SharedArrayBuffer;
   /** Whether anyone can collect the results: the worker waits for `join` if so, and ends at once if not. */
   readonly joinable: boolean;
 }
@@ -298,9 +301,22 @@ export interface ThreadDoneMessage extends MessageBase<"threadDone"> {
   readonly failure?: string;
 }
 
-/** What a thread's worker posts to the page: its end, and the asks of its web requests. */
+/**
+ * A thread's worker to the page, and the page to the engine: the thread has
+ * a file call waiting in its window.
+ */
+export interface ThreadFilesMessage extends MessageBase<"threadFiles"> {
+  readonly id: number;
+}
+
+/** What a thread's worker posts to the page: its end, its file calls, and the asks of its web requests. */
 export type ThreadToPage =
-  ThreadDoneMessage | AskMessage | PausedMessage | ResumedMessage | AskAckMessage;
+  | ThreadDoneMessage
+  | ThreadFilesMessage
+  | AskMessage
+  | PausedMessage
+  | ResumedMessage
+  | AskAckMessage;
 
 const startFields = {
   id: s.integer,
@@ -311,6 +327,7 @@ const startFields = {
   wake: s.shared,
   stop: s.shared,
   answer: s.shared,
+  files: s.shared,
   joinable: s.boolean,
 } as const;
 
@@ -327,6 +344,7 @@ function checkSizes(value: Record<string, unknown>, path: string): string[] {
   size("wake", 4);
   size("stop", STOP_SIGNAL.BYTES);
   size("answer", ANSWER_WINDOW.BYTES);
+  size("files", FILE_WINDOW.BYTES);
   return out;
 }
 
@@ -339,6 +357,7 @@ export const threadRunSchema = s.refined(
   s.object({ ...envelopeFields("threadRun"), ...startFields }),
   checkSizes,
 );
+export const threadFilesSchema = s.object({ ...envelopeFields("threadFiles"), id: s.integer });
 export const threadDoneSchema = s.object({
   ...envelopeFields("threadDone"),
   id: s.integer,
@@ -355,4 +374,5 @@ export const threadAgree: [
   s.Equal<s.Infer<typeof threadEndSchema>, ThreadEndMessage>,
   s.Equal<s.Infer<typeof threadRunSchema>, ThreadRunMessage>,
   s.Equal<s.Infer<typeof threadDoneSchema>, ThreadDoneMessage>,
-] = [true, true, true, true];
+  s.Equal<s.Infer<typeof threadFilesSchema>, ThreadFilesMessage>,
+] = [true, true, true, true, true];

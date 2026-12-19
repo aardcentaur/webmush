@@ -424,6 +424,8 @@ export class EngineWorker {
       this.#extras === null ? null : this.#notepads.worldOf(this.#extras),
   });
   #storage: Storage | null = null;
+  /** The store itself, which answers threads' file calls. */
+  #store: Storage | null = null;
   /**
    * The store when the browser would not let it hold all its files open:
    * open only to be copied out. Then `#storage` stays null, no VM is
@@ -595,6 +597,7 @@ export class EngineWorker {
     pointer: (m) => this.#world?.miniwin?.mouse.pointer(m),
     request: (m) => this.#request(m),
     persistenceResult: (m) => this.#persistenceResult(m.granted),
+    threadFiles: () => this.#world?.extras.threads.serveFiles(),
     accelerator: (m) => this.#accelerator(m.key),
     commandLine: (m) => this.#commandLine(m),
     selection: (m) => this.#selection(m.selection),
@@ -766,6 +769,7 @@ export class EngineWorker {
     // Every user of the store from here on (the VM, the scripts, the
     // miniwindows) goes through the recorder, which notes what a loading
     // plugin asks for and does not get (worker-misses.ts).
+    this.#store = started.storage;
     this.#storage = this.#misses.wrap(started.storage);
     this.#persistent = started.persistent;
     this.#evictionProtected = started.evictionProtected;
@@ -971,6 +975,8 @@ export class EngineWorker {
       end: (id) => this.#post({ version: V, kind: "threadEnd", id }),
       wait: (i32, index, value, timeoutMs) => this.edge.wait(i32, index, value, timeoutMs),
       now: () => performance.now(),
+      ...(this.#store === null ? {} : { storage: this.#store }),
+      fault: (e) => this.log("error", `a thread's file call failed: ${thrownText(e)}`),
     });
   }
 

@@ -81,8 +81,8 @@ import {
 } from "./storage.ts";
 import type { PointerMessage, SurfaceMessage } from "./surface.ts";
 import { pointerSchema, surfaceSchema } from "./surface.ts";
-import type { ThreadEndMessage, ThreadStartMessage } from "./thread.ts";
-import { threadEndSchema, threadStartSchema } from "./thread.ts";
+import type { ThreadEndMessage, ThreadFilesMessage, ThreadStartMessage } from "./thread.ts";
+import { threadEndSchema, threadFilesSchema, threadStartSchema } from "./thread.ts";
 
 /** Every message the engine (the worker) sends to the page. */
 export type EngineToPage =
@@ -130,7 +130,8 @@ export type PageToEngine =
   | NotepadActionMessage
   | SendToWorldMessage
   | DebugPacketsMessage
-  | PageCommandMessage;
+  | PageCommandMessage
+  | ThreadFilesMessage;
 
 export type EngineToPageKind = EngineToPage["kind"];
 export type PageToEngineKind = PageToEngine["kind"];
@@ -183,6 +184,7 @@ export const PAGE_TO_ENGINE = {
   sendToWorld: sendToWorldSchema,
   debugPackets: debugPacketsSchema,
   pageCommand: pageCommandSchema,
+  threadFiles: threadFilesSchema,
 } as const satisfies { readonly [K in PageToEngineKind]: s.Schema };
 
 // Both tables name exactly the kinds of their union, and each schema matches
@@ -245,6 +247,7 @@ export const messagesAgree: {
     sendToWorld: true,
     debugPackets: true,
     pageCommand: true,
+    threadFiles: true,
   },
 };
 
