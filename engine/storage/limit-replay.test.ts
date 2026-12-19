@@ -56,6 +56,8 @@ import { bytes, err, ok, snapshot, write } from "./support.test.ts";
 const L = "C:\\MUSHclient\\";
 const LIMIT = 40;
 const OPTIONS = { poolTarget: 8 };
+/** A closed handle's place comes back this late in the recorded session. */
+const RELEASE_MS = 5;
 /** Places another page holds in the recorded session. */
 let taken = 0;
 const BUNDLE: BundleEntry[] = Array.from({ length: 6 }, (_, i) => ({
@@ -64,9 +66,10 @@ const BUNDLE: BundleEntry[] = Array.from({ length: 6 }, (_, i) => ({
   data: bytes(`-- bundle ${i}`),
 }));
 
+// Each pause outlasts RELEASE_MS, so the session is the same however fast the machine runs.
 async function betweenRuns(store: Store): Promise<void> {
   for (let i = 0; i < 3; i++) {
-    await new Promise((r) => setTimeout(r, 0));
+    await new Promise((r) => setTimeout(r, RELEASE_MS + 1));
     await store.prepare(0);
   }
 }
@@ -207,7 +210,11 @@ async function record(): Promise<{ base: OriginFiles; log: FakeOp[]; marks: Mark
   const marks: Mark[] = [{ end: 0, snap: await contents(base), keeps: [], opens: new Set() }];
   const s = await Store.open(
     await openOpfsBackend(
-      limitHandles(o.env, LIMIT, { removeAtLimit: "refused", releaseMs: 5, taken: () => taken }),
+      limitHandles(o.env, LIMIT, {
+        removeAtLimit: "refused",
+        releaseMs: RELEASE_MS,
+        taken: () => taken,
+      }),
     ),
     BUNDLE,
     OPTIONS,
