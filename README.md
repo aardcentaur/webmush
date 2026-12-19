@@ -52,7 +52,7 @@ To build WebMUSH and run it yourself:
 
 - macOS or Linux
 - Git and make
-- [Node.js](https://nodejs.org/) 26.15 or later
+- [Node.js](https://nodejs.org/) 26 or later
 - [Rust via rustup](https://rustup.rs/) (the toolchain is pinned in
   `proxy/rust-toolchain.toml`)
 - About 2 GB of disk space, most of it for the Emscripten toolchain
