@@ -1,5 +1,5 @@
 {
-  // Shared compiler settings. tsc only checks; it never emits. Node 24 runs
+  // Shared compiler settings. tsc only checks; it never emits. Node 26 runs
   // the sources by stripping types, and `make build` strips them for browsers
   // with Node's own stripper (tools/build/strip-types.mjs).
   "compilerOptions": {

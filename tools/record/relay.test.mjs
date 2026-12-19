@@ -61,7 +61,7 @@ async function fakeMud() {
   };
   mud.server = net.createServer((s) => {
     mud.conn = s;
-    s.on("data", (d) => mud.received.push(new Uint8Array(d)));
+    s.on("data", (/** @type {Buffer} */ d) => mud.received.push(new Uint8Array(d)));
     s.on("end", () => (mud.ended = true));
     s.on("close", () => (mud.closed = true));
     s.on("error", () => {});

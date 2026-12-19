@@ -27,7 +27,7 @@ test("password: echo off, the prompt, only the length back, echo on again", asyn
   const mud = await startSkeletonMud(await freePort(), (t) => logged.push(t));
   const sock = net.connect(mud.port, "127.0.0.1");
   let got = Buffer.alloc(0);
-  sock.on("data", (d) => (got = Buffer.concat([got, d])));
+  sock.on("data", (/** @type {Buffer} */ d) => (got = Buffer.concat([got, d])));
   const until = async (pattern) => {
     for (let i = 0; i < 200 && !pattern.test(got.toString("latin1")); i++) {
       await new Promise((done) => setTimeout(done, 10));

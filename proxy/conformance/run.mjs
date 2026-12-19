@@ -30,7 +30,7 @@
 // Every limit counts running time only (see clock.mjs): a sleeping Mac or a
 // stopped process does not make a limit overdue. A case that measures the
 // proxy's own timing is run again once if a pause happened during it, and
-// says so. Node 24, no dependencies.
+// says so. Node 26, no dependencies.
 
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";

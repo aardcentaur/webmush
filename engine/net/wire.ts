@@ -3,7 +3,7 @@
 
 // The real wire: a WebSocket to the proxy, opened relative to
 // the address the client was served from. Works wherever the standard
-// WebSocket exists: in a worker, on a page, and in Node 24 (which is how it
+// WebSocket exists: in a worker, on a page, and in Node 26 (which is how it
 // is tested against the real proxy binary).
 
 import type {

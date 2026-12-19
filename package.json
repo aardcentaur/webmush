@@ -5,7 +5,7 @@
   "description": "A MUD client in the browser that aims to run MUSHclient worlds and Lua plugins.",
   "type": "module",
   "engines": {
-    "node": ">=24.12"
+    "node": ">=26.15"
   },
   "scripts": {
     "check": "make check",
@@ -14,7 +14,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",
-    "@types/node": "24.19.5",
+    "@types/node": "26.6.12",
     "smol-toml": "1.9.1",
     "typescript": "6.0.3"
   }
