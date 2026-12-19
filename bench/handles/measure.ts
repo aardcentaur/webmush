@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 // A measurement of what this browser's private file system allows, for the
-// storage measurement page (measure-worker.ts runs it in a worker, where
+// storage measurement page (worker.ts runs it in a worker, where
 // synchronous handles exist). Nothing in the engine imports it.
 //
 // First and last it sweeps away any scratch folders left behind
@@ -63,11 +63,25 @@
 //                  the store's own apart; every file exported with its
 //                  bytes, and the folder's files the same bytes afterwards
 
-import type { BundleEntry, Storage } from "../api/storage.ts";
-import { isError, plainReason, thrownDetail, thrownMessage, thrownName } from "./errors.ts";
-import { limitHandles, refusedForPlaces, SAFARI_MEASURED } from "./handle-limit.ts";
-import { type HandleHelper, type LimitFacts, limitFacts } from "./limit-facts.ts";
-import { MemoryBackend } from "./memory-backend.ts";
+import type { BundleEntry, Storage } from "../../engine/api/storage.ts";
+import {
+  isError,
+  plainReason,
+  thrownDetail,
+  thrownMessage,
+  thrownName,
+} from "../../engine/storage/errors.ts";
+import {
+  limitHandles,
+  refusedForPlaces,
+  SAFARI_MEASURED,
+} from "../../engine/storage/handle-limit.ts";
+import {
+  type HandleHelper,
+  type LimitFacts,
+  limitFacts,
+} from "../../engine/storage/limit-facts.ts";
+import { MemoryBackend } from "../../engine/storage/memory-backend.ts";
 import {
   type DirectoryLike,
   type FileHandleLike,
@@ -75,11 +89,17 @@ import {
   type OpfsEnvironment,
   slotName,
   type SyncHandleLike,
-} from "./opfs-backend.ts";
-import { startStorage } from "./start.ts";
-import { Store } from "./store.ts";
-import { exportEverything, exportZip, listFiles, planImport, runImport } from "./transfer.ts";
-import { unzipEntries, zipEntries } from "./zip.ts";
+} from "../../engine/storage/opfs-backend.ts";
+import { startStorage } from "../../engine/storage/start.ts";
+import { Store } from "../../engine/storage/store.ts";
+import {
+  exportEverything,
+  exportZip,
+  listFiles,
+  planImport,
+  runImport,
+} from "../../engine/storage/transfer.ts";
+import { unzipEntries, zipEntries } from "../../engine/storage/zip.ts";
 
 /** The browser's directory with recursive removal, which the scratch folders need. */
 export interface ScratchDirectory extends DirectoryLike {

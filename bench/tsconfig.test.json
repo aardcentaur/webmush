@@ -1,0 +1,10 @@
+{
+  // The tests, with Node's types; they run in Node.
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["es2023", "webworker"],
+    "types": ["node"]
+  },
+  "include": ["."],
+  "exclude": ["**/page.ts"]
+}

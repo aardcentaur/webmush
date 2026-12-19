@@ -8,8 +8,8 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fakeOrigin } from "./fake-opfs.ts";
-import { limitHandles } from "./handle-limit.ts";
+import { fakeOrigin } from "../../engine/storage/fake-opfs.ts";
+import { limitHandles } from "../../engine/storage/handle-limit.ts";
 import { refuseAndEnd, tryInNewWorker } from "./limit-workers.ts";
 
 async function run(getFile: "fresh" | "stale", poisonMs: number) {

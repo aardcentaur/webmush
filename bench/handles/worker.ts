@@ -28,12 +28,12 @@ import {
   type DirectoryLike,
   type OpfsEnvironment,
   type SyncHandleLike,
-} from "./opfs-backend.ts";
+} from "../../engine/storage/opfs-backend.ts";
 import { measureStorage, removeFolder, type ScratchDirectory } from "./measure.ts";
-import { limitHandles, SAFARI_MEASURED } from "./handle-limit.ts";
+import { limitHandles, SAFARI_MEASURED } from "../../engine/storage/handle-limit.ts";
 import { refuseAndEnd, tryInNewWorker } from "./limit-workers.ts";
-import type { HandleHelper } from "./limit-facts.ts";
-import { thrownDetail } from "./errors.ts";
+import type { HandleHelper } from "../../engine/storage/limit-facts.ts";
+import { thrownDetail } from "../../engine/storage/errors.ts";
 
 interface Scope {
   postMessage(message: unknown): void;

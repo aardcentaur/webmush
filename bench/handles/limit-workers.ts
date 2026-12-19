@@ -19,8 +19,8 @@
 //                   and 20 s after the worker began (a victim for each
 //                   moment, so that one try does not spoil the next)
 
-import type { DirectoryLike, SyncHandleLike } from "./opfs-backend.ts";
-import { thrownMessage, thrownName } from "./errors.ts";
+import type { DirectoryLike, SyncHandleLike } from "../../engine/storage/opfs-backend.ts";
+import { thrownMessage, thrownName } from "../../engine/storage/errors.ts";
 
 /** What the first worker saw before it was ended. */
 export interface EndedWorkerFacts {

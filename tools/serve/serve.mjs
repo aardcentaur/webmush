@@ -4,7 +4,7 @@
 
 // `make serve`: the client on this machine, for development and for the
 // self-running test page. Starts the skeleton's fake MUD (skeleton-mud.mjs)
-// and the real proxy binary, which serves the built client from dist/web on
+// and the real proxy binary, which serves the built client from dist/dev on
 // every request (`--static`, so a rebuild needs no new binary) with the
 // cross-origin isolation headers, and relays the WebSocket to the MUD under
 // the target name `skeleton`. Both listen on 127.0.0.1 only, on ports from
@@ -36,7 +36,7 @@ import { startResultsReceiver, summarise } from "./results.mjs";
 import { startSkeletonMud } from "./skeleton-mud.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
-const WEB = path.join(ROOT, "dist", "web");
+const WEB = path.join(ROOT, "dist", "dev");
 const FIRST_PORT = 8500;
 const LAST_PORT = 8599;
 
@@ -114,7 +114,7 @@ export function skeletonAddresses(base, reportPort) {
     auto: `${page}?restart&wait60&secondtab&attacks&kill&measure&report=${reportPort}`,
     hand: `${page}?restart&mode=hand&report=${reportPort}`,
     measure: `${page}?restart&measurerun&report=${reportPort}`,
-    storage: `${base}/ui/dev/skeleton/storage.html?report=${reportPort}`,
+    storage: `${base}/bench/handles/index.html?report=${reportPort}`,
   };
 }
 
@@ -141,7 +141,7 @@ export async function startServe({
 }) {
   if (!existsSync(bin)) throw new Error(`no proxy binary at ${bin}: run make build`);
   if (!existsSync(path.join(WEB, "ui", "index.html"))) {
-    throw new Error(`no client in ${WEB}: run make build`);
+    throw new Error(`no client in ${WEB}: run make build-dev`);
   }
   if (pagePort !== null && !(await portFree(pagePort))) throw new Error(portBusy(pagePort));
   const [mudPort, freeProxyPort, reportPort] = await freePorts(3);

@@ -148,7 +148,6 @@ test("the icon is one SVG file of the page's own, and the pages link it", () => 
     ["ui/index.html", "./icon.svg"],
     ["ui/dev/stand-in.html", "../icon.svg"],
     ["ui/dev/skeleton/index.html", "../../icon.svg"],
-    ["ui/dev/skeleton/storage.html", "../../icon.svg"],
   ];
   for (const [page, href] of pages) {
     assert.ok(

@@ -1,0 +1,9 @@
+{
+  // The measurements' worker code: no tests, no Node, no page.
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["es2023", "webworker"]
+  },
+  "include": ["."],
+  "exclude": ["**/*.test.ts", "**/page.ts"]
+}

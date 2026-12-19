@@ -21,7 +21,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { ExportOnlyStorage, Storage } from "../api/storage.ts";
+import type { BundleEntry, ExportOnlyStorage, Storage } from "../api/storage.ts";
 import { loadVmHost } from "../vm-host/host.ts";
 import { EMFILE, isError, plainReason } from "./errors.ts";
 import {
@@ -39,7 +39,6 @@ import {
   limitHandles,
   SAFARI_MEASURED,
 } from "./handle-limit.ts";
-import { generatedTree } from "./measure.ts";
 import { MemoryBackend } from "./memory-backend.ts";
 import {
   type FileHandleLike,
@@ -100,6 +99,22 @@ test("the budget below a limit: headroom, ceiling, reserve and files", () => {
   });
 });
 
+/** `files` small files spread over ten folders of the install, `worlds` among them. */
+function manyFiles(files: number): BundleEntry[] {
+  const folders = ["worlds", ...Array.from({ length: 9 }, (_, i) => `folder${i}`)];
+  return [
+    ...folders.map((f): BundleEntry => ({ path: `MUSHclient\\${f}`, kind: "folder" })),
+    ...Array.from(
+      { length: files },
+      (_, i): BundleEntry => ({
+        path: `MUSHclient\\${folders[i % folders.length]}\\file${i}.txt`,
+        kind: "file",
+        data: bytes(`file ${i}`),
+      }),
+    ),
+  ];
+}
+
 test("a limit of 253 met for the first time by an import of 1,000 files: refused, nothing written, kept beside the folder and known to the next session", async () => {
   const o = fakeOrigin();
   // Safari at its limit refuses even to remove a file
@@ -108,7 +123,7 @@ test("a limit of 253 met for the first time by an import of 1,000 files: refused
   const lines: string[] = [];
   const store = await storeOn(env, { onLimit: (l) => lines.push(l) });
   write(store, L + "worlds\\kept.txt", "kept");
-  const zip = await zipEntries(generatedTree(1000));
+  const zip = await zipEntries(manyFiles(1000));
   const picked = [{ name: "big.zip", data: zip }];
   // the limit is not known yet: the plan cannot refuse it
   const plan = ok(await planImport(store, picked));

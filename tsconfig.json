@@ -6,6 +6,6 @@
   "compilerOptions": {
     "lib": ["es2023", "dom", "dom.iterable", "webworker.importscripts"]
   },
-  "include": ["protocol", "engine", "ui"],
+  "include": ["protocol", "engine", "ui", "bench"],
   "exclude": ["node_modules", "dist"]
 }

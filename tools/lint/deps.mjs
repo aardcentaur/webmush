@@ -15,11 +15,14 @@
 //   engine/script, engine/modules, files directly in engine/
 //                      may import any engine folder; nothing below imports them
 //                      (files directly in engine/ are imported by nothing)
+//   bench/             developers' measurements, not shipped: may import bench/,
+//                      protocol/ and engine/; protocol/, ui/ and engine/ never
+//                      refer to it, by import or by URL, tests included
 //   everywhere         never a folder in FROZEN_ROOTS (outside source code and
 //                      recordings, some kept outside version control), or
 //                      anything outside the repository
 //
-// In protocol/, ui/ and engine/ every import must be a relative path, because
+// In protocol/, ui/, engine/ and bench/ every import must be a relative path, because
 // browsers load these files as native modules with no import map; test files
 // may also import Node's built-ins (`node:*`). An import whose specifier is
 // computed at run time cannot be checked and is refused there.
@@ -86,17 +89,18 @@ function resolve(file, spec) {
 export function judge(file, ref) {
   const from = locate(file);
   const product = from.top === "protocol" || from.top === "ui" || from.top === "engine";
+  const browser = product || from.top === "bench";
   const spec = ref.specifier;
 
   if (spec === null) {
-    return product
+    return browser
       ? "the specifier is computed at run time, so its direction cannot be checked"
       : null;
   }
   const target = resolve(file, spec);
   if (target === "<outside>") return "imports a file outside the repository";
   if (target === null) {
-    if (!product) return null;
+    if (!browser) return null;
     if (spec.startsWith("node:") && TEST_FILE.test(file)) return null;
     return spec.startsWith("node:")
       ? "Node built-ins may be imported only by test files"
@@ -106,8 +110,16 @@ export function judge(file, ref) {
   if (FROZEN_ROOTS.includes(to.top)) {
     return `imports from ${to.top}/, which is never imported (port code deliberately instead)`;
   }
-  if (!product || ref.kind === "url") return null;
+  if (to.top === "bench" && product) {
+    return "bench/ is not shipped; protocol/, ui/ and engine/ never refer to it";
+  }
+  if (!browser || ref.kind === "url") return null;
 
+  if (from.top === "bench") {
+    return to.top === "bench" || to.top === "protocol" || to.top === "engine"
+      ? null
+      : `bench/ may import only bench/, protocol/ and engine/, not ${to.top || target}`;
+  }
   if (from.top === "protocol") {
     return to.top === "protocol" ? null : "protocol/ may import only protocol/";
   }

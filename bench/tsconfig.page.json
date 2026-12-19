@@ -1,0 +1,8 @@
+{
+  // The measurements' pages.
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["es2023", "dom", "dom.iterable"]
+  },
+  "include": ["**/page.ts"]
+}

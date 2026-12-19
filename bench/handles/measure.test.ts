@@ -15,9 +15,9 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { blobOf } from "./fake-opfs.ts";
-import type { HandleHelper } from "./limit-facts.ts";
-import { MemFile } from "./memory-backend.ts";
+import { blobOf } from "../../engine/storage/fake-opfs.ts";
+import type { HandleHelper } from "../../engine/storage/limit-facts.ts";
+import { MemFile } from "../../engine/storage/memory-backend.ts";
 import {
   type BudgetRun,
   generatedTree,
@@ -25,7 +25,11 @@ import {
   type ScratchDirectory,
   spread,
 } from "./measure.ts";
-import type { FileHandleLike, OpfsEnvironment, SyncHandleLike } from "./opfs-backend.ts";
+import type {
+  FileHandleLike,
+  OpfsEnvironment,
+  SyncHandleLike,
+} from "../../engine/storage/opfs-backend.ts";
 
 function named(name: string, message: string): Error {
   return Object.assign(new Error(message), { name });

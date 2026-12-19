@@ -9,6 +9,8 @@
 #                       output of passing stages
 #   make build          VM module, browser modules and bundle into dist/web,
 #                       release proxy
+#   make build-dev      build, then the same client with bench/ beside it into
+#                       dist/dev, which serve and the skeleton runs use
 #   make serve [SECONDS=n] [WEB_ACCESS="https://a.example/ https://b.example/"]
 #                       build, then the fake MUD and the proxy on 127.0.0.1;
 #                       WEB_ACCESS lists the sites scripts may request
@@ -47,7 +49,7 @@
 
 SHELL := /bin/sh
 .DEFAULT_GOAL := check
-.PHONY: check build serve client midgaardlocal midgaardrelease midgaardservice midgaardcheck skeleton-run skeleton-measure skeleton-storage record replay external toolchain deps clean
+.PHONY: check build build-dev serve client midgaardlocal midgaardrelease midgaardservice midgaardcheck skeleton-run skeleton-measure skeleton-storage record replay external toolchain deps clean
 
 STAGE := tools/gate/stage.sh
 NODE := node --disable-warning=ExperimentalWarning
@@ -56,14 +58,15 @@ CARGO_FLAGS := --offline --locked
 export NO_COLOR := 1
 
 # Biome formats and lints the TypeScript and JavaScript of protocol/, engine/,
-# ui/ and tools/ (the files biome.json names). vm/ checks its own files.
+# ui/, bench/ and tools/ (the files biome.json names). vm/ checks its own files.
 BIOME := node_modules/.bin/biome
-TEST_GLOBS := 'protocol/**/*.test.ts' 'engine/**/*.test.ts' 'ui/**/*.test.ts'
+TEST_GLOBS := 'protocol/**/*.test.ts' 'engine/**/*.test.ts' 'ui/**/*.test.ts' 'bench/**/*.test.ts'
 # The bundle the engine fetches before its store starts: the test world.
 BUNDLE_SOURCE := ui/dev/skeleton/world
-BUNDLE := dist/web/bundle/webmush.bundle
-PACK_BUNDLE := $(NODE) tools/bundle/pack.mjs $(BUNDLE_SOURCE) $(BUNDLE) \
-                 --notices tools/bundle/test-bundle-notices.txt
+pack_bundle = $(NODE) tools/bundle/pack.mjs $(BUNDLE_SOURCE) $(1)/bundle/webmush.bundle \
+                --notices tools/bundle/test-bundle-notices.txt
+PACK_BUNDLE := $(call pack_bundle,dist/web)
+BUILD_DEV := $(NODE) tools/build/strip-types.mjs dist/dev --dev
 
 # Runs `make -C $(1) check` if $(1)/Makefile exists, otherwise skips.
 sub_check = sh -c 'if [ -f $(1)/Makefile ]; then exec $(MAKE) --no-print-directory -C $(1) check; \
@@ -79,11 +82,13 @@ check:
 	@$(STAGE) "types: tsc --noEmit, strict (protocol)" $(TSC) -p protocol
 	@$(STAGE) "types: tsc --noEmit, strict (engine)" $(TSC) -p engine
 	@$(STAGE) "types: tsc --noEmit, strict (ui)" $(TSC) -p ui
-	@$(STAGE) "types: the tests, with Node's types" sh -c '$(TSC) -p protocol/tsconfig.test.json && $(TSC) -p engine/tsconfig.test.json && $(TSC) -p ui/tsconfig.test.json'
+	@$(STAGE) "types: tsc --noEmit, strict (bench)" sh -c '$(TSC) -p bench && $(TSC) -p bench/tsconfig.page.json'
+	@$(STAGE) "types: the tests, with Node's types" sh -c '$(TSC) -p protocol/tsconfig.test.json && $(TSC) -p engine/tsconfig.test.json && $(TSC) -p ui/tsconfig.test.json && $(TSC) -p bench/tsconfig.test.json'
 	@$(STAGE) "types: tools/ (JavaScript, checkJs)" $(TSC) -p tools
 	@$(STAGE) "vm: make -C vm check" $(call sub_check,vm)
-	@$(STAGE) "tests: protocol, engine, ui (node --test)" $(NODE) --test $(TEST_GLOBS)
+	@$(STAGE) "tests: protocol, engine, ui, bench (node --test)" $(NODE) --test $(TEST_GLOBS)
 	@$(STAGE) "build: strip types into dist/web" $(NODE) tools/build/strip-types.mjs
+	@$(STAGE) "build: the same with bench/ into dist/dev" $(BUILD_DEV)
 	@$(STAGE) "build: pack the bundle into dist/web" $(PACK_BUNDLE)
 	@$(STAGE) "proxy: cargo fmt --check" sh -c 'cd proxy && cargo fmt --all -- --check'
 	@$(STAGE) "proxy: cargo clippy -D warnings" sh -c 'cd proxy && cargo clippy $(CARGO_FLAGS) --workspace --all-targets -- -D warnings'
@@ -98,16 +103,20 @@ build:
 	$(PACK_BUNDLE)
 	cd proxy && cargo build $(CARGO_FLAGS) --release
 
-serve: build
+build-dev: build
+	$(BUILD_DEV)
+	$(call pack_bundle,dist/dev)
+
+serve: build-dev
 	$(NODE) tools/serve/serve.mjs $(if $(SECONDS),--seconds $(SECONDS),) $(if $(WEB_ACCESS),--web-access "$(WEB_ACCESS)",)
 
-skeleton-run: build
+skeleton-run: build-dev
 	$(NODE) tools/serve/run.mjs $(if $(BROWSERS),--browsers "$(BROWSERS)",)
 
-skeleton-measure: build
+skeleton-measure: build-dev
 	$(NODE) tools/serve/run.mjs --measure $(if $(BROWSERS),--browsers "$(BROWSERS)",)
 
-skeleton-storage: build
+skeleton-storage: build-dev
 	$(NODE) tools/serve/run.mjs --storage $(if $(BROWSERS),--browsers "$(BROWSERS)",)
 
 CLIENT_CONFIG := webmush-proxy.local.toml

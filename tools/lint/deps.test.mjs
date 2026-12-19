@@ -110,3 +110,24 @@ test("engine/api: every engine folder may import it; it imports only itself and 
   assert.equal(rules("engine/api/vm.ts", imp("../vm-host/host.ts")).length, 1);
   assert.equal(rules("ui/view.ts", imp("../engine/api/vm.ts")).length, 1);
 });
+
+test("bench imports protocol and engine, and the product never refers to bench", () => {
+  assert.deepEqual(rules("bench/handles/worker.ts", imp("./measure.ts")), []);
+  assert.deepEqual(rules("bench/handles/measure.ts", imp("../../engine/storage/store.ts")), []);
+  assert.deepEqual(rules("bench/handles/measure.ts", imp("../../protocol/messages.ts")), []);
+  assert.deepEqual(rules("bench/handles/measure.test.ts", imp("node:test")), []);
+  assert.equal(
+    rules("engine/storage/budget.test.ts", imp("../../bench/handles/measure.ts")).length,
+    1,
+  );
+  assert.equal(rules("bench/handles/page.ts", imp("../../ui/view.ts")).length, 1);
+  assert.equal(rules("bench/handles/measure.ts", imp("node:fs")).length, 1);
+  assert.equal(rules("bench/handles/measure.ts", imp("some-package")).length, 1);
+  assert.equal(rules("engine/worker.ts", imp("../bench/handles/measure.ts")).length, 1);
+  assert.equal(rules("protocol/a.ts", imp("../bench/handles/measure.ts")).length, 1);
+  assert.equal(
+    rules("ui/app.ts", 'new Worker(new URL("../bench/handles/worker.ts", import.meta.url));\n')
+      .length,
+    1,
+  );
+});

@@ -144,13 +144,15 @@ from passing stages.
 
 TypeScript runs unbundled as native browser modules; the build only strips
 types. `tools/lint/deps.mjs` enforces the dependency direction between
-`protocol/`, `engine/`, `ui/`, and the other top-level folders.
+`protocol/`, `engine/`, `ui/`, and the other top-level folders. `bench/` holds
+developers' measurements; it is built only into `dist/dev` and never shipped.
 
 Other targets:
 
 | Target | Purpose |
 |---|---|
 | `make build` | VM, browser modules and bundle into `dist/web`, plus a release proxy |
+| `make build-dev` | The same client with the measurements in `bench/` beside it, into `dist/dev` |
 | `make record MUD=host:port` / `make replay` | Record a live MUD session and replay it through the decoder |
 | `make skeleton-run` / `skeleton-measure` / `skeleton-storage` | Runs and measurements in real browsers (`BROWSERS="firefox safari chrome"`) |
 | `make -C vm lpeg-full` | Full lpeg regression sweep (several minutes) |

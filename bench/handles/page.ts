@@ -2,9 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 // The storage measurement page: what this browser's private file system
-// allows. The measurement runs in a worker of the engine's storage folder
-// (`engine/storage/measure-worker.js`, named by address, not imported: the
-// page never imports the engine), in scratch folders it removes afterwards,
+// allows. The measurement runs in a worker beside this page (`./worker.js`,
+// named by address, not imported), in scratch folders it removes afterwards,
 // never the store's own folder. This page shows the hands-off notice and
 // what is being measured, turns the figures into rows, and posts them to
 // the results receiver that `make serve` runs (`report=PORT`).
@@ -887,7 +886,7 @@ function main(): void {
       "removed afterwards. It takes from a few seconds to a few minutes.",
   );
   render();
-  const workerUrl = new URL("../../../engine/storage/measure-worker.js", location.href);
+  const workerUrl = new URL("./worker.js", location.href);
   const worker = new Worker(workerUrl, {
     type: "module",
     name: "WebMUSH storage measurement",

@@ -10,6 +10,8 @@
 //   protocol/x.ts  ->  dist/web/protocol/x.js      (same tree, .ts -> .js)
 //   ui/*.html|css|svg|png|woff2  are copied unchanged
 //   *.test.ts and *.d.ts are not built
+//   bench/ (developers' measurements) is built only with --dev, into a
+//   folder of its own choosing, so the client's dist/web never holds it
 //   vm/dist/webmush-vm.js and .wasm (the VM module, built by `make -C vm
 //   build`) are copied to dist/web/vm/dist/, so that engine/vm-host's
 //   import "../../vm/dist/webmush-vm.js" names the same file in the
@@ -33,7 +35,7 @@
 // build fails if an output file names a relative module that was not built,
 // or imports through a specifier computed at run time.
 //
-// Usage: node --disable-warning=ExperimentalWarning tools/build/strip-types.mjs [outDir]
+// Usage: node --disable-warning=ExperimentalWarning tools/build/strip-types.mjs [outDir] [--dev]
 
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
@@ -43,6 +45,7 @@ import { scanImports } from "../lib/scan-imports.mjs";
 import { writeAboutFiles } from "./about-files.mjs";
 
 const ROOTS = ["protocol", "engine", "ui"];
+const DEV_ROOTS = ["bench"];
 const ASSET = /\.(html|css|svg|png|woff2|json)$/;
 const SOURCE = /\.ts$/;
 const NOT_BUILT = /\.(test|d)\.ts$/;
@@ -95,9 +98,13 @@ export function copyVmModule(root, out, files = VM_MODULE) {
 }
 
 function main() {
-  const out = path.resolve(REPO_ROOT, process.argv[2] ?? "dist/web");
+  const args = process.argv.slice(2);
+  const dev = args.includes("--dev");
+  const out = path.resolve(REPO_ROOT, args.find((a) => !a.startsWith("--")) ?? "dist/web");
+  const roots = dev ? [...ROOTS, ...DEV_ROOTS] : ROOTS;
+  const assetRoots = ["ui", ...(dev ? DEV_ROOTS : [])];
   rmSync(out, { recursive: true, force: true });
-  const files = listRepoFiles(REPO_ROOT).filter((f) => ROOTS.includes(f.split("/")[0]));
+  const files = listRepoFiles(REPO_ROOT).filter((f) => roots.includes(f.split("/")[0]));
   const built = new Set();
   const pending = [];
   let assets = 0;
@@ -109,7 +116,11 @@ function main() {
       writeFileSync(path.join(out, target), code);
       built.add(target);
       pending.push({ file: target, specifiers });
-    } else if (f.startsWith("ui/") && ASSET.test(f) && !/(^|\/)tsconfig[^/]*\.json$/.test(f)) {
+    } else if (
+      assetRoots.includes(f.split("/")[0]) &&
+      ASSET.test(f) &&
+      !/(^|\/)tsconfig[^/]*\.json$/.test(f)
+    ) {
       mkdirSync(path.dirname(path.join(out, f)), { recursive: true });
       copyFileSync(path.join(REPO_ROOT, f), path.join(out, f));
       built.add(f);

@@ -10,6 +10,7 @@
       "protocol/**/*.ts",
       "engine/**/*.ts",
       "ui/**/*.ts",
+      "bench/**/*.ts",
       "tools/**/*.mjs",
       "tools/**/*.ts"
     ]
