@@ -67,11 +67,9 @@ export class DomSpace {
                 "keep-ask",
                 () => void this.#core.askPersistence(browserPersist()),
               )
-            : a === "download"
-              ? button("Download everything", "keep-download", () => this.#downloadEverything())
-              : button(p.state === "ask" ? "Not now" : "Close", "keep-dismiss", () =>
-                  this.#core.dismissPersistence(),
-                ),
+            : button(p.state === "ask" ? "Not now" : "Close", "keep-dismiss", () =>
+                this.#core.dismissPersistence(),
+              ),
         ),
       );
     }

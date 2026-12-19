@@ -856,7 +856,9 @@ export class PageCore {
       this.env.changed("space");
       try {
         granted = await persist();
-        this.view.persistence = { state: granted ? "granted" : "refused" };
+        // Most browsers return false without asking the player, so show nothing.
+        this.view.persistence = granted ? { state: "granted" } : null;
+        if (!granted) this.#closedWarnings.add("not-persistent");
       } catch (e) {
         this.view.persistence = {
           state: "failed",

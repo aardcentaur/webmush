@@ -162,9 +162,17 @@ test("asked to keep the data, the page asks the browser on the player's click an
   assert.deepEqual(core.view.warnings, [], "granted: the warning does not come back");
 });
 
-test("a refusal, a browser with no way to ask, and an error are each reported as not granted", async () => {
+test("a false answer closes the notice and shows no warning", async () => {
+  const { env, core } = ready([A], ["not-persistent"]);
+  core.receive({ version: V, kind: "requestPersistence" });
+  await core.askPersistence(() => Promise.resolve(false));
+  assert.equal(core.view.persistence, null);
+  assert.deepEqual(core.view.warnings, []);
+  assert.deepEqual(env.take(), [{ version: V, kind: "persistenceResult", granted: false }]);
+});
+
+test("a browser with no way to ask, and an error, are each reported as not granted", async () => {
   for (const [persist, state] of [
-    [() => Promise.resolve(false), "refused"],
     [null, "unavailable"],
     [() => Promise.reject(new Error("blocked")), "failed"],
   ] as const) {

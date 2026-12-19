@@ -48,15 +48,21 @@ test("asking the browser: the question, then each answer and what it means", () 
   assert.deepEqual(ask.actions, ["ask", "dismiss"]);
   assert.deepEqual(persistenceNotice({ state: "asking" }).actions, []);
   const granted = persistenceNotice({ state: "granted" });
-  assert.match(granted.text, /agreed to keep your worlds/);
-  for (const p of [{ state: "refused" }, { state: "unavailable" }] as const) {
-    const n = persistenceNotice(p);
-    assert.equal(n.tone, "warning");
-    assert.match(n.text, /may clear your worlds/);
-    assert.match(n.text, /Download a copy/);
-    assert.deepEqual(n.actions, ["download", "dismiss"]);
-  }
-  assert.match(persistenceNotice({ state: "failed", detail: "blocked" }).text, /\(blocked\)/);
+  assert.equal(
+    granted.text,
+    "This browser will keep your client configuration. It stays until you clear this site's " +
+      "data yourself.",
+  );
+  const unavailable = persistenceNotice({ state: "unavailable" });
+  assert.equal(unavailable.text, "This browser can't be asked to keep your client configuration.");
+  assert.deepEqual(unavailable.actions, ["dismiss"]);
+  const failed = persistenceNotice({ state: "failed", detail: "blocked" });
+  assert.equal(failed.tone, "warning");
+  assert.equal(
+    failed.text,
+    "Couldn't ask the browser to keep your client configuration (blocked).",
+  );
+  assert.deepEqual(failed.actions, ["dismiss"]);
 });
 
 test("the panel's storage line says the size and the quota, and only a browser that may not keep it", () => {
@@ -65,7 +71,10 @@ test("the panel's storage line says the size and the quota, and only a browser t
     usageSummary({ ...base, evictionProtected: true }),
     "Your worlds and files use 2.0 MB of the 1.0 GB this browser allows this site.",
   );
-  assert.match(usageSummary({ ...base, evictionProtected: false }), /has not agreed/);
+  assert.match(
+    usageSummary({ ...base, evictionProtected: false }),
+    /does not guarantee it will keep your configuration files\. You should download a backup regularly\./,
+  );
   assert.match(usageSummary({ ...base, quota: null, evictionProtected: null }), /not known/);
   assert.match(
     usageSummary({ ...base, persistent: false, evictionProtected: null }),

@@ -75,7 +75,7 @@ export function spaceNotice(s: SpaceState | null): SpaceNotice | null {
  * Where asking the browser to keep the data stands:
  * - `ask`: the engine asked; the page shows the question;
  * - `asking`: the player pressed the button and the browser has not answered;
- * - `granted`, `refused`: what the browser answered;
+ * - `granted`: the browser agreed (a false answer closes the notice);
  * - `unavailable`: this browser offers no way to ask;
  * - `failed`: asking threw (`detail` says what the browser said).
  */
@@ -83,24 +83,18 @@ export type Persistence =
   | { readonly state: "ask" }
   | { readonly state: "asking" }
   | { readonly state: "granted" }
-  | { readonly state: "refused" }
   | { readonly state: "unavailable" }
   | { readonly state: "failed"; readonly detail: string };
 
 export interface PersistenceNotice {
   readonly tone: "info" | "warning";
   readonly text: string;
-  /** The button: ask the browser, download everything, or close the notice. */
-  readonly actions: readonly ("ask" | "download" | "dismiss")[];
+  /** The button: ask the browser, or close the notice. */
+  readonly actions: readonly ("ask" | "dismiss")[];
 }
 
 /** The label of the button that asks the browser to keep the data. */
 export const KEEP_BUTTON = "Keep my client configuration on this computer";
-
-const REFUSED_MEANS =
-  "It may clear your worlds and files when this computer runs short of " +
-  "space, without asking. Download a copy of everything now and then, so you can bring it " +
-  "back with Import.";
 
 /** The notice for where asking stands. */
 export function persistenceNotice(p: Persistence): PersistenceNotice {
@@ -119,27 +113,21 @@ export function persistenceNotice(p: Persistence): PersistenceNotice {
       return {
         tone: "info",
         text:
-          "This browser agreed to keep your worlds. They stay until you clear this " +
-          "site's data yourself.",
+          "This browser will keep your client configuration. It stays until you clear " +
+          "this site's data yourself.",
         actions: ["dismiss"],
-      };
-    case "refused":
-      return {
-        tone: "warning",
-        text: `This browser did not agree to keep your worlds. ${REFUSED_MEANS}`,
-        actions: ["download", "dismiss"],
       };
     case "unavailable":
       return {
-        tone: "warning",
-        text: `This browser has no way for a page to ask it to keep its data. ${REFUSED_MEANS}`,
-        actions: ["download", "dismiss"],
+        tone: "info",
+        text: "This browser can't be asked to keep your client configuration.",
+        actions: ["dismiss"],
       };
     case "failed":
       return {
         tone: "warning",
-        text: `Asking the browser to keep your worlds did not work (${p.detail}). ${REFUSED_MEANS}`,
-        actions: ["download", "dismiss"],
+        text: `Couldn't ask the browser to keep your client configuration (${p.detail}).`,
+        actions: ["dismiss"],
       };
   }
 }
@@ -210,7 +198,8 @@ export function usageSummary(u: {
     u.evictionProtected === true
       ? null
       : u.evictionProtected === false
-        ? "This browser has not agreed to keep them: it may clear them when space runs short."
+        ? "This browser does not guarantee it will keep your configuration files. You should " +
+          "download a backup regularly."
         : "Whether this browser will keep them is not known.";
   const counts = fileCountText(fileCounts(u));
   return [size, kept, counts].filter((t) => t !== null).join(" ");
