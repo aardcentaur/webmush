@@ -102,7 +102,10 @@ test("interrupting a thread that waits for a request ends it with llthreads2's e
       const [ok, message] = values(w, "return th:join()");
       assert.equal(ok, false);
       assert.match(String(message), new RegExp(INTERRUPTED_ERROR));
-      assert.ok(page.posted.some((m) => m.kind === "resumed" && m.status === "stopped"));
+      await until(
+        () => page.posted.some((m) => m.kind === "resumed" && m.status === "stopped"),
+        "the thread's resumed message",
+      );
     },
   );
 });
