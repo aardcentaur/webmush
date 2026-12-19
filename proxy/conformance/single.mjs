@@ -40,6 +40,14 @@
 // this suite, or the program left running by someone), the case is reported
 // NOT RUN rather than failed. Nothing here connects to the built-in address.
 //
+// A binary may also be built with sites scripts may request (the defaults
+// file's `[relay] web_access`). Then the no-argument run and a configuration
+// without `web_access` answer `client` with that list as the relay
+// normalizes it, and name the entries in the Content-Security-Policy header;
+// a configuration with `web_access = []` allows none; the example
+// configuration lists the entries. Without such a list, a configuration
+// without the key allows none.
+//
 // Prints one PASS, FAIL or NOT RUN line per case, with what was seen, and the
 // start-up time and resident memory of the binary. Exits 1 when a case
 // failed. Every program started runs under tools/lib/watchdog.mjs, so it ends
@@ -65,6 +73,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { gunzipSync } from "node:zlib";
+import { normalizeWebAccess } from "../../tools/bundle/rules.mjs";
 import { limit, runNow, sleep } from "./clock.mjs";
 import { startFakeMud } from "./fakemud.mjs";
 import { connectRaw } from "./rawws.mjs";
@@ -122,6 +131,12 @@ const EDITION = D.binary.license !== undefined;
 const BUILT_IN_ADDRESS = D.relay?.address;
 /** The built-in listening address, `host:port` (IPv6 in brackets). */
 const BUILT_IN_LISTEN = D.relay?.listen;
+/** The sites scripts may request built into the binary, as the defaults file writes them. */
+const BUILT_IN_SITES = D.relay?.web_access ?? [];
+/** The same, as the relay normalizes them: what `client` answers and the header names. */
+const BUILT_IN_SITES_NORMALIZED = normalizeWebAccess(BUILT_IN_SITES);
+/** The Content-Security-Policy header of a configuration with no `web_access` key. */
+const CSP_BUILT_IN = ["connect-src 'self'", ...BUILT_IN_SITES_NORMALIZED].join(" ");
 
 /**
  * `{ host, port }` of a `host:port` listening address whose host is a
@@ -335,7 +350,7 @@ class Checks {
 const cases = [];
 const test = (name, fn) => cases.push({ name, fn });
 
-let E, S, W, EX, mud;
+let E, S, W, N, EX, mud;
 const flat = (s) => s.split(/\s+/).filter(Boolean).join(" ");
 
 if (BARE) {
@@ -371,7 +386,14 @@ if (BARE) {
       const c = await get(port, "/client", { Origin: own }, "GET", host);
       t.eq("client: HTTP status", c.status, 200);
       t.eq("client: target", JSON.parse(c.body.toString("utf8")).target, T);
-      obs.push(`client: ${c.status}`);
+      // The built-in sites, normalized, and the header naming them.
+      t.eq(
+        "client: the built-in web access",
+        JSON.stringify(JSON.parse(c.body.toString("utf8")).webAccess),
+        JSON.stringify(BUILT_IN_SITES_NORMALIZED),
+      );
+      t.eq("client: Content-Security-Policy", c.headers["content-security-policy"], CSP_BUILT_IN);
+      obs.push(`client: ${c.status}, CSP ${c.headers["content-security-policy"]}`);
       // A target it does not serve is refused after the origin is checked,
       // so the page's own origin is let in without reaching the MUD.
       const ws = await connectRaw({ host, port, path: "/ws?target=other", origin: own });
@@ -594,9 +616,20 @@ if (BUILT_IN_ADDRESS !== undefined) {
       const withPort = (port) => r.out.replace(/^listen = .*$/m, `listen = "127.0.0.1:${port}"`);
       // As printed but for its port, which may be taken here: it runs with
       // the built-in address.
+      if (BUILT_IN_SITES.length > 0) {
+        const list = `\nweb_access = [\n${BUILT_IN_SITES.map((s) => `  ${JSON.stringify(s)},\n`).join("")}]\n`;
+        t.ok("the built-in sites as the list's values", r.out.includes(list), list, "absent");
+        const note = "\n# The entries below are built in; a list given here replaces them.\nweb_access = [";
+        t.ok("says they are built in and a list replaces them", r.out.includes(note), note, "absent");
+      }
       const asIs = await startServer("example-as-printed", BIN, withPort);
       const c0 = await get(asIs.port, "/client");
       t.eq("as printed: it starts and answers client", c0.status, 200);
+      t.eq(
+        "as printed: the web access",
+        JSON.stringify(JSON.parse(c0.body.toString("utf8")).webAccess),
+        JSON.stringify(BUILT_IN_SITES_NORMALIZED),
+      );
       const tg = await get(asIs.port, "/targets");
       t.eq(
         "as printed: targets",
@@ -858,7 +891,8 @@ test("client: the built-in single-mode settings, no address", async (t) => {
     title: D.client.title,
     knownSites: ["127.0.0.1"],
     skipPlugins: D.client.skip_plugins,
-    webAccess: [],
+    // A configuration without `web_access`: the built-in sites, if any.
+    webAccess: BUILT_IN_SITES_NORMALIZED,
     maskTypingDefault: D.client.mask_typing_default === true,
   });
   t.eq("HTTP status", r.status, 200);
@@ -881,7 +915,9 @@ test("the content security policy is exact on every response, with an empty list
     t.eq(`${label}: HTTP status`, r.status, status);
     t.eq(`${label}: Content-Security-Policy`, r.headers["content-security-policy"], want);
   };
-  for (const [name, p, want] of [["empty list", E, CSP_EMPTY], ["list", W, CSP_LISTED]]) {
+  // With built-in sites, a configuration allows none only with `web_access = []`.
+  const empty = BUILT_IN_SITES.length > 0 ? N : E;
+  for (const [name, p, want] of [["empty list", empty, CSP_EMPTY], ["list", W, CSP_LISTED]]) {
     check(`${name}: client page`, await get(p.port, "/ui/"), 200, want);
     check(`${name}: client`, await get(p.port, "/client"), 200, want);
     check(`${name}: targets`, await get(p.port, "/targets"), 200, want);
@@ -905,6 +941,41 @@ test("the content security policy is exact on every response, with an empty list
   t.eq("the dev origin is not in client", c.body.toString("utf8").includes("8741"), false);
   return obs.join("; ");
 });
+
+if (BUILT_IN_SITES.length > 0) {
+  test("built-in web access: used without the key, replaced by a list, even an empty one", async (t) => {
+    const obs = [];
+    const answer = async (p) => {
+      const c = await get(p.port, "/client");
+      return {
+        status: c.status,
+        list: JSON.stringify(JSON.parse(c.body.toString("utf8")).webAccess),
+        csp: c.headers["content-security-policy"],
+      };
+    };
+    const without = await answer(E);
+    t.eq("without the key: client status", without.status, 200);
+    t.eq("without the key: the built-in list", without.list, JSON.stringify(BUILT_IN_SITES_NORMALIZED));
+    t.eq("without the key: Content-Security-Policy", without.csp, CSP_BUILT_IN);
+    for (const entry of BUILT_IN_SITES_NORMALIZED) {
+      t.ok(`the header names ${entry}`, without.csp?.split(" ").includes(entry), entry, without.csp);
+    }
+    obs.push(`without the key: ${without.list}, CSP ${without.csp}`);
+    const none = await answer(N);
+    t.eq("web_access = []: client status", none.status, 200);
+    t.eq("web_access = []: no site", none.list, "[]");
+    t.eq("web_access = []: Content-Security-Policy", none.csp, CSP_EMPTY);
+    obs.push(`web_access = []: ${none.list}, CSP ${none.csp}`);
+    const listed = await answer(W);
+    t.eq(
+      "a list of its own replaces the built-in one",
+      listed.list,
+      '["https://example.org/","https://api.example.org:8443/v1/"]',
+    );
+    obs.push(`a list of its own: ${listed.list}`);
+    return obs.join("; ");
+  });
+}
 
 test("targets: the one MUD only", async (t) => {
   const r = await get(E.port, "/targets");
@@ -958,6 +1029,9 @@ async function main() {
       `web_access = ["https://example.org", "https://Api.Example.org:8443/v1/"]\n` +
       `dev_connect_src = ["http://127.0.0.1:8741/"]\n${single(port)}`,
   );
+  if (BUILT_IN_SITES.length > 0) {
+    N = await startServer("no-web-access", BIN, (port) => `web_access = []\n${single(port)}`);
+  }
   S = await startServer(
     "static",
     STATIC_BIN,

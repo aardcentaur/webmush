@@ -141,7 +141,7 @@ export function portOf(address) {
  *   dir: string,
  *   distro: "debian" | "rhel",
  *   client: { target: string, title: string, listen: string, address: string,
- *     maxConnections?: number },
+ *     maxConnections?: number, webAccess?: string[] },
  *   program: { file: string, platform: string, license: string },
  *   limits: ReturnType<typeof relayDefaults>,
  * }} Service
@@ -231,11 +231,20 @@ const serviceOf = (names) => names.unit.replace(/\.service$/, "");
  * the client's target, world, title and plugin list built in; this file
  * gives where it listens, the public origin, the proxy in front, the
  * limits, and the MUD's address, written out even when the program has the
- * same one built in, so the file says where the MUD is.
+ * same one built in, so the file says where the MUD is. The sites scripts
+ * may request (the rules' `proxy.webAccess`) are written out the same way,
+ * as a top-level `web_access`, when the rules list any.
  * @param {Service} r
  */
 export function configText(r) {
   const c = r.client;
+  const webAccess =
+    c.webAccess === undefined || c.webAccess.length === 0
+      ? []
+      : [
+          "# Sites that scripts may request with socket.http and ssl.https.",
+          `web_access = [${c.webAccess.map(str).join(", ")}]`,
+        ];
   // The program tells each client the address its connection reached unless
   // told not to, and warns at start of a target at a private address.
   const mudAddress = onThisMachine(c.address)
@@ -265,6 +274,7 @@ export function configText(r) {
     "# Connections from one browser address as nginx reports it; people behind one router share it.",
     `max_connections_per_client = ${r.limits.maxConnectionsPerClient}`,
     ...mudAddress,
+    ...webAccess,
     "",
     "# The MUD's host and telnet port.",
     `[targets.${c.target}]`,

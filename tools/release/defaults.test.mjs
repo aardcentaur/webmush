@@ -126,6 +126,38 @@ test("the relay section carries the rules' listen, and their MUD address when gi
   );
 });
 
+test("the relay section lists the rules' web access as written, and only when there is any", () => {
+  const rules = JSON.parse(readFileSync(path.join(TESTDATA, "rules.json"), "utf8"));
+  const without = defaultsToml(rules, FACTS, "r.json");
+  assert.doesNotMatch(without, /web_access/);
+  assert.equal(
+    defaultsToml({ ...rules, proxy: { ...rules.proxy, webAccess: [] } }, FACTS, "r.json"),
+    without,
+  );
+  const sites = ["HTTPS://Raw.GitHubUserContent.com/owner/repo/", "https://api.example.org/status"];
+  const text = defaultsToml(
+    { ...rules, proxy: { ...rules.proxy, webAccess: sites } },
+    FACTS,
+    "r.json",
+  );
+  assert.match(
+    text,
+    /\n\[relay\]\nlisten = "127\.0\.0\.1:8799"\nweb_access = \["HTTPS:\/\/Raw\.GitHubUserContent\.com\/owner\/repo\/", "https:\/\/api\.example\.org\/status"\]\n$/,
+  );
+  assert.deepEqual(readDefaults(text).relay, { listen: "127.0.0.1:8799", web_access: sites });
+  assert.equal(text.slice(0, text.indexOf("web_access")), without);
+  // An entry the relay would refuse stops it, naming the entry.
+  assert.throws(
+    () =>
+      defaultsToml(
+        { ...rules, proxy: { ...rules.proxy, webAccess: ["https://localhost/"] } },
+        FACTS,
+        "r.json",
+      ),
+    /r\.json: "proxy\.webAccess": "https:\/\/localhost\/" is localhost/,
+  );
+});
+
 test("the test build's defaults file is the one the generator makes from its rules", () => {
   const rulesFile = path.join(TESTDATA, "rules.json");
   const rules = JSON.parse(readFileSync(rulesFile, "utf8"));

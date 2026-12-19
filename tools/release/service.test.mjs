@@ -278,6 +278,53 @@ test("a MUD elsewhere (--mud): its address in the configuration, no loopback-onl
   }
 });
 
+test("the rules' web access: listed in the configuration, checked in the answer, nothing else changed", () => {
+  const plain = setUp();
+  const listed = setUp();
+  try {
+    const sites = ["https://raw.example.org/owner/repo/", "https://api.example.org/status"];
+    writeRules(path.join(listed.dir, "rules.json"), { proxy: { ...PROXY, webAccess: sites } });
+    const ctx = { platform: "linux", osRelease: DEBIAN };
+    const a = service(plain, ARGS, ctx);
+    assert.equal(a.status, 0, a.stdout + a.stderr);
+    const b = service(listed, ARGS, ctx);
+    assert.equal(b.status, 0, b.stdout + b.stderr);
+    assert.match(
+      b.stdout,
+      /"webAccess":\["https:\/\/raw\.example\.org\/owner\/repo\/","https:\/\/api\.example\.org\/status"\]/,
+    );
+    assert.match(a.stdout, /"webAccess":\[\]/);
+    const out = (t) => path.join(t.dir, "dist/service/mine");
+    const program = `webmush-testmud-${NATIVE}`;
+    assert.deepEqual(walk(out(listed)), FOLDER(program));
+    const config = (t) => readFileSync(path.join(out(t), "webmush-testmud.toml"), "utf8");
+    const line = `web_access = ["${sites[0]}", "${sites[1]}"]`;
+    assert.ok(config(listed).includes(`\n${line}\n`), config(listed));
+    assert.ok(config(listed).indexOf(line) < config(listed).indexOf("[targets."));
+    assert.doesNotMatch(config(plain), /web_access/);
+    assert.equal(
+      config(listed)
+        .split("\n")
+        .filter((l) => l !== line && !l.startsWith("# Sites that scripts may request"))
+        .join("\n"),
+      config(plain),
+    );
+    // The stand-in program is built in each test's own folder, so it is left out.
+    const same = FOLDER(program).filter(
+      (f) => ![program, "webmush-testmud.toml", "SHA256SUMS"].includes(f),
+    );
+    for (const f of same) {
+      assert.ok(
+        readFileSync(path.join(out(listed), f)).equals(readFileSync(path.join(out(plain), f))),
+        f,
+      );
+    }
+  } finally {
+    rmSync(plain.dir, { recursive: true, force: true });
+    rmSync(listed.dir, { recursive: true, force: true });
+  }
+});
+
 test("what stops it before anything is built: no family known, no MUD address, a folder not its own", () => {
   const t = setUp();
   try {
@@ -394,10 +441,19 @@ test("the configuration check moves only the port and the origin", () => {
     knownSites: [HOST],
     skipPlugins: ["Skipped.xml"],
     maskTypingDefault: false,
+    webAccess: [],
   });
   assert.equal(
     expectedClient({ ...client, mask_typing_default: true }, HOST).maskTypingDefault,
     true,
+  );
+  // The sites scripts may request, as the program normalizes them.
+  assert.deepEqual(
+    expectedClient(client, HOST, [
+      "HTTPS://Raw.GitHubUserContent.com/owner/repo/",
+      "https://api.example.org/status",
+    ]).webAccess,
+    ["https://raw.githubusercontent.com/owner/repo/", "https://api.example.org/status"],
   );
 });
 

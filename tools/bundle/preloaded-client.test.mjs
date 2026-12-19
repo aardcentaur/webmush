@@ -25,6 +25,7 @@ import {
   externalLists,
   hostOf,
   iconFor,
+  missingWebAccess,
   PLAIN_ICON_LINK,
   withIconLink,
 } from "./preloaded-client.mjs";
@@ -141,6 +142,65 @@ test("the MUD's address comes from the player's own configuration when it names 
     const again = ensureConfig(file, player, CLIENT, PROXY, "testclient");
     assert.equal(again.made, false);
     assert.equal(readFileSync(file, "utf8"), "# the player's edits\n");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("web access: written as a top-level list only when the rules give one, before any table", () => {
+  const plain = clientConfig({ ...CONFIG, address: "game.example.net:23" }, "testclient");
+  assert.doesNotMatch(plain, /web_access/);
+  assert.equal(
+    clientConfig({ ...CONFIG, address: "game.example.net:23", webAccess: [] }, "testclient"),
+    plain,
+  );
+  const sites = ["HTTPS://Raw.GitHubUserContent.com/owner/repo/", "https://api.example.org/status"];
+  const text = clientConfig(
+    { ...CONFIG, address: "game.example.net:23", webAccess: sites },
+    "testclient",
+  );
+  assert.match(
+    text,
+    /^web_access = \["HTTPS:\/\/Raw\.GitHubUserContent\.com\/owner\/repo\/", "https:\/\/api\.example\.org\/status"\]$/m,
+  );
+  assert.ok(text.indexOf("web_access") < text.indexOf("[targets."));
+  // Apart from the list and its comment, the text is the one without it.
+  const without = text
+    .split("\n")
+    .filter((l) => !/^web_access =|^# Sites that scripts may request/.test(l))
+    .join("\n");
+  assert.equal(without, plain);
+});
+
+test("web access: an existing configuration is left alone, and the entries it lacks are named", () => {
+  const root = setup();
+  try {
+    const player = path.join(root, "player.toml");
+    const file = path.join(root, "client.toml");
+    const sites = ["https://a.example.org/", "https://b.example.org/x"];
+    const proxy = { ...PROXY, address: "game.example.net:23", webAccess: sites };
+    const made = ensureConfig(file, player, CLIENT, proxy, "testclient");
+    assert.equal(made.made, true);
+    assert.deepEqual(made.lacking, []);
+    assert.match(readFileSync(file, "utf8"), /^web_access = \["https:\/\/a\.example\.org\/", /m);
+    // Made from the rules, it lacks nothing.
+    assert.deepEqual(ensureConfig(file, player, CLIENT, proxy, "testclient").lacking, []);
+    const older = made.text.replace(
+      /^web_access = .*\n/m,
+      'web_access = ["https://b.example.org/x"]\n',
+    );
+    writeFileSync(file, older);
+    const again = ensureConfig(file, player, CLIENT, proxy, "testclient");
+    assert.equal(again.made, false);
+    assert.deepEqual(again.lacking, ["https://a.example.org/"]);
+    assert.equal(readFileSync(file, "utf8"), older, "never rewritten");
+    // Exact strings: an entry written another way counts as missing.
+    assert.deepEqual(missingWebAccess('web_access = ["HTTPS://A.example.org/"]\n', sites), sites);
+    assert.deepEqual(missingWebAccess('listen = "127.0.0.1:1"\n', sites), sites);
+    assert.deepEqual(missingWebAccess('web_access = ["HTTPS:"]\n', sites), []);
+    assert.deepEqual(missingWebAccess("", undefined), []);
+    assert.deepEqual(missingWebAccess("", []), []);
+    assert.deepEqual(missingWebAccess("listen =\n", sites), []);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -1210,4 +1270,31 @@ test("each list of outside sources has its own folder of sources", () => {
   assert.deepEqual(own, [
     { list: path.join(repo, "external.json"), folder: path.join(repo, "external") },
   ]);
+});
+
+test("web access: the build says so when an existing configuration lacks the rules' entries", () => {
+  const root = setupPlain({}, { webAccess: ["https://api.example.org/status"] });
+  try {
+    const first = run(root);
+    assert.equal(first.status, 0, first.stderr + first.stdout);
+    const file = path.join(root, "client.toml");
+    assert.match(
+      readFileSync(file, "utf8"),
+      /^web_access = \["https:\/\/api\.example\.org\/status"\]$/m,
+    );
+    assert.doesNotMatch(first.stdout, /web_access does not list/);
+    const mine = readFileSync(file, "utf8").replace(/^web_access = .*\n/m, "");
+    writeFileSync(file, mine);
+    const r = run(root);
+    assert.equal(r.status, 0, r.stderr + r.stdout);
+    const lines = r.stdout.split("\n").filter((l) => l.includes("web_access does not list"));
+    assert.equal(lines.length, 1, r.stdout);
+    assert.match(
+      lines[0],
+      /^testclient: .*client\.toml was left as it is and its web_access does not list "https:\/\/api\.example\.org\/status", which the rules list;/,
+    );
+    assert.equal(readFileSync(file, "utf8"), mine);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

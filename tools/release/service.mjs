@@ -59,7 +59,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { gunzipSync } from "node:zlib";
-import { loadRules } from "../bundle/rules.mjs";
+import { loadRules, normalizeWebAccess } from "../bundle/rules.mjs";
 import { readDefaults } from "./defaults.mjs";
 import {
   buildEnv,
@@ -318,12 +318,14 @@ export function checkCopy(text, port) {
 
 /**
  * What the program's `client` answer must be for this service: its
- * built-in settings (from the defaults file it was built with), and the
- * host name as the one known site.
+ * built-in settings (from the defaults file it was built with), the host
+ * name as the one known site, and the sites scripts may request as the
+ * program normalizes them (none when `webAccess` is not given).
  * @param {any} client the defaults file's [client] section
  * @param {string} host
+ * @param {string[]} [webAccess] the configuration's `web_access`, as written
  */
-export function expectedClient(client, host) {
+export function expectedClient(client, host, webAccess = []) {
   return {
     mode: "single",
     target: client.target,
@@ -332,6 +334,7 @@ export function expectedClient(client, host) {
     knownSites: [host],
     skipPlugins: client.skip_plugins,
     maskTypingDefault: client.mask_typing_default === true,
+    webAccess: normalizeWebAccess(webAccess),
   };
 }
 
@@ -533,6 +536,7 @@ export async function main(argv, ctx = {}) {
         ...(rules.proxy?.maxConnections === undefined
           ? {}
           : { maxConnections: rules.proxy.maxConnections }),
+        ...(rules.proxy?.webAccess === undefined ? {} : { webAccess: rules.proxy.webAccess }),
       },
       program: { file: path.basename(made.file), platform: made.platform, license },
       limits: relayDefaults(root),
@@ -545,7 +549,7 @@ export async function main(argv, ctx = {}) {
     const checked = await checkProgram(root, native, config, web, stage);
     for (const line of checked.log.split("\n")) console.log(`  program: ${line}`);
     for (const line of checked.served) console.log(`  served: ${line}`);
-    const want = expectedClient(defaults.client, host);
+    const want = expectedClient(defaults.client, host, service.client.webAccess);
     let answer;
     try {
       answer = JSON.parse(checked.client.body);

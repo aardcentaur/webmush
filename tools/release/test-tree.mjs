@@ -170,7 +170,9 @@ export function inventTree(dir) {
       'const port = Number(/:([0-9]+)$/.exec(get(text, "listen"))[1]);',
       "const client = { mode: 'single', target: get(DEFAULTS, 'target'), world: get(DEFAULTS, 'world'),",
       "  title: get(DEFAULTS, 'title'), knownSites: get(text, 'known_sites'),",
-      "  skipPlugins: get(DEFAULTS, 'skip_plugins'), maskTypingDefault: get(DEFAULTS, 'mask_typing_default') };",
+      "  skipPlugins: get(DEFAULTS, 'skip_plugins'), maskTypingDefault: get(DEFAULTS, 'mask_typing_default'),",
+      // The real program normalizes the entries; the stand-in gives them as written.
+      "  webAccess: /^web_access = /m.test(text) ? get(text, 'web_access') : [] };",
       "const files = new Map();",
       "const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) {",
       "  const p = path.join(d, e.name); if (e.isDirectory()) walk(p);",

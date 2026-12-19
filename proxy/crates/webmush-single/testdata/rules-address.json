@@ -7,5 +7,9 @@
     "skipPlugins": ["Skipped_Plugin.xml", "Other Plugin.xml"],
     "maskTypingDefault": true
   },
-  "proxy": { "listen": "127.0.0.1:8798", "address": "127.0.0.1:4000" }
+  "proxy": {
+    "listen": "127.0.0.1:8798",
+    "address": "127.0.0.1:4000",
+    "webAccess": ["HTTPS://Raw.GitHubUserContent.com/owner/repo/", "https://api.example.org/status"]
+  }
 }

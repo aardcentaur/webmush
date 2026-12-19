@@ -24,8 +24,9 @@ SINGLE_TESTDATA := crates/webmush-single/testdata
 
 # It is built a second time as the other kind, WebMUSH itself under its own
 # license (rules with "aboutLead", a folder with no license text of a whole),
-# from a defaults file that also has a built-in MUD address and a loopback
-# listening address, so that running it with no arguments is checked too.
+# from a defaults file that also has a built-in MUD address, a loopback
+# listening address and sites scripts may request, so that running it with
+# no arguments, and the built-in sites, are checked too.
 # That build has a target folder of its own, so the two builds do not
 # replace each other's binary.
 ADDRESS_TARGET := target/with-address

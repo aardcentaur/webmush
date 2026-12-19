@@ -206,6 +206,26 @@ test("the configuration's text, whole, for Midgaard's rules", () => {
   );
 });
 
+test("the sites scripts may request: a top-level web_access when the rules list any, else nothing", () => {
+  const plain = configText(service());
+  assert.doesNotMatch(plain, /web_access/);
+  assert.equal(configText(service({ client: { ...service().client, webAccess: [] } })), plain);
+  const sites = ["HTTPS://Raw.GitHubUserContent.com/owner/repo/", "https://api.example.org/status"];
+  const text = configText(service({ client: { ...service().client, webAccess: sites } }));
+  // As the rules write them; the program normalizes them.
+  assert.match(
+    text,
+    /\nsend_mud_address = false\n# Sites that scripts may request with socket\.http and ssl\.https\.\nweb_access = \["HTTPS:\/\/Raw\.GitHubUserContent\.com\/owner\/repo\/", "https:\/\/api\.example\.org\/status"\]\n\n# The MUD's host and telnet port\.\n/,
+  );
+  assert.equal(tomlKeys(text).get("web_access"), JSON.stringify(sites).replace(",", ", "));
+  assert.deepEqual(
+    text.split("\n").filter((l) => !/^web_access = |^# Sites that scripts may request/.test(l)),
+    plain.split("\n"),
+  );
+  // A key the program reads.
+  assert.ok(rustFields(CONFIG_RS, "RawConfig").includes("web_access"));
+});
+
 test("clients are not told the address of a MUD on the server itself; of one elsewhere they are", () => {
   assert.equal(RULES.proxy.address, "127.0.0.1:4000");
   assert.match(

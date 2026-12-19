@@ -75,7 +75,7 @@
 //       from the folder the rules file is in to an .ico, .png or .svg file,
 //       or an absolute one). A file
 //       with "client" has exactly one of "edition" and "aboutLead".
-//   "proxy": { "listen", "address", "maxConnections" }
+//   "proxy": { "listen", "address", "maxConnections", "webAccess" }
 //       the relay: where it listens, the MUD's host and telnet port (when
 //       absent, the configuration is made with PLACEHOLDER_ADDRESS for the
 //       player to replace), and how many players the MUD accepts at once
@@ -84,6 +84,12 @@
 //       built in; with an address it needs no configuration file for it,
 //       and with a loopback "listen" as well it runs with no configuration
 //       at all, for the machine it is on only.
+//       "webAccess" (optional) lists the HTTPS sites scripts may request,
+//       each entry as the relay's `web_access` takes it and checked by the
+//       same rules (see webAccessEntryProblem). The configurations the
+//       tools make list them as `web_access`, written as given here (the
+//       relay normalizes them), and the single-MUD binary has them built in.
+//       An absent or empty list allows no site.
 //
 // A base file has none of "base", "edition", "aboutLead", "client" and
 // "proxy". Two kinds of path: paths on disk ("installer", "folder",
@@ -145,7 +151,7 @@ const CLIENT = {
   optional: ["newWorld", "icon"],
 };
 const NEW_WORLD = { required: ["name", "id"], optional: ["encoding"] };
-const PROXY = { required: ["listen"], optional: ["address", "maxConnections"] };
+const PROXY = { required: ["listen"], optional: ["address", "maxConnections", "webAccess"] };
 
 /** Unknown and missing keys of `obj`, as problems naming `where`. */
 function keyProblems(obj, { required, optional }, where) {
@@ -338,6 +344,132 @@ export function iconProblem(rules, rulesName) {
   return null;
 }
 
+/** The `web_access` entry that allows every HTTPS site, as `connect-src` writes it. */
+export const ANY_HTTPS_SITE = "https:";
+
+const IPV4_OCTET = "(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])";
+const IPV4 = new RegExp(`^${IPV4_OCTET}(?:\\.${IPV4_OCTET}){3}$`);
+
+// The last label must start with a letter, so a numeric form such as
+// `2130706433` or `0x7f.1` that a browser reads as an address is refused.
+function isDnsName(host) {
+  if (host.length > 253) return false;
+  const labels = host.split(".");
+  return (
+    labels.every((l) => /^[a-z0-9-]{1,63}$/.test(l) && !l.startsWith("-") && !l.endsWith("-")) &&
+    /^[a-z]/.test(labels[labels.length - 1])
+  );
+}
+
+/**
+ * One `web_access` entry other than ANY_HTTPS_SITE, checked as the relay
+ * checks it: `{ entry }`, the form the relay writes into the
+ * Content-Security-Policy header (scheme and host in lower case, the
+ * default port left out, "/" for an empty path), or `{ problem }`, the
+ * reason the relay gives for refusing it, worded as the relay words it.
+ * @param {string} s
+ * @returns {{ entry: string } | { problem: string }}
+ */
+function checkWebAccessEntry(s) {
+  const bad = (problem) => ({ problem });
+  if (/\p{White_Space}/u.test(s)) return bad("has whitespace");
+  if (s.includes(",") || s.includes(";")) return bad("has a comma or semicolon");
+  if (s.includes('"') || s.includes("'")) return bad("has a quote");
+  if (/[^\x20-\x7e]/.test(s)) return bad("has a character that is not printable ASCII");
+  if (s.includes("\\")) return bad("has a backslash");
+  if (s.length < 8 || s.slice(0, 8).toLowerCase() !== "https://") {
+    return bad("does not start with https://");
+  }
+  const rest = s.slice(8);
+  if (rest.includes("?")) return bad("has a query");
+  if (rest.includes("#")) return bad("has a fragment");
+  const slash = rest.indexOf("/");
+  const authority = slash < 0 ? rest : rest.slice(0, slash);
+  const tail = slash < 0 ? "" : rest.slice(slash);
+  if (authority.includes("@")) return bad("has credentials");
+  if (authority.startsWith("[")) return bad("is an IP address, not a host name");
+  const colon = authority.indexOf(":");
+  const rawHost = colon < 0 ? authority : authority.slice(0, colon);
+  if (rawHost === "") return bad("has no host");
+  let port = null;
+  if (colon >= 0) {
+    const p = authority.slice(colon + 1);
+    const n = Number(p);
+    if (!/^[0-9]+$/.test(p) || n < 1 || n > 65535) {
+      return bad("has a port that is not a number from 1 to 65535");
+    }
+    port = n === 443 ? null : n;
+  }
+  const host = rawHost.toLowerCase();
+  if (IPV4.test(host)) return bad("is an IP address, not a host name");
+  if (host === "localhost" || host.endsWith(".localhost")) return bad("is localhost");
+  if (!isDnsName(host)) return bad("does not have a host name in it");
+  return { entry: `https://${host}${port === null ? "" : `:${port}`}${tail || "/"}` };
+}
+
+/**
+ * Why the relay would refuse one `web_access` entry, worded as the relay
+ * words it ("does not start with https://", "is localhost", ...), or null
+ * when it takes it. The relay takes an HTTPS address with a host name (not
+ * an IP address or localhost), an optional port from 1 to 65535 and a path,
+ * and nothing else: no whitespace, comma, semicolon, quote, backslash,
+ * character outside printable ASCII, query, fragment or credentials. The
+ * entry ANY_HTTPS_SITE, in any case, allows every HTTPS site.
+ * @param {unknown} s
+ * @returns {string | null}
+ */
+export function webAccessEntryProblem(s) {
+  if (typeof s !== "string") return "is not text";
+  if (s.toLowerCase() === ANY_HTTPS_SITE) return null;
+  const r = checkWebAccessEntry(s);
+  return "problem" in r ? r.problem : null;
+}
+
+/**
+ * A `web_access` list as the relay holds it once checked: each entry
+ * normalized (see checkWebAccessEntry), duplicates dropped keeping the
+ * first, and ANY_HTTPS_SITE alone when the list has it. Throws on an entry
+ * the relay refuses.
+ * @param {string[]} list
+ * @returns {string[]}
+ */
+export function normalizeWebAccess(list) {
+  const out = [];
+  let any = false;
+  for (const s of list) {
+    if (s.toLowerCase() === ANY_HTTPS_SITE) {
+      any = true;
+      continue;
+    }
+    const r = checkWebAccessEntry(s);
+    if ("problem" in r) throw new Error(`web_access: ${str(s)} ${r.problem}`);
+    if (!out.includes(r.entry)) out.push(r.entry);
+  }
+  return any ? [ANY_HTTPS_SITE] : out;
+}
+
+/**
+ * What is wrong with the rules' `proxy.webAccess`, one message per bad
+ * entry, each naming the rules file, the key, the entry and the reason;
+ * empty when it is absent or every entry is one the relay takes.
+ * @param {unknown} list
+ * @param {string} rulesName
+ * @returns {string[]}
+ */
+export function webAccessProblems(list, rulesName) {
+  if (list === undefined) return [];
+  const where = `${rulesName}: "proxy.webAccess"`;
+  if (!Array.isArray(list)) {
+    return [`${where} must be a list of HTTPS addresses, not ${str(list)}`];
+  }
+  const out = [];
+  for (const s of list) {
+    const why = webAccessEntryProblem(s);
+    if (why !== null) out.push(`${where}: ${str(s)} ${why}`);
+  }
+  return out;
+}
+
 /** Problems with one layer. */
 function layerProblems(layer, i, name) {
   const where = `${name}: layers[${i}]${text(layer?.name) ? ` (${str(layer.name)})` : ""}`;
@@ -524,6 +656,7 @@ export function rulesProblems(rules, name = "the rules file", opts = {}) {
       }
       const max = maxConnectionsProblem(p.maxConnections);
       if (max !== null) out.push(`${max} in ${name}`);
+      out.push(...webAccessProblems(p.webAccess, name));
     }
     if (c === undefined) out.push(`${name} has "proxy" and no "client"`);
   }

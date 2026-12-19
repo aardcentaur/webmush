@@ -9,12 +9,15 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { layBundle, noticeEntries } from "./layers.mjs";
 import {
+  ANY_HTTPS_SITE,
   inputProblems,
   loadRules,
   mergeRules,
+  normalizeWebAccess,
   PLACEHOLDER_ADDRESS,
   readSources,
   rulesProblems,
+  webAccessEntryProblem,
 } from "./rules.mjs";
 import { git, inventedLayers, pinInputs, put } from "./test-layers.mjs";
 
@@ -434,4 +437,171 @@ test("an input must be a clean git checkout of the commit its list pins", () => 
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+// The relay's own check of `web_access` (proxy/crates/webmush-wire/src/
+// web_access.rs) and the rules file's must agree. The cases below are the
+// relay's test cases; the last test reads them from the relay's source too,
+// so that a case added there and not here fails.
+const WEB_ACCESS_RS = path.join(ROOT, "proxy/crates/webmush-wire/src/web_access.rs");
+
+/** Entries the relay refuses, and the reason it gives. */
+const REFUSED = [
+  ["http://example.org/", "does not start with https://"],
+  ["example.org/", "does not start with https://"],
+  ["", "does not start with https://"],
+  ["https:/", "does not start with https://"],
+  ["https://", "has no host"],
+  ["https://*", "does not have a host name in it"],
+  ["*", "does not start with https://"],
+  ["https://127.0.0.1/", "is an IP address, not a host name"],
+  ["https://[::1]/", "is an IP address, not a host name"],
+  ["https://[::1]:8443/x", "is an IP address, not a host name"],
+  ["https://2130706433/", "does not have a host name in it"],
+  ["https://0x7f.1/", "does not have a host name in it"],
+  ["https://localhost/", "is localhost"],
+  ["https://LOCALHOST:8443/", "is localhost"],
+  ["https://app.localhost/", "is localhost"],
+  ["https://exa_mple.org/", "does not have a host name in it"],
+  ["https://*.example.org/", "does not have a host name in it"],
+  ["https://example..org/", "does not have a host name in it"],
+  ["https://example.org./", "does not have a host name in it"],
+  ["https://-a.example.org/", "does not have a host name in it"],
+  ["https:///path", "has no host"],
+  ["https://user@example.org/", "has credentials"],
+  ["https://user:pw@example.org/", "has credentials"],
+  ["https://example.org/?a=1", "has a query"],
+  ["https://example.org?a=1", "has a query"],
+  ["https://example.org/#top", "has a fragment"],
+  ["https://example.org:/", "has a port that is not a number"],
+  ["https://example.org:0/", "has a port that is not a number"],
+  ["https://example.org:99999/", "has a port that is not a number"],
+  ["https://example.org:+80/", "has a port that is not a number"],
+  ["https://example.org:*/", "has a port that is not a number"],
+  ["https://example.org/a b", "has whitespace"],
+  [" https://example.org/", "has whitespace"],
+  ["https://example.org/a,b", "has a comma or semicolon"],
+  ["https://example.org/a;b", "has a comma or semicolon"],
+  ['https://example.org/a"b', "has a quote"],
+  ["https://example.org/a'b", "has a quote"],
+  ["https://example.org/é", "not printable ASCII"],
+  ["https://exämple.org/", "not printable ASCII"],
+  ["https://example.org/\u007f", "not printable ASCII"],
+  ["https://example.org/a\\b", "has a backslash"],
+];
+
+/** The relay's shortened reasons, as it expands them. */
+const expand = (why) =>
+  ({
+    "not printable ASCII": "has a character that is not printable ASCII",
+    "has a port that is not a number": "has a port that is not a number from 1 to 65535",
+  })[why] ?? why;
+
+/** Entries the relay takes, and the list it makes of them. */
+const ACCEPTED = [
+  "HTTPS://Raw.GitHubUserContent.com/Owner/Repo/",
+  "https://example.org",
+  "https://Example.org/",
+  "https://example.org:8443/x",
+  "https://api.example.org/v1/exact",
+  "https://example.org:443/",
+];
+const ACCEPTED_LIST = [
+  "https://raw.githubusercontent.com/Owner/Repo/",
+  "https://example.org/",
+  "https://example.org:8443/x",
+  "https://api.example.org/v1/exact",
+];
+
+test("web access entries: each one the relay refuses is refused, with the relay's reason", () => {
+  for (const [entry, why] of REFUSED) {
+    assert.equal(webAccessEntryProblem(entry), expand(why), JSON.stringify(entry));
+    assert.throws(
+      () => normalizeWebAccess([entry]),
+      { message: `web_access: ${JSON.stringify(entry)} ${expand(why)}` },
+      JSON.stringify(entry),
+    );
+  }
+  assert.equal(webAccessEntryProblem(1), "is not text");
+});
+
+test("web access entries: the relay's accepted entries are taken and normalized as it does", () => {
+  for (const entry of ACCEPTED) assert.equal(webAccessEntryProblem(entry), null, entry);
+  assert.deepEqual(normalizeWebAccess(ACCEPTED), ACCEPTED_LIST);
+  assert.deepEqual(normalizeWebAccess([]), []);
+  // "https:" alone allows every site and replaces the rest.
+  assert.equal(webAccessEntryProblem("https:"), null);
+  assert.equal(webAccessEntryProblem("HTTPS:"), null);
+  assert.deepEqual(normalizeWebAccess(["https:"]), [ANY_HTTPS_SITE]);
+  assert.deepEqual(normalizeWebAccess(["https://a.org/", "HTTPS:", "https://b.org/"]), ["https:"]);
+  assert.throws(
+    () => normalizeWebAccess(["https:", "http://b.org/"]),
+    /^Error: web_access: "http:\/\/b\.org\/" /,
+  );
+  // Duplicates are dropped, keeping the first.
+  assert.deepEqual(
+    normalizeWebAccess(["https://b.org/", "https://a.org/", "HTTPS://B.ORG", "https://a.org/"]),
+    ["https://b.org/", "https://a.org/"],
+  );
+});
+
+test("proxy.webAccess in a rules file: optional, a list, each bad entry named with its reason", () => {
+  const ok = full();
+  ok.proxy.webAccess = [...ACCEPTED, "https:"];
+  assert.deepEqual(rulesProblems(ok, "r.json"), []);
+  const empty = full();
+  empty.proxy.webAccess = [];
+  assert.deepEqual(rulesProblems(empty, "r.json"), []);
+  const bad = full();
+  bad.proxy.webAccess = ["https://example.org/", "http://example.org/", "https://localhost/", 7];
+  assert.deepEqual(rulesProblems(bad, "r.json"), [
+    'r.json: "proxy.webAccess": "http://example.org/" does not start with https://',
+    'r.json: "proxy.webAccess": "https://localhost/" is localhost',
+    'r.json: "proxy.webAccess": 7 is not text',
+  ]);
+  const notList = full();
+  notList.proxy.webAccess = "https://example.org/";
+  assert.deepEqual(rulesProblems(notList, "r.json"), [
+    'r.json: "proxy.webAccess" must be a list of HTTPS addresses, not "https://example.org/"',
+  ]);
+  // Read from a file, a bad entry stops loadRules, naming the file.
+  const dir = mkdtempSync(path.join(tmpdir(), "webmush-rules-"));
+  try {
+    const { base: _b, ...own } = bad;
+    own.layers = [];
+    own.notices = [];
+    writeFileSync(path.join(dir, "mine.json"), JSON.stringify(own));
+    assert.throws(
+      () => loadRules(path.join(dir, "mine.json"), { name: "mine.json" }),
+      /mine\.json: "proxy\.webAccess": "http:\/\/example\.org\/" does not start with https:\/\//,
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+/** A Rust string literal's value: its escapes `\"`, `\\` and `\u{..}` undone. */
+const rustString = (s) =>
+  s.replace(/\\(u\{([0-9a-fA-F]+)\}|.)/g, (_, e, hex) =>
+    hex !== undefined ? String.fromCodePoint(parseInt(hex, 16)) : e,
+  );
+
+test("the cases above are the relay's own test cases, read from its source", () => {
+  const src = readFileSync(WEB_ACCESS_RS, "utf8");
+  const refusals =
+    /fn refusals_name_the_entry_and_the_reason\(\) \{[\s\S]*?let cases = \[([\s\S]*?)\n\s*\];/.exec(
+      src,
+    );
+  assert.ok(refusals, "the relay's refusal cases were not found");
+  const pairs = [
+    ...refusals[1].matchAll(/\(\s*"((?:[^"\\]|\\.)*)",\s*"((?:[^"\\]|\\.)*)",?\s*\)/g),
+  ].map((m) => [rustString(m[1]), rustString(m[2])]);
+  assert.ok(pairs.length > 30, `only ${pairs.length} cases read`);
+  assert.deepEqual(pairs, REFUSED);
+  const normalized =
+    /fn entries_are_normalised\(\) \{[\s\S]*?r#"([\s\S]*?)"#[\s\S]*?vec!\[([\s\S]*?)\]/.exec(src);
+  assert.ok(normalized, "the relay's normalization case was not found");
+  const strings = (t) => [...t.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => rustString(m[1]));
+  assert.deepEqual(strings(normalized[1]), ACCEPTED);
+  assert.deepEqual(strings(normalized[2]), ACCEPTED_LIST);
 });

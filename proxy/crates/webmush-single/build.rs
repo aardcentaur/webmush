@@ -31,6 +31,11 @@
 //! build's. It also stops on a defaults file with an unknown key or a value
 //! of the wrong kind, and on a built-in MUD address (`[relay] address`) that
 //! is the example configuration's placeholder.
+//!
+//! `[relay] web_access`, when present, is the list of sites scripts may
+//! request that the binary has built in, as the rules file gives them;
+//! absent means none. The relay checks and normalizes the entries when it
+//! reads its configuration, as it does a configuration file's.
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -154,7 +159,7 @@ const KEYS: &[(&str, &[&str])] = &[
             "mask_typing_default",
         ],
     ),
-    ("relay", &["listen", "address"]),
+    ("relay", &["listen", "address", "web_access"]),
 ];
 
 /// The `[binary]` keys only a named edition has, all or none of them.
@@ -193,6 +198,14 @@ struct Defaults {
     mask_typing_default: bool,
     listen: String,
     address: Option<String>,
+    web_access: Vec<String>,
+}
+
+/// The `[relay]` section, checked.
+struct Relay {
+    listen: String,
+    address: Option<String>,
+    web_access: Vec<String>,
 }
 
 /// Whether `s` is a `host:port` address, as the rules file's check has it:
@@ -202,13 +215,10 @@ fn host_and_port(s: &str) -> bool {
         .is_some_and(|(host, port)| !host.is_empty() && port.parse::<u16>().is_ok())
 }
 
-/// The `[relay]` section: where the relay listens, and the MUD's address
-/// when the rules give one (never the example's placeholder).
-fn read_relay(
-    relay: &toml::Table,
-    placeholder_address: &str,
-    file: &Path,
-) -> (String, Option<String>) {
+/// The `[relay]` section: where the relay listens, the MUD's address when
+/// the rules give one (never the example's placeholder), and the sites
+/// scripts may request (empty when absent).
+fn read_relay(relay: &toml::Table, placeholder_address: &str, file: &Path) -> Relay {
     let listen = relay
         .get("listen")
         .and_then(toml::Value::as_str)
@@ -237,7 +247,24 @@ fn read_relay(
         );
         a.to_string()
     });
-    (listen, address)
+    let web_access = relay.get("web_access").map_or_else(Vec::new, |v| {
+        v.as_array()
+            .unwrap_or_else(|| panic!("{}: relay.web_access must be a list", file.display()))
+            .iter()
+            .map(|e| {
+                e.as_str()
+                    .unwrap_or_else(|| {
+                        panic!("{}: relay.web_access holds a non-string", file.display())
+                    })
+                    .to_string()
+            })
+            .collect()
+    });
+    Relay {
+        listen,
+        address,
+        web_access,
+    }
 }
 
 /// The kind of build the `[binary]` section is for: a named edition has
@@ -340,7 +367,11 @@ impl Defaults {
             }),
         };
         let placeholder_address = text(binary, "binary", "placeholder_address");
-        let (listen, address) = read_relay(relay, &placeholder_address, file);
+        let Relay {
+            listen,
+            address,
+            web_access,
+        } = read_relay(relay, &placeholder_address, file);
         for (sec, keys) in KEYS {
             if let Some(k) = section(sec).keys().find(|k| !keys.contains(&k.as_str())) {
                 panic!("{}: unknown key {sec}.{k}", file.display());
@@ -370,6 +401,7 @@ impl Defaults {
             mask_typing_default,
             listen,
             address,
+            web_access,
         }
     }
 
@@ -405,6 +437,7 @@ impl Defaults {
             .expect("writing to a String");
         writeln!(s, "    lead: &{:?},", self.lead).expect("writing to a String");
         writeln!(s, "    address: {:?},", self.address).expect("writing to a String");
+        writeln!(s, "    web_access: &{:?},", self.web_access).expect("writing to a String");
         s.push_str("};\n");
         s
     }

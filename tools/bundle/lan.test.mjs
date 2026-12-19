@@ -144,3 +144,33 @@ test("without a binary target the notice leaves out the way that needs one and l
   assert.match(text, /\(a\) A computer[\s\S]*\(b\) Chrome[\s\S]*\(c\) Firefox/);
   assert.match(text, /have no such setting that is known\.$/);
 });
+
+test("a top-level web_access list is carried into the derived configuration unchanged", () => {
+  const sites = ["HTTPS://Raw.GitHubUserContent.com/owner/repo/", "https://api.example.org/status"];
+  const player = clientConfig(
+    {
+      listen: "127.0.0.1:8799",
+      target: "game",
+      title: "The Game",
+      address: "mud.example.org:4000",
+      world: "worlds\\Game.mcl",
+      skipPlugins: ["Plug.xml"],
+      webAccess: sites,
+    },
+    "testclient",
+  );
+  const line = player.split("\n").find((l) => l.startsWith("web_access = "));
+  assert.ok(line);
+  const derived = lanConfig(player, NAMES, "player.toml", "testclient");
+  assert.equal(derived.split("\n").filter((l) => l === line).length, 1);
+  // Still a top-level key: above the first table.
+  assert.ok(derived.indexOf(line) < derived.indexOf("[targets."));
+  const strip = (t) =>
+    t.split("\n").filter((l) => !/^(listen|allow_public_listen|allowed_origins) =|^#|^$/.test(l));
+  assert.deepEqual(strip(derived), strip(player));
+  // Written over several lines by the player, it is carried as well.
+  const wide = player.replace(line, `web_access = [\n  "${sites[0]}",\n  "${sites[1]}",\n]`);
+  const wideDerived = lanConfig(wide, NAMES, "player.toml", "testclient");
+  assert.ok(wideDerived.includes(`web_access = [\n  "${sites[0]}",\n  "${sites[1]}",\n]`));
+  assert.ok(wideDerived.indexOf("web_access") < wideDerived.indexOf("[targets."));
+});

@@ -281,6 +281,66 @@ address = {address}
     s
 }
 
+/// The first paragraph of the `web_access` comment for a build without
+/// built-in sites, as the proxy's example configuration words it.
+const WEB_ACCESS_ABOUT: &str = "\
+# Sites that plugins may request with socket.http and ssl.https: HTTPS
+# addresses, each a prefix when it ends in \"/\" and one exact address when it
+# does not. Empty, the default, lets scripts reach no site at all. The
+# request leaves from the player's browser, so the site sees the player's
+# address, and it must allow requests from web pages (CORS); the browser
+# enforces this list as well, through a Content-Security-Policy header.
+";
+
+/// The same paragraph for a build with built-in sites, where an empty list
+/// is not the default: the sentence saying so is left out.
+const WEB_ACCESS_ABOUT_BUILT_IN: &str = "\
+# Sites that plugins may request with socket.http and ssl.https: HTTPS
+# addresses, each a prefix when it ends in \"/\" and one exact address when it
+# does not. The request leaves from the player's browser, so the site sees
+# the player's address, and it must allow requests from web pages (CORS); the
+# browser enforces this list as well, through a Content-Security-Policy
+# header.
+";
+
+/// The rest of the `web_access` comment, as the proxy's example
+/// configuration words it.
+const WEB_ACCESS_TRUST: &str = "\
+#
+# Listing a site trusts it with your players' sessions. A plugin that
+# updates itself runs the code it downloads, with the world file and its
+# saved password within reach: listing a code repository trusts its owner,
+# so narrow such an entry to that one repository's path. Do not list a site
+# where others can read what is sent to it.
+#
+# The entry \"https:\" allows every HTTPS site, and the other entries are then
+# ignored. The page still refuses its own host, IP addresses and names on the
+# player's network such as localhost or *.local, but any plugin can then send
+# what it can read, saved passwords included, to any site.
+";
+
+/// The example configuration's `web_access` part. With built-in sites the
+/// list holds them, so the example keeps what the program does without the
+/// key; without, it is the proxy's example: empty, with a commented entry.
+fn web_access_block(d: &Defaults) -> String {
+    if d.web_access.is_empty() {
+        return format!(
+            "{WEB_ACCESS_ABOUT}{WEB_ACCESS_TRUST}web_access = [\n  \
+             # \"https://raw.githubusercontent.com/fiendish/aardwolfclientpackage/\",\n]\n"
+        );
+    }
+    let mut s = format!(
+        "{WEB_ACCESS_ABOUT_BUILT_IN}{WEB_ACCESS_TRUST}\
+         # The entries below are built in; a list given here replaces them.\n\
+         web_access = [\n"
+    );
+    for entry in d.web_access {
+        writeln!(s, "  {},", toml_str(entry)).expect("writing to a String");
+    }
+    s.push_str("]\n");
+    s
+}
+
 /// A complete configuration, every setting explained. Without a built-in
 /// MUD address its address is the placeholder, which the program refuses,
 /// so it cannot be used unchanged; with one, only `allowed_origins` is left
@@ -352,6 +412,7 @@ connect_timeout = {ct}
 # Logging: one line per connection and per refusal, on standard error. There
 # is no log file setting; let the service manager keep it.
 
+{web_access}
 {targets}
 # Optional. mode, target and world are built in and cannot be changed here;
 # these four may be. Each line replaces the built-in value.
@@ -369,6 +430,7 @@ connect_timeout = {ct}
         title = d.title,
         title_s = toml_str(d.title),
         mask = d.mask_typing_default,
+        web_access = web_access_block(d),
         targets = targets_block(d),
         max = DEFAULT_MAX_CONNECTIONS,
         per = DEFAULT_MAX_CONNECTIONS_PER_CLIENT,
@@ -608,6 +670,63 @@ mod tests {
             version_line(&DEFAULTS, "9.9.9"),
             format!("{v}; source code {source}")
         );
+    }
+
+    /// The proxy's example configuration, whose `web_access` comment the
+    /// program's example repeats.
+    const PROXY_EXAMPLE: &str = include_str!("../../../webmush-proxy.example.toml");
+
+    #[test]
+    fn without_built_in_sites_the_web_access_part_is_the_proxys_word_for_word() {
+        assert!(DEFAULTS.web_access.is_empty());
+        let block = web_access_block(&DEFAULTS);
+        assert!(PROXY_EXAMPLE.contains(&block), "{block}");
+        let e = example_config(&DEFAULTS);
+        assert!(e.contains(&block));
+        // A top-level key: before the first table.
+        assert!(e.find("\nweb_access = [").unwrap() < e.find("[targets.").unwrap());
+    }
+
+    #[test]
+    fn with_built_in_sites_the_example_lists_them_and_says_a_list_replaces_them() {
+        let d = Defaults {
+            web_access: &[
+                "HTTPS://Raw.Example.org/owner/repo/",
+                "https://api.example.org/status",
+            ],
+            ..runs_bare()
+        };
+        let block = web_access_block(&d);
+        assert!(block.ends_with(
+            "# The entries below are built in; a list given here replaces them.\n\
+             web_access = [\n  \"HTTPS://Raw.Example.org/owner/repo/\",\n  \
+             \"https://api.example.org/status\",\n]\n"
+        ));
+        // The explanation is the proxy's, but for the sentence about the
+        // empty default, which is not this build's.
+        assert!(PROXY_EXAMPLE.contains(WEB_ACCESS_TRUST));
+        assert!(block.contains(WEB_ACCESS_TRUST));
+        let flat = |t: &str| {
+            t.lines()
+                .map(|l| l.trim_start_matches('#').trim())
+                .collect::<Vec<_>>()
+                .join(" ")
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+        assert_eq!(
+            flat(WEB_ACCESS_ABOUT_BUILT_IN),
+            flat(WEB_ACCESS_ABOUT).replace(
+                " Empty, the default, lets scripts reach no site at all.",
+                ""
+            )
+        );
+        assert!(!block.contains("Empty, the default"));
+        assert!(block.lines().all(|l| l.chars().count() <= 79), "{block}");
+        let e = example_config(&d);
+        assert!(e.contains(&block));
+        assert!(e.find("\nweb_access = [").unwrap() < e.find("[targets.").unwrap());
     }
 
     #[test]

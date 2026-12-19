@@ -23,3 +23,4 @@ mask_typing_default = true
 [relay]
 listen = "127.0.0.1:8798"
 address = "127.0.0.1:4000"
+web_access = ["HTTPS://Raw.GitHubUserContent.com/owner/repo/", "https://api.example.org/status"]

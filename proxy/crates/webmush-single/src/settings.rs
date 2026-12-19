@@ -13,6 +13,11 @@
 //!   with the MUD's address is the exception for the address: there the
 //!   `[targets.*]` section and its `address` may be left out, which means
 //!   the built-in address, and an address given in the file replaces it.
+//! - A binary built with a list of sites scripts may request uses it for a
+//!   file that has no `web_access`. A file that has the key, even an empty
+//!   list, gives the whole list in place of the built-in one, so an
+//!   operator can narrow it or allow no site at all. The built-in entries
+//!   are checked and normalized as a file's are.
 //! - The only target is the one built in. Another `[targets.*]` is refused,
 //!   so no configuration can make the binary relay to a second host.
 //! - In `[client]`, `mode`, `target` and `world` are fixed by the build: a
@@ -23,7 +28,7 @@
 //!
 //! [`built_in`] is the configuration such a binary runs with when it is
 //! given no file: the same as a file holding only `listen` and
-//! `allowed_origins` for this computer.
+//! `allowed_origins` for this computer, so the built-in sites apply to it.
 
 use std::net::IpAddr;
 
@@ -62,6 +67,16 @@ pub fn configure(text: &str, d: &Defaults) -> Result<Config, String> {
              [\"https://client.example.net\"]"
                 .to_string(),
         );
+    }
+    if !d.web_access.is_empty() {
+        table.entry("web_access").or_insert_with(|| {
+            Value::Array(
+                d.web_access
+                    .iter()
+                    .map(|s| Value::String((*s).to_string()))
+                    .collect(),
+            )
+        });
     }
     let address = target_section(&mut table, d)?;
     client_section(&mut table, d, &address)?;
@@ -667,6 +682,76 @@ mod tests {
                 .unwrap_err()
                 .starts_with("web_access: ")
         );
+    }
+
+    /// The test build's defaults with sites built in, one of them written
+    /// as the relay normalizes it.
+    fn with_web_access() -> Defaults {
+        Defaults {
+            web_access: &[
+                "HTTPS://Raw.Example.org/owner/repo/",
+                "https://api.example.org/status",
+            ],
+            ..DEFAULTS
+        }
+    }
+
+    const BUILT_IN_SITES: [&str; 2] = [
+        "https://raw.example.org/owner/repo/",
+        "https://api.example.org/status",
+    ];
+
+    #[test]
+    fn built_in_web_access_applies_to_a_file_without_the_key() {
+        assert!(DEFAULTS.web_access.is_empty());
+        let d = with_web_access();
+        let c = configure(&with_target(""), &d).unwrap();
+        assert_eq!(c.web_access, BUILT_IN_SITES);
+        // The other settings are as they are without a built-in list.
+        let plain = configure(&with_target(""), &DEFAULTS).unwrap();
+        assert_eq!(
+            Config {
+                web_access: Vec::new(),
+                ..c
+            },
+            plain
+        );
+    }
+
+    #[test]
+    fn a_files_web_access_replaces_the_built_in_list_even_when_empty() {
+        let d = with_web_access();
+        let mine = format!(
+            "web_access = [\"https://other.example.net/\"]\n{}",
+            with_target("")
+        );
+        assert_eq!(
+            configure(&mine, &d).unwrap().web_access,
+            vec!["https://other.example.net/"]
+        );
+        let none = format!("web_access = []\n{}", with_target(""));
+        assert!(configure(&none, &d).unwrap().web_access.is_empty());
+        // A bad entry in the file is refused as before.
+        let bad = format!("web_access = [\"http://x.org/\"]\n{}", with_target(""));
+        assert!(configure(&bad, &d).unwrap_err().starts_with("web_access: "));
+    }
+
+    #[test]
+    fn running_without_arguments_uses_the_built_in_web_access() {
+        let d = Defaults {
+            listen: "127.0.0.1:8742",
+            address: Some("mud.built.test:4000"),
+            ..with_web_access()
+        };
+        let text = built_in_text(&d).unwrap();
+        assert!(!text.contains("web_access"), "{text}");
+        let c = built_in(&d).unwrap();
+        assert_eq!(c.web_access, BUILT_IN_SITES);
+        assert!(c.dev_connect_src.is_empty());
+        // The example configuration lists the built-in sites, so used as
+        // printed it allows the same ones.
+        let example = configure(&example_config(&d), &d).unwrap();
+        assert_eq!(example.web_access, BUILT_IN_SITES);
     }
 
     #[test]

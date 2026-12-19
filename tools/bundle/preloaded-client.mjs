@@ -120,6 +120,7 @@ import {
   summaryText,
 } from "./layers.mjs";
 import {
+  ANY_HTTPS_SITE,
   ICON_TYPES,
   inputProblems,
   loadRules,
@@ -149,14 +150,23 @@ function needTarget(as) {
 
 /**
  * The proxy configuration for a single-MUD client: the rules' `client`, with
- * the relay's `listen` and the MUD's `address`; `as` is the make target that
- * makes it.
+ * the relay's `listen`, the MUD's `address` and the sites scripts may
+ * request (`webAccess`, the rules' `proxy.webAccess`, written as `web_access`
+ * only when it lists any); `as` is the make target that makes it.
  * @param {{ listen: string, target: string, title: string, address: string, world: string,
- *   skipPlugins: string[], maskTypingDefault?: boolean }} c
+ *   skipPlugins: string[], maskTypingDefault?: boolean, webAccess?: string[] }} c
  * @param {string} as
  */
 export function clientConfig(c, as) {
   needTarget(as);
+  // A top-level key: it must come before the first [table].
+  const webAccess =
+    c.webAccess === undefined || c.webAccess.length === 0
+      ? []
+      : [
+          "# Sites that scripts may request with socket.http and ssl.https.",
+          `web_access = [${c.webAccess.map(str).join(", ")}]`,
+        ];
   return [
     `# The proxy configuration for \`make ${as}\`: one MUD, its world opened at`,
     `# start. Made the first time \`make ${as}\` runs; yours to edit.`,
@@ -165,6 +175,7 @@ export function clientConfig(c, as) {
     `allowed_origins = [${str(`http://${c.listen}`)}]`,
     "max_connections = 4",
     "max_connections_per_client = 2",
+    ...webAccess,
     "",
     "# The MUD's host and telnet port.",
     `[targets.${c.target}]`,
@@ -194,16 +205,47 @@ function listenOf(text) {
 }
 
 /**
+ * The rules' web access entries that the configuration `text` does not
+ * list in its top-level `web_access`. Entries are compared as exact strings:
+ * a configuration made from the rules holds them as the rules give them, so
+ * an entry missing from it, or written there another way, is one to show
+ * the player. A configuration that lists "https:" (every site) lacks none.
+ * A text that is not TOML lacks none here; the relay refuses it at start.
+ * @param {string} text
+ * @param {string[] | undefined} wanted the rules' `proxy.webAccess`
+ * @returns {string[]}
+ */
+export function missingWebAccess(text, wanted) {
+  if (wanted === undefined || wanted.length === 0) return [];
+  let listed;
+  try {
+    listed = /** @type {{ web_access?: unknown }} */ (parse(text)).web_access;
+  } catch {
+    return [];
+  }
+  const have = Array.isArray(listed) ? listed.filter((s) => typeof s === "string") : [];
+  if (have.some((s) => s.toLowerCase() === ANY_HTTPS_SITE)) return [];
+  return wanted.filter((s) => !have.includes(s));
+}
+
+/**
  * Makes the configuration if it is absent; an existing one is never
  * rewritten. The MUD's address is the rules' `proxy.address` when given,
  * else the one the player's own `make client` configuration gives the same
- * target, else PLACEHOLDER_ADDRESS.
- * @returns {{ made: boolean, placeholder: boolean, text: string }}
+ * target, else PLACEHOLDER_ADDRESS. `lacking` is the rules' web access
+ * entries an existing configuration does not list (see missingWebAccess).
+ * @returns {{ made: boolean, placeholder: boolean, text: string, lacking: string[] }}
  */
 export function ensureConfig(configFile, playerConfigFile, client, proxy, as) {
   needTarget(as);
   if (fs.existsSync(configFile)) {
-    return { made: false, placeholder: false, text: fs.readFileSync(configFile, "utf8") };
+    const text = fs.readFileSync(configFile, "utf8");
+    return {
+      made: false,
+      placeholder: false,
+      text,
+      lacking: missingWebAccess(text, proxy.webAccess),
+    };
   }
   const given = typeof proxy.address === "string" && proxy.address !== "" ? proxy.address : null;
   const player =
@@ -211,9 +253,12 @@ export function ensureConfig(configFile, playerConfigFile, client, proxy, as) {
       ? null
       : targetAddress(fs.readFileSync(playerConfigFile, "utf8"), client.target);
   const address = given ?? player ?? PLACEHOLDER_ADDRESS;
-  const text = clientConfig({ ...client, listen: proxy.listen, address }, as);
+  const text = clientConfig(
+    { ...client, listen: proxy.listen, address, webAccess: proxy.webAccess },
+    as,
+  );
   fs.writeFileSync(configFile, text);
-  return { made: true, placeholder: given === null && player === null, text };
+  return { made: true, placeholder: given === null && player === null, text, lacking: [] };
 }
 
 const WORLD_ID = /^[0-9a-f]{24}$/;
@@ -689,6 +734,13 @@ function main(argv) {
   );
   const cfg = ensureConfig(configFile, playerConfig, client, rules.proxy, as);
   if (cfg.made) say(`made ${shownPath(configFile)}`);
+  if (cfg.lacking.length > 0) {
+    say(
+      `${shownPath(configFile)} was left as it is and its web_access does not list ` +
+        `${cfg.lacking.map(str).join(", ")}, which the rules list; add them there for ` +
+        "scripts to reach those sites.",
+    );
+  }
   if (targetAddress(cfg.text, client.target) === PLACEHOLDER_ADDRESS) {
     say(`its [targets.${client.target}] address is a placeholder (${PLACEHOLDER_ADDRESS}).`);
     say(`set it to the MUD's host and telnet port, then run \`make ${as}\` again.`);

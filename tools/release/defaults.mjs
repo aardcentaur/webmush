@@ -21,7 +21,10 @@
 // rules' proxy.listen and, when the rules give one, proxy.address. A binary
 // built with that address needs no configuration file for it, and when it
 // also listens on a loopback address it runs with no arguments at all, for
-// the computer it is on. The binary's build script reads it, so these values
+// the computer it is on. When the rules' proxy.webAccess lists any site, the
+// [relay] section also holds it as `web_access`, as the rules write it: the
+// sites scripts may request unless a configuration file gives its own
+// `web_access`. The binary's build script reads it, so these values
 // exist in one place, the rules file. The rules file is read and checked as
 // every tool reads one (tools/bundle/rules.mjs), as a build given to others.
 //
@@ -129,6 +132,7 @@ export function defaultsToml(rules, facts, rulesName) {
       `${rulesName}: "proxy.address" is the example configuration's placeholder, not a MUD`,
     );
   }
+  const webAccess = rules.proxy.webAccess ?? [];
   const e = rules.edition;
   if (e !== undefined && typeof facts.licenseTextBytes !== "number") {
     throw new Error(`${rulesName} has "edition", but the folder's facts have no license text`);
@@ -177,6 +181,7 @@ export function defaultsToml(rules, facts, rulesName) {
     "[relay]",
     `listen = ${str(rules.proxy.listen)}`,
     ...(rules.proxy.address === undefined ? [] : [`address = ${str(rules.proxy.address)}`]),
+    ...(webAccess.length === 0 ? [] : [`web_access = [${webAccess.map(str).join(", ")}]`]),
     "",
   ].join("\n");
 }

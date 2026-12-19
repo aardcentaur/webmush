@@ -10,7 +10,9 @@
 //! A binary built from rules that name the MUD's address carries that
 //! address too: a configuration file may then leave it out, and when the
 //! built-in listening address is a loopback one the binary also runs with
-//! no arguments at all, for the computer it is on only.
+//! no arguments at all, for the computer it is on only. Sites that scripts
+//! may request can be built in the same way, for a configuration file that
+//! lists none of its own.
 //!
 //! A binary is one of two kinds (`Kind`): a named edition, distributed as a
 //! whole under a license of its own whose full text it carries
@@ -84,6 +86,10 @@ pub struct Defaults {
     /// configuration file may then leave its `[targets]` section out. `None`
     /// for a build whose every configuration must name the MUD.
     pub address: Option<&'static str>,
+    /// The sites scripts may request (the rules' `proxy.webAccess`, as
+    /// written there), used when a configuration file has no `web_access`
+    /// of its own; empty for a build that allows none.
+    pub web_access: &'static [&'static str],
 }
 
 include!(concat!(env!("OUT_DIR"), "/defaults.rs"));
@@ -166,5 +172,7 @@ mod tests {
         // The test build's rules name no MUD address, so it keeps a build
         // whose configuration must name one under test.
         assert_eq!(d.address, None);
+        // Nor any site for scripts, so a build without one is under test too.
+        assert!(d.web_access.is_empty());
     }
 }
