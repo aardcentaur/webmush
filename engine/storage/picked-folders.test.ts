@@ -247,7 +247,7 @@ test("the budget counts a dropped folder's folders as a zip's", async () => {
   assert.deepEqual(plan.folders, []);
   const e = plan.files[0]!.error!;
   assert.equal(e.errno, EMFILE);
-  assert.match(plainReason(e), /there are 0 now and this import would add 35, so nothing/);
+  assert.match(plainReason(e), /There are 0 now and this import would add 35, so nothing/);
   const done = ok(await runImport(store, files, { folder: "worlds\\plugins" }));
   assert.equal(done.written.length, 0);
   assert.equal((await store.usage()).ownFiles, 0);

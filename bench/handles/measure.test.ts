@@ -180,7 +180,7 @@ function assertLimited(r: BudgetRun, limit: number): void {
   assert.equal(i.errno, 24);
   assert.match(
     i.sentence ?? "",
-    /^WebMUSH can keep about \d+ files and folders of your own in this browser; there are 3 now and this import would add 209, so nothing was imported\./,
+    /^WebMUSH can keep about \d+ files and folders of your own in this browser\. There are 3 now and this import would add 209, so nothing was imported\./,
   );
   assert.equal(i.handleLimit, limit);
   assert.equal(i.ownFilesAfter, 3);

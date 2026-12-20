@@ -32,6 +32,7 @@ import { acceptDrops, pickerInput, unreadableList } from "./dom-picked.ts";
 import type { MessageTone } from "./notices.ts";
 import { messageLifetime } from "./notices.ts";
 import { downloadName, everythingName, ImportPlan, importSummary } from "./files.ts";
+import { sentence } from "./itemlists.ts";
 import type { Gathering, Unreadable } from "./picked.ts";
 import { gatheringText, readGathered, tooManyText, worldsImport } from "./picked.ts";
 import { replyDetail, replyProblem } from "./requests.ts";
@@ -185,7 +186,11 @@ export class DomFiles {
       });
       if (reply.outcome !== "ok") {
         this.#show(
-          el("p", "problem", `The files could not be checked: ${replyProblem(reply)}.`),
+          el(
+            "p",
+            "problem",
+            `The files could not be checked. ${sentence(replyProblem(reply) ?? "")}`,
+          ),
           ...detailsBox(replyDetail(reply)),
           button("Close", "import-close", () => this.#close()),
         );
@@ -286,7 +291,7 @@ export class DomFiles {
         : await this.#core.requests.request<"importFiles">(request);
     if (reply.outcome !== "ok") {
       this.#show(
-        el("p", "problem", `The import did not run: ${replyProblem(reply)}.`),
+        el("p", "problem", `The import did not run. ${sentence(replyProblem(reply) ?? "")}`),
         ...detailsBox(replyDetail(reply)),
         button("Close", "import-close", () => this.#close()),
       );

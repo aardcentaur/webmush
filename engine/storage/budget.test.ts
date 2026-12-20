@@ -133,7 +133,7 @@ test("a limit of 253 met for the first time by an import of 1,000 files: refused
   assert.equal(e.message, "Too many open files");
   assert.match(
     plainReason(e),
-    /^WebMUSH can keep about 217 files and folders of your own in this browser; there are 3 now and this import would add 1009, so nothing was imported\. There is room for 214 more: import fewer files at a time, or use a browser without this limit, such as Chrome\.$/,
+    /^WebMUSH can keep about 217 files and folders of your own in this browser\. There are 3 now and this import would add 1009, so nothing was imported\. There is room for 214 more in total\. Import fewer files, or use a browser without this limit, such as Chrome\.$/,
   );
   assert.deepEqual(
     ok(listFiles(store)).map((f) => f.path),

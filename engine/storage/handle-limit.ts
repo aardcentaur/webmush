@@ -325,7 +325,7 @@ export function budgetSentence(b: Budget, own: number): string {
 /** A deletion of the client's own file refused because its mark has no place. */
 export function markSentence(b: Budget, own: number): string {
   return (
-    `WebMUSH cannot record more deletions of its own files now: you have ${own} files and ` +
+    `WebMUSH cannot record more deletions of its own files now. You have ${own} files and ` +
     `folders of your own, and it can keep about ${b.files} in this browser. Delete some of ` +
     `your own files first, or ${ELSEWHERE}.`
   );
@@ -334,7 +334,7 @@ export function markSentence(b: Budget, own: number): string {
 /** SQLite's own file refused: its places and the player's budget are all taken. */
 export function sqliteSentence(b: Budget): string {
   return (
-    `A database could not get room for its journal: WebMUSH keeps ${b.sqlite} places for ` +
+    `A database could not get room for its journal. WebMUSH keeps ${b.sqlite} places for ` +
     "databases' journals and logs in this browser, and all of them are in use, and your own " +
     `files fill the ${b.files} places beside them. Close some databases or delete some files, ` +
     "and try again."
@@ -353,11 +353,14 @@ export function placesSentence(): string {
 /** An import refused for the budget. */
 export function importSentence(b: Budget, own: number, adding: number): string {
   const room = Math.max(0, b.files - own);
+  const advice =
+    room === 0
+      ? "There is no room for more. Delete some you do not need"
+      : `There is room for ${room} more in total. Import fewer files`;
   return (
-    `WebMUSH can keep about ${b.files} files and folders of your own in this browser; there ` +
+    `WebMUSH can keep about ${b.files} files and folders of your own in this browser. There ` +
     `are ${own} now and this import would add ${adding}, so nothing was imported. ` +
-    `${room === 0 ? "There is no room for more" : `There is room for ${room} more`}: import ` +
-    `fewer files at a time, or ${ELSEWHERE}.`
+    `${advice}, or ${ELSEWHERE}.`
   );
 }
 
