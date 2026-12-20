@@ -259,8 +259,8 @@ export type PngResult =
   | { readonly ok: false; readonly message: string };
 
 /**
- * One scaled alpha blend for `VmHost.blendScaled`: a rectangle of an image,
- * scaled to another size, blended onto pixels. Pixels are 32-bit words, row
+ * One alpha blend for `VmHost.blendScaled`: a rectangle of an image, scaled
+ * to another size or kept at its own, blended onto pixels. Pixels are 32-bit words, row
  * by row from the top with no padding; the low three bytes of a word are its
  * colour, and no other part of a word is read or changed.
  */
@@ -492,10 +492,11 @@ export interface VmHost {
 
   /**
    * Blends a scaled rectangle of an image onto pixels with the module's
-   * alpha blending (for the miniwindow engine's WindowDrawImageAlpha with a
-   * source rectangle): each destination pixel is the average, in linear
-   * light, of the image area it covers, every sample first blended with the
-   * pixel under it by its alpha and the opacity. False, with the target
+   * alpha blending (for the miniwindow engine's WindowDrawImageAlpha): each
+   * destination pixel is the average, in linear light, of the image area it
+   * covers, every sample first blended with the pixel under it by its alpha
+   * and the opacity. A rectangle scaled to its own size is blended pixel for
+   * pixel, with no averaging. False, with the target
    * unchanged, if the module had no memory for it. A blend whose rectangles
    * do not fit its image, its scaled picture or its target is a RangeError.
    */

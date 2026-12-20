@@ -1673,17 +1673,34 @@ export class Miniwindows implements MiniwinEngine {
     const sl = Math.max(L(srcLeft), 0),
       st = Math.max(L(srcTop), 0);
     if (width <= 0 || height <= 0) return E.eOK;
-    const A = dibFromBitmap(bm, sl, st, width, height, 32);
-    const B = dibFromSurface(w.surface, Left, Top, width, height, 32);
-    const pA = A.buf,
-      pB = B.buf;
-    for (let i = 0; i < pB.length; i += 4) {
-      for (let k = 0; k < 3; k++) {
-        const v = u8(Math.trunc((pA[i + k]! * pA[i + 3]! + pB[i + k]! * (255 - pA[i + 3]!)) / 255));
-        pB[i + k] = opacity < 1.0 ? simpleOpacity(pB[i + k]!, v, opacity) : v;
-      }
+    // Only the part of the destination that the image reaches is blended. A
+    // 32-bit image with no alpha channel (a copy of a window) is transparent
+    // throughout, and at opacity 0 nothing shows: neither needs blending.
+    const reachedWidth = Math.min(width, bm.width - sl),
+      reachedHeight = Math.min(height, bm.height - st);
+    if (reachedWidth > 0 && reachedHeight > 0 && bm.alpha && opacity !== 0.0) {
+      const drawn = this.#blendScaled?.({
+        image: bm.rgb,
+        imageWidth: bm.width,
+        alpha: bm.alpha,
+        sourceLeft: sl,
+        sourceTop: st,
+        sourceWidth: reachedWidth,
+        sourceHeight: reachedHeight,
+        scaledWidth: reachedWidth,
+        scaledHeight: reachedHeight,
+        offsetX: 0,
+        offsetY: 0,
+        width: reachedWidth,
+        height: reachedHeight,
+        target: w.surface.px,
+        targetStride: w.surface.width,
+        targetLeft: Left,
+        targetTop: Top,
+        opacity: opacity >= 0.0 ? opacity : 1.0, // not a number: full opacity
+      });
+      if (!drawn) return E.eUnableToLoadImage;
     }
-    dibToSurface(w.surface, Left, Top, width, height, B, 32);
     this.#changed(name, "pixels");
     return E.eOK;
   }

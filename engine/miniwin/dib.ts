@@ -5,7 +5,7 @@
 // Copies between a window's pixels or an image and the bottom-up DIB buffers
 // MUSHclient's own pixel arithmetic runs on (pixelops.ts). MUSHclient makes
 // these with CreateDIBSection and BitBlt (miniwindow.cpp BlendImage, Filter,
-// MergeImageAlpha, DrawImageAlpha, GetImageAlpha).
+// MergeImageAlpha, GetImageAlpha).
 
 import type { Bitmap } from "./images.ts";
 import { bytesPerLine } from "./pixelops.ts";

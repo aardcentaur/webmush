@@ -164,9 +164,9 @@ export interface MiniwinOptions {
         readonly rgba: Uint8Array;
       }
     | { readonly ok: false; readonly message: string };
-  /** The host's scaled alpha blending (VmHost.blendScaled); false if it
-   * could not blend. Without it, or when it answers false,
-   * WindowDrawImageAlpha with a source rectangle is eUnableToLoadImage. */
+  /** The host's alpha blending (VmHost.blendScaled); false if it could not
+   * blend. Without it, or when it answers false, a WindowDrawImageAlpha
+   * that has pixels to blend is eUnableToLoadImage. */
   readonly blendScaled?: (blend: ScaledBlend) => boolean;
   /** Font files, as bytes. */
   readonly fonts?: readonly Uint8Array[];

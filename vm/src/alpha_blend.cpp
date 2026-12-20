@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * alpha_blend.cpp -- scaled alpha blending for the host, through the export
- * vm_alpha_blend_scaled: the miniwindow engine draws an image's source
- * rectangle at another size (WindowDrawImageAlpha with SrcRight and
- * SrcBottom) synchronously inside the worker.
+ * alpha_blend.cpp -- alpha blending for the host, through the export
+ * vm_alpha_blend_scaled: the miniwindow engine draws an image by its alpha
+ * (WindowDrawImageAlpha), at its own size or with a source rectangle scaled
+ * to another, synchronously inside the worker.
  *
  * The blending itself is MiniWindowAlphaImage::BlendScaled
  * (miniwindow_alpha_blend.cpp, by Avi Kelman, from Fiendish's MUSHclient),

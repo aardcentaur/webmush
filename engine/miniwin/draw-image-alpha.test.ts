@@ -1,9 +1,9 @@
 // Copyright (c) 2026 aardcentaur
 // SPDX-License-Identifier: MIT
 
-// WindowDrawImageAlpha with the source rectangle given whole: what it
-// accepts, and the pixels it draws at another size, on cases small enough to
-// work out by hand. The pixels are blended by the VM module, as in the
+// WindowDrawImageAlpha: what it accepts with the source rectangle given
+// whole, and the pixels it draws, at another size and at the image's own, on
+// cases small enough to work out by hand. The pixels are blended by the VM module, as in the
 // worker. Also WindowBlendImage at opacity 0.
 //
 // The colours used are 0, 128 and 255 in each channel: an average of black
@@ -272,18 +272,82 @@ test("a large image is drawn, and the module's memory grows for it", () => {
   assert.ok(host.memory().moduleBytes >= before);
 });
 
-test("without the module's blending the scaled form cannot draw", () => {
+test("without the rectangle a 32-bit image is blended at its own size", () => {
+  const image = bmp32(2, 2, [
+    [RED, 255],
+    [WHITE, 128],
+    [GREEN, 0],
+    [BLUE, 255],
+  ]);
+  const m = windowWith(3, 3, BLACK, { i: image });
+  assert.equal(m.WindowDrawImageAlpha("w", "i", 0, 0, 0, 0), E.eOK);
+  // white at alpha 128 over black is 128; alpha 0 leaves the window; the
+  // window beyond the image is not touched
+  assert.deepEqual(pixels(m), [
+    [RED, 0x808080, BLACK],
+    [BLACK, BLUE, BLACK],
+    [BLACK, BLACK, BLACK],
+  ]);
+  // at half opacity over black: 255 becomes 128, and the 128 becomes 64
+  const half = windowWith(2, 1, BLACK, { i: image });
+  assert.equal(half.WindowDrawImageAlpha("w", "i", 0, 0, 0, 0, 0.5), E.eOK);
+  assert.deepEqual(pixels(half), [[0x000080, 0x404040]]);
+  // opacity that is not a number is full opacity; opacity 0 draws nothing
+  const full = windowWith(2, 1, BLACK, { i: image });
+  assert.equal(full.WindowDrawImageAlpha("w", "i", 0, 0, 0, 0, 0), E.eOK);
+  assert.deepEqual(pixels(full), [[BLACK, BLACK]]);
+  assert.equal(full.WindowDrawImageAlpha("w", "i", 0, 0, 0, 0, Number.NaN), E.eOK);
+  assert.deepEqual(pixels(full), [[RED, 0x808080]]);
+  assert.equal(full.WindowDrawImageAlpha("w", "i", 0, 0, 0, 0, 1.5), E.eBadParameter);
+});
+
+test("without the rectangle the image is drawn from a source corner into the destination", () => {
+  const image = bmp32(3, 2, opaque(RED, GREEN, BLUE, WHITE, RED, GREEN));
+  const m = windowWith(4, 2, BLACK, { i: image });
+  // from (1, 0) of the image, into a destination one pixel in and two wide
+  assert.equal(m.WindowDrawImageAlpha("w", "i", 1, 0, 3, 2, 1, 1, 0), E.eOK);
+  assert.deepEqual(pixels(m), [
+    [BLACK, GREEN, BLUE, BLACK],
+    [BLACK, RED, GREEN, BLACK],
+  ]);
+  // a source corner below zero is the image's corner; one past the image
+  // draws nothing; so does an empty destination
+  const n = windowWith(2, 1, BLACK, { i: image });
+  assert.equal(n.WindowDrawImageAlpha("w", "i", 0, 0, 0, 0, 1, -5, -5), E.eOK);
+  assert.deepEqual(pixels(n), [[RED, GREEN]]);
+  assert.equal(n.WindowDrawImageAlpha("w", "i", 0, 0, 0, 0, 1, 3, 0), E.eOK);
+  assert.equal(n.WindowDrawImageAlpha("w", "i", 0, 0, 0, 0, 1, 0, 2), E.eOK);
+  assert.equal(n.WindowDrawImageAlpha("w", "i", 1, 0, 1, 1, 1, 2, 0), E.eOK);
+  assert.deepEqual(pixels(n), [[RED, GREEN]]);
+  assert.equal(n.WindowDrawImageAlpha("w", "i", 1, 0, 0, 0, 1, 2, 1), E.eOK);
+  assert.deepEqual(pixels(n), [[RED, GREEN]]);
+  assert.equal(n.WindowDrawImageAlpha("w", "i", 1, 0, 0, 0, 1, 2, 0), E.eOK);
+  assert.deepEqual(pixels(n), [[RED, BLUE]]);
+});
+
+test("without the rectangle a copy of a window, which has no alpha, draws nothing", () => {
+  const m = windowWith(2, 1, BLACK, { i: bmp32(1, 1, opaque(WHITE)) });
+  m.WindowCreate("other", 0, 0, 2, 1, 12, 0, BLUE);
+  assert.equal(m.WindowImageFromWindow("w", "copy", "other"), E.eOK);
+  assert.equal(m.WindowDrawImageAlpha("w", "copy", 0, 0, 0, 0), E.eOK);
+  assert.deepEqual(pixels(m), [[BLACK, BLACK]]);
+});
+
+test("without the module's blending nothing that needs blending is drawn", () => {
   const files = new Map([["i.bmp", bmp32(1, 1, opaque(WHITE))]]);
   const m = new Miniwindows({ files: { read: (p) => files.get(p) ?? null, write: () => true } });
   m.WindowCreate("w", 0, 0, 2, 2, 12, 0, BLACK);
   assert.equal(m.WindowLoadImage("w", "i", "i.bmp"), E.eOK);
   assert.equal(m.WindowDrawImageAlpha("w", "i", 0, 0, 0, 0, 1, 0, 0, 1, 1), E.eUnableToLoadImage);
+  assert.equal(m.WindowDrawImageAlpha("w", "i", 0, 0, 0, 0, 1), E.eUnableToLoadImage);
   assert.deepEqual(pixels(m).flat(), [BLACK, BLACK, BLACK, BLACK]);
-  // what needs no blending answers as before
+  // what needs no blending answers as with it
   assert.equal(m.WindowDrawImageAlpha("w", "i", 0, 0, 0, 0, 0, 0, 0, 1, 1), E.eOK);
   assert.equal(m.WindowDrawImageAlpha("w", "i", 0, 0, 0, 0, 1, 0, 0, 2, 1), E.eBadParameter);
-  assert.equal(m.WindowDrawImageAlpha("w", "i", 0, 0, 0, 0, 1), E.eOK);
-  assert.equal(pixels(m)[0]![0], WHITE);
+  assert.equal(m.WindowDrawImageAlpha("w", "i", 0, 0, 0, 0, 0), E.eOK);
+  assert.equal(m.WindowDrawImageAlpha("w", "i", 0, 0, 0, 0, 1, 1, 0), E.eOK);
+  assert.equal(m.WindowDrawImageAlpha("w", "i", 1, 1, 1, 1, 1), E.eOK);
+  assert.equal(m.WindowDrawImageAlpha("w", "none", 0, 0, 0, 0, 1), E.eImageNotInstalled);
 });
 
 test("the host refuses a blend whose rectangles do not fit", () => {
