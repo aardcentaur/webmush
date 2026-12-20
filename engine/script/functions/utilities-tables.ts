@@ -427,7 +427,7 @@ export const FUNCTION_ARGUMENTS: readonly (readonly [string, string])[] = [
   ],
   [
     "WindowDrawImageAlpha",
-    "( WindowName , ImageId , Left , Top , Right , Bottom , Opacity , SrcLeft , SrcTop )",
+    "( WindowName , ImageId , Left , Top , Right , Bottom , Opacity , SrcLeft , SrcTop , SrcRight , SrcBottom )",
   ],
   ["WindowFilter", "( WindowName , Left , Top , Right , Bottom , Operation , Options )"],
   [

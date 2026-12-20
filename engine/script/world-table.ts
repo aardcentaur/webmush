@@ -2938,8 +2938,10 @@ export const WORLD_SIGNATURES: readonly WorldSignature[] = [
       { kind: "optional number", default: 1 },
       { kind: "optional number", default: 0 },
       { kind: "optional number", default: 0 },
+      { kind: "optional number" },
+      { kind: "optional number" },
     ],
-    order: [9, 8, 7, 6, 5, 4, 3, 2, 1],
+    order: [11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1],
     variadic: null,
   },
   {

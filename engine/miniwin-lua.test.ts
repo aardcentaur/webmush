@@ -71,6 +71,7 @@ async function world() {
       write: (p, bytes) => (files.set(p, bytes.slice()), true),
     },
     decodePng: (png) => host.decodePng(png),
+    blendScaled: (blend) => host.blendScaled(blend),
     glyphs: new BoxGlyphSource(),
     worldOwner: "world",
   });
@@ -293,6 +294,52 @@ test("every function from Lua, with its return code", async () => {
   assert.deepEqual(
     w.changes.slice(0, 3).map((c) => c.op),
     ["create", "show", "pixels"],
+  );
+});
+
+test("WindowDrawImageAlpha from Lua: the source rectangle, and coordinates no long can hold", async () => {
+  const w = await world();
+  // a 24-bit image, all red: taken only when the source rectangle is given
+  w.files.set("pic.png", encodePng(2, 2, Uint32Array.from([0xff, 0xff, 0xff, 0xff])));
+  const out = w.value(
+    "world",
+    `
+    local r = {}
+    local function put(k, v) r[#r + 1] = k .. "=" .. tostring(v) end
+    WindowCreate("w", 0, 0, 4, 4, 12, 0, 0)
+    WindowLoadImage("w", "img", "pic.png")
+    put("ownSize", WindowDrawImageAlpha("w", "img", 0, 0, 0, 0, 1, 0, 0))
+    put("nilBounds", WindowDrawImageAlpha("w", "img", 0, 0, 0, 0, 1, 0, 0, nil, nil))
+    put("untouched", WindowGetPixel("w", 3, 3))
+    put("rightOnly", WindowDrawImageAlpha("w", "img", 0, 0, 0, 0, 1, 0, 0, 2))
+    put("bottomOnly", WindowDrawImageAlpha("w", "img", 0, 0, 0, 0, 1, 0, 0, nil, 2))
+    put("scaled", WindowDrawImageAlpha("w", "img", 0, 0, 0, 0, 1, 0, 0, 2, 2))
+    put("drawn", WindowGetPixel("w", 3, 3))
+    put("outside", WindowDrawImageAlpha("w", "img", 0, 0, 0, 0, 1, 0, 0, 3, 2))
+    put("boundNaN", WindowDrawImageAlpha("w", "img", 0, 0, 0, 0, 1, 0, 0, 0/0, 2))
+    put("alphaNaN", WindowDrawImageAlpha("w", "img", 0/0, 0, 0, 0))
+    put("alphaHuge", WindowDrawImageAlpha("w", "img", 0, 0, 0, 0, 1, math.huge))
+    put("draw", WindowDrawImage("w", "img", 0, 0, 2^31, 0, 1))
+    put("drawSource", WindowDrawImage("w", "img", 0, 0, 0, 0, 1, 0, 0, 0, -math.huge))
+    put("blend", WindowBlendImage("w", "img", 0, 0/0, 0, 0, 1, 1))
+    put("merge", WindowMergeImageAlpha("w", "img", "img", 0, 0, 0, -2^31 - 1, 0, 1))
+    put("getAlpha", WindowGetImageAlpha("w", "img", 0, 0, 0, 0, 0, 0/0))
+    put("noWindow", WindowDrawImage("none", "img", 0/0, 0, 0, 0, 1))
+    put("edge", WindowDrawImage("w", "img", -2^31, 0, 2^31 - 1, 0, 1))
+    return table.concat(r, " ")
+    `,
+  );
+  assert.equal(
+    out,
+    "ownSize=30068 nilBounds=30068 untouched=0 rightOnly=30046 bottomOnly=30046 scaled=0 " +
+      "drawn=255 outside=30046 boundNaN=30046 alphaNaN=30046 alphaHuge=30046 draw=30046 " +
+      "drawSource=30046 blend=30046 merge=30046 getAlpha=30046 noWindow=30046 edge=0",
+  );
+  const r = w.run("world", `WindowDrawImageAlpha("w", "img", 0, 0, 0, 0, 1, 0, 0, {}, 2)`);
+  assert.equal(r.kind, "error");
+  assert.match(
+    t((r as { message: Uint8Array }).message),
+    /bad argument #10 to 'WindowDrawImageAlpha' \(number expected, got table\)/,
   );
 });
 

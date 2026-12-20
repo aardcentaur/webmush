@@ -54,6 +54,7 @@ export interface MiniwinSessionOptions {
   readonly asker?: MiniwinAsker;
   readonly files?: MiniwinFiles;
   readonly decodePng?: MiniwinOptions["decodePng"];
+  readonly blendScaled?: MiniwinOptions["blendScaled"];
   readonly fonts?: MiniwinFontStore;
   readonly glyphs?: GlyphSource;
   /** The owner label of the world's own Lua state (`VmState.owner`);
@@ -88,6 +89,7 @@ export class MiniwinSession {
     this.#onTextRectangle = options.onTextRectangle ?? null;
     this.engine = new Miniwindows({
       ...(options.decodePng ? { decodePng: options.decodePng } : {}),
+      ...(options.blendScaled ? { blendScaled: options.blendScaled } : {}),
       ...(options.glyphs ? { glyphs: options.glyphs } : {}),
       ...(options.files ? { files: options.files } : {}),
       ...(options.now ? { now: options.now } : {}),

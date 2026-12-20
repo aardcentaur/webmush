@@ -6,6 +6,11 @@
       "commit": "0f3064d2ca58e24b38399a8a1ecd3e3253e1a4d9"
     },
     {
+      "name": "mushclient-fiendish",
+      "git": "https://github.com/fiendish/mushclient.git",
+      "commit": "50882fa666ba6f8964d262b74ae4eeb01631e01e"
+    },
+    {
       "name": "gavinhoward-bc",
       "git": "https://github.com/gavinhoward/bc.git",
       "commit": "70c51d95e02d20fc3fc82791dc3f1aa0e9d47f0d"

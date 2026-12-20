@@ -25,7 +25,7 @@ import type {
   WorldRegistry,
   WorldReturn,
 } from "../api/world.ts";
-import { E } from "./engine.ts";
+import { E, fitsLong } from "./engine.ts";
 import { menuResult, parseMenu } from "./menu.ts";
 import { blendPixel, filterPixel } from "./pixelops.ts";
 import type { MiniwinSession } from "./session.ts";
@@ -80,6 +80,18 @@ const PLAIN: Record<string, string> = {
   WindowDragHandler: "nnnn#",
   WindowScrollwheelHandler: "nnn",
   AddFont: "t",
+};
+
+/** The image functions' coordinate arguments (positions from 0): the
+ * destination rectangle, then the source's. A coordinate that is not a
+ * number a C long can hold is refused (eBadParameter) before anything else
+ * is looked at. */
+const COORDINATES: Record<string, readonly number[]> = {
+  WindowDrawImage: [2, 3, 4, 5, 7, 8, 9, 10],
+  WindowBlendImage: [2, 3, 4, 5, 8, 9, 10, 11],
+  WindowMergeImageAlpha: [3, 4, 5, 6, 9, 10, 11, 12],
+  WindowDrawImageAlpha: [2, 3, 4, 5, 7, 8],
+  WindowGetImageAlpha: [2, 3, 4, 5, 6, 7],
 };
 
 /** Every function this registry implements, by the name a script sees. */
@@ -172,7 +184,35 @@ export function createMiniwinRegistry(session: MiniwinSession): WorldRegistry {
     return methods[fn]!.apply(engine, args);
   };
 
-  for (const fn of Object.keys(PLAIN)) done(fn, (_c, a) => value(plain(fn, a)));
+  /** Whether every coordinate argument of an image function fits a long. */
+  const coordinatesFit = (fn: string, a: readonly WorldArg[]): boolean =>
+    (COORDINATES[fn] ?? []).every((i) => fitsLong(num(a[i])));
+
+  for (const fn of Object.keys(PLAIN)) {
+    done(fn, (_c, a) => (coordinatesFit(fn, a) ? value(plain(fn, a)) : E.eBadParameter));
+  }
+
+  // WindowDrawImageAlpha: the source's right and bottom (arguments 10 and
+  // 11) stay absent when a script leaves them out or gives nil, which is how
+  // the engine tells a draw at the image's own size from a scaled one
+  const given = (a: WorldArg): number | null => (typeof a === "number" ? a : null);
+  done("WindowDrawImageAlpha", (_c, a) =>
+    coordinatesFit("WindowDrawImageAlpha", a)
+      ? engine.WindowDrawImageAlpha(
+          name(a[0]),
+          name(a[1]),
+          num(a[2]),
+          num(a[3]),
+          num(a[4]),
+          num(a[5]),
+          num(a[6]),
+          num(a[7]),
+          num(a[8]),
+          given(a[9]),
+          given(a[10]),
+        )
+      : E.eBadParameter,
+  );
 
   // WindowAddHotspot (methods_miniwindows.cpp line 532): not re-entered
   // (eItemInUse); after it, a hotspot under the mouse is moused over at once

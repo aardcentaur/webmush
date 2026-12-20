@@ -42,7 +42,8 @@
 #      applied) stops the build.
 #   6. Compile (objects are reused only if their source, flags and headers are
 #      unchanged), link the module and the test build from the one set of
-#      objects.
+#      objects. The sources are C and C++, and the link takes Emscripten's
+#      C++ library with its C library.
 #
 # Works offline: it reads only this repository (including the public-domain
 # sources kept in third_party/), .toolchain/ and the folders of external/ that
@@ -113,6 +114,7 @@ lib_of() {
     external/mushclient/scripting/lpeg/*) echo lpeg-1.0.0 ;;
     external/mushclient/lsqlite/*) echo lsqlite3-mushclient-5.07 ;;
     external/mushclient/*) echo mushclient-5.07-helpers ;;
+    external/mushclient-fiendish/*) echo mushclient-fiendish-50882fa ;;
     third_party/openwall-md5/*) echo openwall-md5 ;;
     third_party/crypto-algorithms/*) echo crypto-algorithms-sha256 ;;
     external/gavinhoward-bc/*) echo bc-7.1.0 ;;
@@ -135,7 +137,7 @@ hash_files() { # sha256 of the names and contents of the given files, in order
 }
 VM_INPUTS=("$HERE/build.sh" "$HERE/sources.sha256")
 while IFS= read -r f; do VM_INPUTS+=("$f"); done < <(
-  cd "$HERE" && find patches src test/c -type f \( -name '*.patch' -o -name '*.c' -o -name '*.h' \) | LC_ALL=C sort | sed "s|^|$HERE/|")
+  cd "$HERE" && find patches src test/c -type f \( -name '*.patch' -o -name '*.c' -o -name '*.cpp' -o -name '*.h' \) | LC_ALL=C sort | sed "s|^|$HERE/|")
 INPUT_HASH="$( { echo "emscripten $have"; hash_files "${VM_INPUTS[@]}"; } | sha256 | cut -c1-64)"
 
 OUTPUTS=("$DIST/webmush-vm.js" "$DIST/webmush-vm.wasm"
@@ -165,6 +167,7 @@ while IFS= read -r line; do
     external/lua5.1-tests/*) continue ;;            # read by the tests in place
     external/lua-5.1.4/*|external/LuaBitOp-1.0.3/*|external/luasocket-2.0.2/*) d="${f#external/}" ;;
     external/mushclient/*) d="mushclient/${f#external/mushclient/}" ;;
+    external/mushclient-fiendish/*) d="mushclient-fiendish/${f#external/mushclient-fiendish/}" ;;
     third_party/openwall-md5/*|third_party/crypto-algorithms/*) d="${f#third_party/}" ;;
     external/gavinhoward-bc/*) d="bc-7.1.0/${f#external/gavinhoward-bc/}" ;;
     *) die "unexpected path in sources.sha256: $f" ;;
@@ -206,6 +209,9 @@ mkdir -p "$OBJ" "$BUILD/probe" "$DIST"
 # original (legacy) encoding for setjmp/longjmp, which work in every browser
 # engine and keep nesting depth about twice that of JavaScript emulation.
 CFLAGS=(-O2 -w -fwasm-exceptions -sSUPPORT_LONGJMP=wasm -sWASM_LEGACY_EXCEPTIONS=1)
+# Build setting: C++ files are compiled as C++14 which appears to be the
+# effective default in Fiendish's MUSHclient fork.
+CXX="-std=c++14"
 MS="-fms-extensions"   # MUSHclient's C files: backslash includes, __int64
 PCREF="-DHAVE_CONFIG_H -I$M/pcre"
 # Build setting: PCRE's nested-group limit (PARENS_NEST_LIMIT, stock 250)
@@ -228,6 +234,7 @@ LPEG_SRC="lpcap lpcode lptree lpvm"
 BCL_SRC="data library num rand vector vm"
 BCL="$S/bc-7.1.0"
 LSOCK="$S/luasocket-2.0.2"
+FIENDISH="$S/mushclient-fiendish"
 # bc's library build (bcl), as bc's configure.sh --library and Makefile.in
 # compile it: a release build (NDEBUG), bc and dc on, extra math on (the
 # library build always has it), history and NLS off, no line library.
@@ -310,6 +317,10 @@ sources() {
   done
   for f in $PNG_SRC; do echo "both|$f||$M/png/$f.c|"; done
   echo "both|png_helper|-I$M/png|$SRC/png_helper.c|"
+  # Scaled alpha blending for miniwindow images: the file from Fiendish's
+  # MUSHclient unchanged, and its entry point for the host.
+  echo "both|miniwindow_alpha_blend|$CXX|$FIENDISH/miniwindow_alpha_blend.cpp|"
+  echo "both|alpha_blend|$CXX -I$FIENDISH|$SRC/alpha_blend.cpp|"
   for f in $LPEG_SRC; do echo "both|lpeg_$f|$MS|$M/scripting/lpeg/$f.c|"; done
   echo "both|lsqlite3|$MS|$M/lsqlite/lsqlite3.c|"
   # lrexlib unchanged; its pcre_exec calls go to vm/src/pcre_glue.c
@@ -374,6 +385,7 @@ say "compiled $nbuilt objects (${#PROD_OBJS[@]} in the module, ${#PROBE_OBJS[@]}
 # exists. The test build exports them for its probes and tests.
 EXPORTS="_vm_version,_vm_world_load,_vm_world_loaded,_vm_world_reserve,_vm_new,_vm_new_plain,_vm_close,_vm_run,_vm_run_setup,_vm_call,_vm_has,_vm_result_ptr,_vm_result_len,\
 _vm_charge,_vm_uncharge,_vm_nesting,_vm_set_depth_limits,_vm_set_lpeg_limit,_vm_state_bytes,_vm_png_decode,\
+_vm_alpha_blend_scaled,\
 _vm_set_hook_count,_vm_set_calls_per_poll,_vm_storage_attach,_vm_regex_compile,_vm_regex_exec,_vm_regex_free,\
 _vm_sqlite_open,_vm_sqlite_close,_vm_sqlite_prepare,_vm_sqlite_finalize,_vm_sqlite_reset,_vm_sqlite_step,\
 _vm_sqlite_exec,_vm_sqlite_column_count,_vm_sqlite_column_type,_vm_sqlite_column_int,_vm_sqlite_column_double,\
@@ -400,12 +412,13 @@ LINK=(
   -sSTACK_SIZE=4MB -Wl,--stack-first
   -sFORCE_FILESYSTEM=1 -sEXIT_RUNTIME=0
 )
+# Linked with em++, which adds the C++ library.
 # The linker's map of the module lists every object and function it took,
 # for the test of which bc objects the module holds.
-emcc "${PROD_OBJS[@]}" -o "$BUILD/webmush-vm.js" "${LINK[@]}" -Wl,-Map="$BUILD/webmush-vm.map" \
+em++ "${PROD_OBJS[@]}" -o "$BUILD/webmush-vm.js" "${LINK[@]}" -Wl,-Map="$BUILD/webmush-vm.map" \
   -sEXPORTED_FUNCTIONS="$EXPORTS" -sEXPORTED_RUNTIME_METHODS="$RUNTIME" &
 lp1=$!
-emcc "${PROBE_OBJS[@]}" -o "$BUILD/probe/webmush-vm.js" "${LINK[@]}" \
+em++ "${PROBE_OBJS[@]}" -o "$BUILD/probe/webmush-vm.js" "${LINK[@]}" \
   -sEXPORTED_FUNCTIONS="$PROBE_EXPORTS" -sEXPORTED_RUNTIME_METHODS="$PROBE_RUNTIME" &
 lp2=$!
 lp3=""
@@ -421,7 +434,7 @@ if (( APICHECK )); then
   done
   mkdir -p "$BUILD/apicheck"
   rm -f "$BUILD/apicheck/input.hash"
-  emcc "${API_OBJS[@]}" -o "$BUILD/apicheck/webmush-vm.js" "${LINK[@]}" \
+  em++ "${API_OBJS[@]}" -o "$BUILD/apicheck/webmush-vm.js" "${LINK[@]}" \
     -sEXPORTED_FUNCTIONS="$EXPORTS" -sEXPORTED_RUNTIME_METHODS="$RUNTIME" &
   lp3=$!
 fi

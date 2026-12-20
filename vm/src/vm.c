@@ -86,7 +86,9 @@ void webmush_probe_register(lua_State *L);
 #endif
 
 /* The version of this module's interface (vm_version); the host refuses a
-   module whose number it does not know. 7: adds a state with stock Lua only
+   module whose number it does not know. 8: adds scaled alpha blending for
+   the host (vm_alpha_blend_scaled, alpha_blend.cpp). 7: adds a state with
+   stock Lua only
    (vm_new_plain), vm_run_setup (a chunk that receives the loaders compiled
    into the module and the private host functions, table 2 of the world
    table), the import bridgeSleep, and `socket.core` (LuaSocket 2.0.2) in
@@ -104,7 +106,7 @@ void webmush_probe_register(lua_State *L);
    (vm_world_load, vm_world_loaded, vm_world_reserve, the import
    vmWorldCall); a host that loads a world table must know it. 1: the
    interface without world functions. */
-#define VM_INTERFACE_VERSION 7
+#define VM_INTERFACE_VERSION 8
 
 #define INTERRUPT_MSG "interrupted"
 

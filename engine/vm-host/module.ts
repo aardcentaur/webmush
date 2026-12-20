@@ -1,7 +1,8 @@
 // Copyright (c) 2026 aardcentaur
 // SPDX-License-Identifier: MIT
 
-// The raw module's interface (the exports of vm/src/vm.c and vm/src/world.c),
+// The raw module's interface (the exports of vm/src/vm.c, vm/src/world.c and
+// vm/src/alpha_blend.cpp),
 // as engine/vm-host uses it. Only engine/vm-host touches the module; the rest
 // of the engine sees `VmHost`.
 
@@ -40,6 +41,26 @@ export interface WebmushVmModule {
   _vm_nesting(L: number): number;
   _vm_state_bytes(L: number): number;
   _vm_png_decode(data: number, len: number): number;
+  /** Version 8: scaled alpha blending (vm/src/alpha_blend.cpp). 0, or 1 if
+   * memory ran out. */
+  _vm_alpha_blend_scaled(
+    image: number,
+    imageWidth: number,
+    imageHeight: number,
+    opaque: number,
+    destination: number,
+    sourceLeft: number,
+    sourceTop: number,
+    sourceWidth: number,
+    sourceHeight: number,
+    destinationWidth: number,
+    destinationHeight: number,
+    offsetX: number,
+    offsetY: number,
+    width: number,
+    height: number,
+    opacity: number,
+  ): number;
   /** Version 3: files on the host's store from now on (before any state). */
   _vm_storage_attach(): number;
   /** Version 3: the regular-expression service (vm/src/regex_service.c). */
@@ -117,7 +138,7 @@ export interface WebmushVmImports {
 /** The default export of webmush-vm.js (Emscripten MODULARIZE). */
 export type WebmushVmFactory = (options: WebmushVmImports) => Promise<unknown>;
 
-/** The interface versions this host knows (vm_version). 7: the VM
+/** The interface versions this host knows (vm_version). 8: the VM
  * interface, the world-function binding (vm_world_load, vm_world_reserve, the
  * import vmWorldCall), files on the host's store (vm_storage_attach, the
  * import vmStore), the regular-expression service (vm_regex_compile,
@@ -126,6 +147,7 @@ export type WebmushVmFactory = (options: WebmushVmImports) => Promise<unknown>;
  * (vm_sqlite_*), and the store's identity of a file (the `vmStore`
  * operation that keys the shared memory of SQLite's write-ahead log), a
  * state with stock Lua only (vm_new_plain), set-up chunks (vm_run_setup),
- * the import `bridgeSleep`, and LuaSocket's `socket.core` in the module. The
- * host offers that interface, so a module without it is refused. */
-export const KNOWN_VERSIONS: readonly number[] = [7];
+ * the import `bridgeSleep`, LuaSocket's `socket.core` in the module, and
+ * scaled alpha blending (vm_alpha_blend_scaled). The host offers that
+ * interface, so a module without it is refused. */
+export const KNOWN_VERSIONS: readonly number[] = [8];

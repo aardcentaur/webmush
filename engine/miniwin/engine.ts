@@ -25,6 +25,7 @@ import type {
   MiniwinState,
   MiniwinValue,
 } from "../api/miniwin.ts";
+import type { ScaledBlend } from "../api/vm.ts";
 import { dibFromBitmap, dibFromSurface, dibToSurface } from "./dib.ts";
 import { drawEdge } from "./edge.ts";
 import { isSfnt } from "./fontfile.ts";
@@ -85,6 +86,11 @@ const L = (d: number): number => {
 const H = (d: number): number => (L(d) << 16) >> 16;
 /** double to float. */
 const F = (d: number): number => Math.fround(d);
+
+/** Whether a number truncates to a C long: finite, and inside the 32-bit
+ * range once its fraction is dropped. The image functions refuse a
+ * coordinate that does not (eBadParameter). */
+export const fitsLong = (d: number): boolean => d > -2147483649 && d < 2147483648;
 
 const bytesOf = (t: ByteText): Uint8Array =>
   typeof t === "string" ? Uint8Array.from(t, (c) => c.charCodeAt(0) & 0xff) : t;
@@ -265,6 +271,7 @@ export class Miniwindows implements MiniwinEngine {
   /** AddFont's paths that added a font: lower-cased, to the path as first given. */
   readonly #addedFonts = new Map<string, string>();
   readonly #png: PngDecoder | null;
+  readonly #blendScaled: ((blend: ScaledBlend) => boolean) | null;
   readonly #glyphs: GlyphSource | null;
   readonly #files: MiniwinFiles | null;
   readonly #plugin: () => string;
@@ -275,6 +282,7 @@ export class Miniwindows implements MiniwinEngine {
 
   constructor(options: MiniwinOptions = {}) {
     this.#png = options.decodePng ?? null;
+    this.#blendScaled = options.blendScaled ?? null;
     this.#glyphs = options.glyphs ?? null;
     this.#files = options.files ?? null;
     this.#plugin = options.currentPlugin ?? (() => "");
@@ -1436,6 +1444,10 @@ export class Miniwindows implements MiniwinEngine {
     if (!blendBuffers(A.buf, B.buf, height, B.perLine, H(mode), opacity, this.#rng())) {
       return E.eUnknownOption;
     }
+    // At opacity 0 the window is left as it is, in every mode. The blend
+    // above has still checked the mode and, for dissolve, drawn its random
+    // numbers.
+    if (opacity === 0.0) return E.eOK;
     dibToSurface(w.surface, Left, Top, width, height, B);
     this.#changed(name, "pixels");
     return E.eOK;
@@ -1526,7 +1538,96 @@ export class Miniwindows implements MiniwinEngine {
     return E.eOK;
   }
 
-  /** DrawImageAlpha: a 32-bit image blended by its own alpha. */
+  /**
+   * DrawImageAlpha with the source rectangle given: the rectangle
+   * [srcLeft, srcRight) x [srcTop, srcBottom) of the image, which must lie
+   * inside it and not be empty (eBadParameter), fills the destination
+   * rectangle, which may start left of or above the window; only the part
+   * inside the window is drawn.
+   */
+  #drawImageAlphaScaled(
+    w: Window,
+    imageId: string,
+    left: number,
+    top: number,
+    right: number,
+    bottom: number,
+    opacity: number,
+    srcLeft: number,
+    srcTop: number,
+    srcRight: number,
+    srcBottom: number,
+  ): number {
+    if (opacity < 0.0 || opacity > 1.0) return E.eBadParameter;
+    if (!(opacity >= 0.0)) opacity = 1.0; // not a number: full opacity
+    const bm = w.images.get(imageId);
+    if (!bm) return E.eImageNotInstalled;
+    if (srcRight <= 0) srcRight = bm.width + srcRight;
+    if (srcBottom <= 0) srcBottom = bm.height + srcBottom;
+    if (
+      srcLeft < 0 ||
+      srcTop < 0 ||
+      srcRight > bm.width ||
+      srcBottom > bm.height ||
+      srcLeft >= srcRight ||
+      srcTop >= srcBottom
+    ) {
+      return E.eBadParameter;
+    }
+    const fixedRight = w.fixRight(right),
+      fixedBottom = w.fixBottom(bottom);
+    const width = fixedRight - left,
+      height = fixedBottom - top;
+    if (width <= 0 || height <= 0) return E.eOK;
+    if (width > 0x7fffffff || height > 0x7fffffff) return E.eBadParameter;
+    const visibleLeft = Math.max(left, 0),
+      visibleTop = Math.max(top, 0);
+    const visibleRight = Math.min(fixedRight, w.width),
+      visibleBottom = Math.min(fixedBottom, w.height);
+    if (visibleRight <= visibleLeft || visibleBottom <= visibleTop) return E.eOK;
+    if (opacity === 0.0) return E.eOK;
+    // Only a 32-bit image from a file has an alpha channel; any other is
+    // opaque, a one-bit image as black (0) and white (1).
+    let image = bm.rgb;
+    if (bm.bits) {
+      image = new Uint32Array(bm.bits.length);
+      for (let i = 0; i < image.length; i++) image[i] = bm.bits[i] ? 0xffffff : 0;
+    }
+    const drawn = this.#blendScaled?.({
+      image,
+      imageWidth: bm.width,
+      alpha: !bm.bits && bm.bpp === 32 ? bm.alpha : null,
+      sourceLeft: srcLeft,
+      sourceTop: srcTop,
+      sourceWidth: srcRight - srcLeft,
+      sourceHeight: srcBottom - srcTop,
+      scaledWidth: width,
+      scaledHeight: height,
+      offsetX: visibleLeft - left,
+      offsetY: visibleTop - top,
+      width: visibleRight - visibleLeft,
+      height: visibleBottom - visibleTop,
+      target: w.surface.px,
+      targetStride: w.surface.width,
+      targetLeft: visibleLeft,
+      targetTop: visibleTop,
+      opacity,
+    });
+    if (!drawn) return E.eUnableToLoadImage;
+    this.#changed(w.name, "pixels");
+    return E.eOK;
+  }
+
+  /**
+   * DrawImageAlpha: an image blended into the window by its own alpha.
+   *
+   * Without `srcRight` and `srcBottom` a 32-bit image is drawn at its own
+   * size from (`srcLeft`, `srcTop`). With both, the source rectangle they
+   * close is drawn to fill the whole destination rectangle, at whatever size
+   * that is, and an image of any depth is taken (one with no alpha channel as
+   * fully opaque); a right or bottom of zero or less counts from the image's
+   * edge. One without the other is eBadParameter.
+   */
   WindowDrawImageAlpha(
     name: string,
     imageId: string,
@@ -1537,9 +1638,28 @@ export class Miniwindows implements MiniwinEngine {
     opacity = 1,
     srcLeft = 0,
     srcTop = 0,
+    srcRight: number | null = null,
+    srcBottom: number | null = null,
   ): number {
     const w = this.#win(name);
     if (!w) return E.eNoSuchWindow;
+    if (srcRight !== null || srcBottom !== null) {
+      if (srcRight === null || srcBottom === null) return E.eBadParameter;
+      if (!fitsLong(srcRight) || !fitsLong(srcBottom)) return E.eBadParameter;
+      return this.#drawImageAlphaScaled(
+        w,
+        imageId,
+        L(left),
+        L(top),
+        L(right),
+        L(bottom),
+        opacity,
+        L(srcLeft),
+        L(srcTop),
+        L(srcRight),
+        L(srcBottom),
+      );
+    }
     const [Left, Top, width, height] = Miniwindows.#dstRect(
       w,
       L(left),

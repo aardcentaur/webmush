@@ -8,7 +8,7 @@ import type { AnswerValue, MenuAsk } from "../../protocol/ask.ts";
 import type { Effect } from "../../protocol/session.ts";
 import type { SurfaceChange } from "../../protocol/surface.ts";
 import type { ScriptOutcome } from "./script.ts";
-import type { LuaValue } from "./vm.ts";
+import type { LuaValue, ScaledBlend } from "./vm.ts";
 
 // Strings: MUSHclient's are byte strings. Names (window, font, image and
 // hotspot ids) are JavaScript strings holding one byte per character, as the
@@ -164,6 +164,10 @@ export interface MiniwinOptions {
         readonly rgba: Uint8Array;
       }
     | { readonly ok: false; readonly message: string };
+  /** The host's scaled alpha blending (VmHost.blendScaled); false if it
+   * could not blend. Without it, or when it answers false,
+   * WindowDrawImageAlpha with a source rectangle is eUnableToLoadImage. */
+  readonly blendScaled?: (blend: ScaledBlend) => boolean;
   /** Font files, as bytes. */
   readonly fonts?: readonly Uint8Array[];
   /** Families tried, in order, after Windows' own substitute when a plugin
@@ -434,6 +438,8 @@ export interface MiniwinEngine {
     opacity?: number,
     srcLeft?: number,
     srcTop?: number,
+    srcRight?: number | null,
+    srcBottom?: number | null,
   ): number;
   WindowGetImageAlpha(
     name: ByteString,

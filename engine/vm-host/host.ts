@@ -19,6 +19,7 @@ import type {
   LuaString,
   LuaValue,
   PngResult,
+  ScaledBlend,
   SqliteCalls,
   VmCallInProgress,
   VmCallResult,
@@ -622,6 +623,90 @@ export class HostImpl implements VmHost {
       height: view.getUint32(4, true),
       rgba: b.subarray(8),
     };
+  }
+
+  blendScaled(blend: ScaledBlend): boolean {
+    const { image, imageWidth, alpha, target, targetStride, width, height } = blend;
+    const imageHeight = imageWidth > 0 ? image.length / imageWidth : 0;
+    const whole = (...numbers: number[]): boolean => numbers.every((n) => Number.isInteger(n));
+    const inside = (start: number, size: number, limit: number): boolean =>
+      whole(start, size, limit) && start >= 0 && size > 0 && start + size <= limit;
+    if (
+      !(image instanceof Uint32Array) ||
+      !(target instanceof Uint32Array) ||
+      !(alpha === null || (alpha instanceof Uint8Array && alpha.length === image.length)) ||
+      !whole(imageWidth, imageHeight, targetStride) ||
+      targetStride <= 0 ||
+      !inside(blend.sourceLeft, blend.sourceWidth, imageWidth) ||
+      !inside(blend.sourceTop, blend.sourceHeight, imageHeight) ||
+      !inside(blend.offsetX, width, blend.scaledWidth) ||
+      !inside(blend.offsetY, height, blend.scaledHeight) ||
+      blend.scaledWidth > 0x7fffffff ||
+      blend.scaledHeight > 0x7fffffff ||
+      !inside(blend.targetLeft, width, targetStride) ||
+      !inside(blend.targetTop, height, target.length / targetStride) ||
+      !(blend.opacity >= 0 && blend.opacity <= 1)
+    ) {
+      throw new RangeError("a scaled blend's rectangles must fit its image and its target");
+    }
+    const call: VmCallInProgress = Object.freeze({
+      state: null,
+      operation: "blendScaled",
+      name: null,
+    });
+    return this.#invoke(call, () => {
+      const M = this.#M;
+      const source = M._malloc(image.length * 4);
+      const drawn = source === 0 ? 0 : M._malloc(width * height * 4);
+      if (drawn === 0) {
+        if (source !== 0) M._free(source);
+        return false;
+      }
+      // The module's memory as words: both blocks are aligned for them. The
+      // view is made after the allocations, which can move the memory.
+      let words = new Uint32Array(M.HEAPU8.buffer);
+      const s = source >>> 2,
+        d = drawn >>> 2;
+      if (alpha === null) words.set(image, s);
+      else {
+        for (let i = 0; i < image.length; i++) {
+          words[s + i] = ((image[i] as number) & 0xffffff) | ((alpha[i] as number) << 24);
+        }
+      }
+      const first = blend.targetTop * targetStride + blend.targetLeft;
+      for (let y = 0; y < height; y++) {
+        const row = first + y * targetStride;
+        words.set(target.subarray(row, row + width), d + y * width);
+      }
+      const rc = M._vm_alpha_blend_scaled(
+        source,
+        imageWidth,
+        imageHeight,
+        alpha === null ? 1 : 0,
+        drawn,
+        blend.sourceLeft,
+        blend.sourceTop,
+        blend.sourceWidth,
+        blend.sourceHeight,
+        blend.scaledWidth,
+        blend.scaledHeight,
+        blend.offsetX,
+        blend.offsetY,
+        width,
+        height,
+        blend.opacity,
+      );
+      if (rc === 0) {
+        words = new Uint32Array(M.HEAPU8.buffer); // the call can move the memory too
+        for (let y = 0; y < height; y++) {
+          const from = d + y * width;
+          target.set(words.subarray(from, from + width), first + y * targetStride);
+        }
+      }
+      M._free(drawn);
+      M._free(source);
+      return rc === 0;
+    });
   }
 }
 

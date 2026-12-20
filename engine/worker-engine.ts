@@ -1288,6 +1288,7 @@ export class EngineWorker {
               if (h === null) return { ok: false, message: "the VM is being replaced" };
               return h.decodePng(png);
             },
+            blendScaled: (blend) => parts.session.scripts.host?.blendScaled(blend) ?? false,
             ...(glyphs === undefined ? {} : { glyphs }),
             now: () => Math.floor(this.edge.clock.now() / 1000),
             onTextRectangle: () => (core as CoreImpl).textRectangleChanged(),

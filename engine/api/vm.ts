@@ -147,6 +147,7 @@ export type VmOperation =
   | "has"
   | "memory"
   | "decodePng"
+  | "blendScaled"
   | "regex"
   | "sqlite";
 
@@ -256,6 +257,43 @@ export type PngResult =
       readonly rgba: Uint8Array;
     }
   | { readonly ok: false; readonly message: string };
+
+/**
+ * One scaled alpha blend for `VmHost.blendScaled`: a rectangle of an image,
+ * scaled to another size, blended onto pixels. Pixels are 32-bit words, row
+ * by row from the top with no padding; the low three bytes of a word are its
+ * colour, and no other part of a word is read or changed.
+ */
+export interface ScaledBlend {
+  /** The image, `imageWidth` pixels to a row. */
+  readonly image: Uint32Array;
+  readonly imageWidth: number;
+  /** The image's alpha, one byte for each pixel; null for an image that is
+   * opaque throughout. */
+  readonly alpha: Uint8Array | null;
+  /** The rectangle of the image to draw, which lies inside the image. */
+  readonly sourceLeft: number;
+  readonly sourceTop: number;
+  readonly sourceWidth: number;
+  readonly sourceHeight: number;
+  /** The size the source rectangle is scaled to. */
+  readonly scaledWidth: number;
+  readonly scaledHeight: number;
+  /** The part of the scaled picture to draw: where it starts within the
+   * picture, and its size. */
+  readonly offsetX: number;
+  readonly offsetY: number;
+  readonly width: number;
+  readonly height: number;
+  /** The pixels drawn on, `targetStride` to a row, changed in place; the
+   * drawn part goes at (`targetLeft`, `targetTop`). */
+  readonly target: Uint32Array;
+  readonly targetStride: number;
+  readonly targetLeft: number;
+  readonly targetTop: number;
+  /** 0 to 1, applied to every pixel on top of the image's alpha. */
+  readonly opacity: number;
+}
 
 /**
  * A SQLite connection or statement handle from `VmHost.sqlite`; 0 is C's
@@ -451,6 +489,17 @@ export interface VmHost {
   /** Decodes a PNG with the module's libpng (for the miniwindow image
    * image loader). */
   decodePng(png: Uint8Array): PngResult;
+
+  /**
+   * Blends a scaled rectangle of an image onto pixels with the module's
+   * alpha blending (for the miniwindow engine's WindowDrawImageAlpha with a
+   * source rectangle): each destination pixel is the average, in linear
+   * light, of the image area it covers, every sample first blended with the
+   * pixel under it by its alpha and the opacity. False, with the target
+   * unchanged, if the module had no memory for it. A blend whose rectangles
+   * do not fit its image, its scaled picture or its target is a RangeError.
+   */
+  blendScaled(blend: ScaledBlend): boolean;
 
   /**
    * The regular-expression service on this instance's PCRE. Its patterns die
