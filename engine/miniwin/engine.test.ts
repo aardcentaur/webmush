@@ -52,7 +52,21 @@ test("DrawEdge's arguments are checked as MUSHclient checks them", () => {
 test("pens, brushes and points are validated", () => {
   const m = new Miniwindows();
   m.WindowCreate("w", 0, 0, 20, 20, 12, 0, 0);
-  assert.equal(m.WindowLine("w", 0, 0, 5, 5, 0xff, 1, 2), E.ePenStyleNotValid); // dashes only at width 1
+  // a dashed pen wider than 1 needs a cap or join flag
+  assert.equal(m.WindowLine("w", 0, 0, 5, 5, 0xff, 1, 2), E.ePenStyleNotValid);
+  assert.equal(m.WindowLine("w", 0, 0, 5, 5, 0xff, 4, 3), E.ePenStyleNotValid);
+  assert.equal(m.WindowLine("w", 0, 0, 5, 5, 0xff, 0x201, 2), E.eOK);
+  assert.equal(m.WindowLine("w", 0, 0, 5, 5, 0xff, 0x102, 5), E.eOK);
+  assert.equal(m.WindowLine("w", 0, 0, 5, 5, 0xff, 0x1003, 2), E.eOK);
+  assert.equal(m.WindowLine("w", 0, 0, 5, 5, 0xff, 0x2204, 9), E.eOK);
+  assert.equal(m.WindowLine("w", 0, 0, 5, 5, 0xff, 0x301, 2), E.ePenStyleNotValid);
+  assert.equal(m.WindowLine("w", 0, 0, 5, 5, 0xff, 0x3001, 2), E.ePenStyleNotValid);
+  assert.equal(m.WindowLine("w", 0, 0, 5, 5, 0xff, 0x207, 2), E.ePenStyleNotValid);
+  assert.equal(m.WindowArc("w", 0, 0, 9, 9, 0, 5, 9, 5, 0xff, 0x202, 2), E.eOK);
+  assert.equal(m.WindowBezier("w", "0,0,1,5,5,9,9,9", 0xff, 0x202, 2), E.eOK);
+  assert.equal(m.WindowCircleOp("w", 2, 1, 1, 9, 9, 0xff, 0x202, 2, 0, 1), E.eOK);
+  assert.equal(m.WindowPolygon("w", "1,1,9,1,9,9", 0xff, 0x202, 2, 0, 1, true), E.eOK);
+  assert.equal(m.WindowPolygon("w", "1,1,9,1,9,9", 0xff, 2, 2, 0, 1, true), E.ePenStyleNotValid);
   assert.equal(m.WindowCircleOp("w", 1, 0, 0, 5, 5, 0xff, 0, 1, 0, 13), E.eBrushStyleNotValid);
   assert.equal(m.WindowPolygon("w", "1,2,3", 0xff, 0, 1, 0, 1), E.eInvalidNumberOfPoints);
   assert.equal(m.WindowPolygon("w", "1,2,x,4", 0xff, 0, 1, 0, 1), E.eInvalidPoint);

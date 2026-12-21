@@ -132,7 +132,8 @@ export function fillSpans(s: Surface, spans: Iterable<Span>, sampler: Sampler | 
 /**
  * The pixels of a cosmetic line from (x0, y0) to (x1, y1), end point left
  * out, as flat [x, y, x, y, ...]. One pixel per step of the major axis; a tie
- * in the minor axis rounds towards the start point.
+ * in the minor axis rounds towards the start point. `from` and `to` limit it
+ * to the steps [from, to).
  */
 export function linePixels(
   x0: number,
@@ -140,6 +141,8 @@ export function linePixels(
   x1: number,
   y1: number,
   out: number[] = [],
+  from = 0,
+  to = Number.POSITIVE_INFINITY,
 ): number[] {
   const dx = x1 - x0,
     dy = y1 - y0,
@@ -147,16 +150,23 @@ export function linePixels(
     ady = Math.abs(dy);
   const sx = Math.sign(dx),
     sy = Math.sign(dy);
+  const first = Math.max(from, 0);
   if (adx >= ady) {
-    for (let k = 0; k < adx; k++) {
+    for (let k = first; k < Math.min(adx, to); k++) {
       out.push(x0 + sx * k, y0 + sy * Math.floor((2 * k * ady + adx - 1) / (2 * adx)));
     }
   } else {
-    for (let k = 0; k < ady; k++) {
+    for (let k = first; k < Math.min(ady, to); k++) {
       out.push(x0 + sx * Math.floor((2 * k * adx + ady - 1) / (2 * ady)), y0 + sy * k);
     }
   }
   return out;
+}
+
+/** The steps [from, to) that land in [0, size), for a major axis that starts
+ * at `start` and moves by `step` (1 or -1). */
+function stepsInside(start: number, step: number, size: number): [number, number] {
+  return step > 0 ? [-start, size - start] : [start - size + 1, start + 1];
 }
 
 /** Dash patterns of cosmetic pens, in pixels on and off (recorded:
@@ -168,6 +178,15 @@ export const DASHES: ReadonlyMap<number, readonly number[]> = new Map([
   [4, [9, 3, 3, 3, 3, 3]], // PS_DASHDOTDOT
 ]);
 
+/** Dash patterns of geometric pens, in pen widths on and off. Windows
+ * documents none, so these are the lengths Wine draws. */
+export const GEOMETRIC_DASHES: ReadonlyMap<number, readonly number[]> = new Map([
+  [1, [3, 1]], // PS_DASH
+  [2, [1, 1]], // PS_DOT
+  [3, [3, 1, 1, 1]], // PS_DASHDOT
+  [4, [3, 1, 1, 1, 1, 1]], // PS_DASHDOTDOT
+]);
+
 /** What a styled pen does in its gaps: nothing (transparent background
  * mode), or paint the background colour (opaque). */
 export interface PenBackground {
@@ -175,17 +194,17 @@ export interface PenBackground {
   readonly colour: Colorref;
 }
 
-/** Draws a cosmetic polyline, closed if `closed`, with the pen's dash
- * pattern running on across segments. */
+/** Draws a one-pixel polyline, closed if `closed`. `dash` is the pattern in
+ * pixels on and off, or undefined for a solid pen. It continues across
+ * segments. */
 export function cosmeticPolyline(
   s: Surface,
   pts: readonly Point[],
   closed: boolean,
   colour: Colorref,
-  style: number,
+  dash: readonly number[] | undefined,
   bk: PenBackground,
 ): void {
-  const dash = DASHES.get(style);
   const total = dash ? dash.reduce((a, v) => a + v, 0) : 0;
   let pos = 0;
   const n = pts.length;
@@ -193,19 +212,29 @@ export function cosmeticPolyline(
   for (let i = 0; i < segs; i++) {
     const a = pts[i]!,
       b = pts[(i + 1) % n]!;
-    const p = linePixels(a[0], a[1], b[0], b[1]);
+    // Walk only the steps that can land on the surface. The pattern still
+    // counts every step.
+    const dx = b[0] - a[0],
+      dy = b[1] - a[1];
+    const steps = Math.max(Math.abs(dx), Math.abs(dy));
+    const [from, to] =
+      Math.abs(dx) >= Math.abs(dy)
+        ? stepsInside(a[0], Math.sign(dx), s.width)
+        : stepsInside(a[1], Math.sign(dy), s.height);
+    const start = Math.max(from, 0);
+    const p = linePixels(a[0], a[1], b[0], b[1], [], start, to);
     for (let k = 0; k < p.length; k += 2) {
       let on = true;
       if (dash) {
-        let q = pos % total,
+        let q = (pos + start + k / 2) % total,
           j = 0;
         while (q >= dash[j]!) q -= dash[j++]!;
         on = j % 2 === 0;
-        pos++;
       }
       if (on) s.set(p[k]!, p[k + 1]!, colour);
       else if (bk.opaque) s.set(p[k]!, p[k + 1]!, bk.colour);
     }
+    pos += steps;
   }
 }
 
@@ -416,6 +445,132 @@ export function wideStroke(
     const M: Point = [P1[0] + d1[0] * t, P1[1] + d1[1] * t];
     if (Math.hypot(M[0] - p[0], M[1] - p[1]) > 10 * hw) mask.addPolygon([p, P1, P2]);
     else mask.addPolygon([p, P1, M, P2]);
+  }
+}
+
+/**
+ * Adds a dashed geometric pen's stroke of a polyline to a mask. `pattern` is
+ * in pen widths on and off (GEOMETRIC_DASHES).
+ *
+ * The pattern is measured along the line and continues across vertices. Each
+ * dash is stroked as its own line, with the pen's cap at both ends and its
+ * join at each vertex inside the dash. Round and square caps reach half a
+ * width past each end, so with them a dash is laid one width shorter and a
+ * gap one width longer. On a closed figure, a dash that ends the outline
+ * joins the dash that began it.
+ *
+ * As inexact as wideStroke. Dashes are cut at their exact length, where
+ * Windows cuts at whole pixels. Stretches too far from the mask to mark it
+ * are skipped a whole pattern at a time.
+ */
+export function dashedWideStroke(
+  mask: Mask,
+  pts: readonly Point[],
+  closed: boolean,
+  width: number,
+  cap: Cap,
+  join: Join,
+  pattern: readonly number[],
+): void {
+  const n = pts.length;
+  const segs: [Point, Point][] = [];
+  for (let i = 0; i < (closed ? n : n - 1); i++) {
+    const a = pts[i]!,
+      b = pts[(i + 1) % n]!;
+    if (a[0] !== b[0] || a[1] !== b[1]) segs.push([a, b]);
+  }
+  if (!segs.length) {
+    wideStroke(mask, pts, closed, width, cap, join);
+    return;
+  }
+  const hw = width / 2;
+  const lengths = pattern.map((v, i) => {
+    if (cap === "flat") return v * width;
+    return i % 2 === 0 ? (v - 1) * width : (v + 1) * width;
+  });
+
+  /** Strokes one dash along `dash`. (ux, uy) is the line's direction where
+   * the dash ends. */
+  const emit = (dash: readonly Point[], ux: number, uy: number): void => {
+    const p = dash[0]!;
+    if (dash.some((q) => q[0] !== p[0] || q[1] !== p[1])) {
+      wideStroke(mask, dash, false, width, cap, join);
+    } else if (cap === "round") {
+      mask.addPolygon(circlePolygon(p[0], p[1], hw));
+    } else if (cap === "square") {
+      const ax = ux * hw,
+        ay = uy * hw;
+      mask.addPolygon([
+        [p[0] - ax + ay, p[1] - ay - ax],
+        [p[0] + ax + ay, p[1] + ay - ax],
+        [p[0] + ax - ay, p[1] + ay + ax],
+        [p[0] - ax - ay, p[1] - ay + ax],
+      ]);
+    }
+  };
+
+  let element = 0; // index into the pattern; even entries are dashes
+  let left = lengths[0]!; // length of that entry still to come
+  let dash: Point[] | null = [segs[0]![0]]; // the dash in progress
+  // On a closed figure, the first dash waits for the last one, which may
+  // join it.
+  let first: { dash: Point[]; ux: number; uy: number } | null = null;
+  let began = true; // the dash in progress is the first
+  let ux = 0,
+    uy = 0;
+  const period = lengths.reduce((sum, v) => sum + v, 0);
+  // A stroke reaches no further from its line than a miter's tip.
+  const reach = 5 * width + 2;
+  for (const [a, b] of segs) {
+    const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    ux = (b[0] - a[0]) / length;
+    uy = (b[1] - a[1]) / length;
+    // The part [enters, leaves] of this segment within reach of the mask.
+    let enters = 0,
+      leaves = length;
+    for (const [from, u, size] of [
+      [a[0], ux, mask.width],
+      [a[1], uy, mask.height],
+    ] as const) {
+      if (u === 0) {
+        if (from < -reach || from > size + reach) leaves = -1;
+        continue;
+      }
+      const t1 = (-reach - from) / u,
+        t2 = (size + reach - from) / u;
+      enters = Math.max(enters, Math.min(t1, t2));
+      leaves = Math.min(leaves, Math.max(t1, t2));
+    }
+    if (enters > leaves) enters = leaves = length; // never within reach
+    let at = 0;
+    while (left <= length - at) {
+      at += left;
+      const p: Point = at >= length ? b : [a[0] + ux * at, a[1] + uy * at];
+      if (dash) {
+        dash.push(p);
+        if (closed && began) first = { dash, ux, uy };
+        else emit(dash, ux, uy);
+        dash = null;
+      } else dash = [p];
+      began = false;
+      element = (element + 1) % lengths.length;
+      left = lengths[element]!;
+      // While out of reach, skip whole patterns up to where the line comes
+      // within reach or the segment ends.
+      const next = at < enters ? enters : at > leaves ? length : at;
+      const patterns = Math.floor((next - at) / period);
+      if (patterns > 0) {
+        at += patterns * period;
+        if (dash) dash = [[a[0] + ux * at, a[1] + uy * at]];
+      }
+    }
+    left -= length - at;
+    if (dash) dash.push(b);
+  }
+  if (dash && first) emit([...dash, ...first.dash.slice(1)], first.ux, first.uy);
+  else {
+    if (first) emit(first.dash, first.ux, first.uy);
+    if (dash) emit(dash, ux, uy);
   }
 }
 

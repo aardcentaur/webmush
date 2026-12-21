@@ -207,14 +207,14 @@ class Window implements WindowMouse {
   }
 }
 
-/** ValidatePenStyle (miniwindow.cpp line 345): dash styles only at width 1
- * or less; known end caps and joins. */
+/** ValidatePenStyle. A dashed pen wider than 1 needs a cap or join flag, as
+ * in Fiendish's MUSHclient. Unknown styles, caps and joins are refused. */
 function validPen(style: number, width: number): boolean {
   const st = style & 0x0f,
     cap = style & 0xf00,
     join = style & 0xf000;
   if (st === 1 || st === 2 || st === 3 || st === 4) {
-    if (width > 1) return false;
+    if (width > 1 && cap === 0 && join === 0) return false;
   } else if (st !== 0 && st !== 5 && st !== 6) return false;
   return (
     (cap === 0 || cap === 0x100 || cap === 0x200) &&

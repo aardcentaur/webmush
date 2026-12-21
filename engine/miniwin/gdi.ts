@@ -15,9 +15,12 @@ import {
   type Cap,
   type Colorref,
   cosmeticPolyline,
+  DASHES,
+  dashedWideStroke,
   ellipseQuadrant,
   fillSpans,
   floodSpans,
+  GEOMETRIC_DASHES,
   HATCH_ROWS,
   type Join,
   Mask,
@@ -199,14 +202,21 @@ export class Gdi {
   stroke(pts: readonly Point[], pen: Pen, closed: boolean): void {
     if (pen.style === 5) return; // PS_NULL
     if (!pen.geometric) {
-      cosmeticPolyline(this.s, pts, closed, pen.colour, pen.style, {
+      cosmeticPolyline(this.s, pts, closed, pen.colour, DASHES.get(pen.style), {
         opaque: this.dc.bkOpaque,
         colour: this.dc.bkColour,
       });
       return;
     }
+    // A geometric pen's dashes scale with its width. Its gaps are never painted.
+    const dashes = GEOMETRIC_DASHES.get(pen.style);
+    if (dashes && pen.width <= 1) {
+      cosmeticPolyline(this.s, pts, closed, pen.colour, dashes, { opaque: false, colour: 0 });
+      return;
+    }
     const m = new Mask(this.s.width, this.s.height);
-    wideStroke(m, pts, closed, pen.width, pen.cap, pen.join);
+    if (dashes) dashedWideStroke(m, pts, closed, pen.width, pen.cap, pen.join, dashes);
+    else wideStroke(m, pts, closed, pen.width, pen.cap, pen.join);
     m.paint(this.s, pen.colour);
   }
 
