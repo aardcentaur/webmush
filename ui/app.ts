@@ -40,7 +40,7 @@ import { cssFamily, fontAvailable, outputColumns, outputStyle } from "./outputfo
 import type { MaskChange } from "./noecho.ts";
 import { InputMask } from "./noecho.ts";
 import { clearLine, describeMasked, guardMaskedLine } from "./dom-noecho.ts";
-import type { Keys, WheelMode } from "./surfaces.ts";
+import { type Keys, type PointerLook, PointerLooks, type WheelMode } from "./surfaces.ts";
 import { asksCompletion, byteCaret, completionEdit, type LineState } from "./tabcomplete.ts";
 import { fontMeasure, wrapStarts } from "./inputwrap.ts";
 import { encodeText, rgbToCss } from "./text.ts";
@@ -491,8 +491,17 @@ async function assemble(
     redraw: () => renderEffects(),
     placed: () => placeBars(),
   });
-  /** A cursor a script set (`SetCursor`), kept until the pointer moves with no button held. */
-  let scriptCursor: string | null = null;
+  /** The cursor and tooltip over the output, with the cursor a script set. */
+  const looks = new PointerLooks();
+  const showLook = (look: PointerLook): void => {
+    if (look.cursor !== null) p.area.style.cursor = look.cursor;
+    p.tooltip.hidden = look.tooltip === null;
+    if (look.tooltip !== null) {
+      p.tooltip.textContent = look.tooltip.text;
+      p.tooltip.style.left = `${look.tooltip.left}px`;
+      p.tooltip.style.top = `${look.tooltip.top}px`;
+    }
+  };
   // Set once the page's controls exist; a script's command waits for nothing else.
   let menu: (command: PageMenuCommand) => void = () => {};
   let worker: Worker | null = null;
@@ -557,9 +566,10 @@ async function assemble(
     surfaces,
     sound,
     openUrl: (url) => void open(url, "_blank", "noopener,noreferrer"),
+    hover: (at) => showLook(looks.refreshed(at)),
     controls: {
       cursor: (css) => {
-        scriptCursor = css === "" ? null : css;
+        looks.setCursor(css);
         p.area.style.cursor = css;
       },
       // A new tab opens only while the browser still counts the player's last
@@ -1684,18 +1694,7 @@ async function assemble(
   p.area.addEventListener("pointermove", (e) => {
     const { x, y } = local(e);
     const hover = c.pointerMove(x, y, keysOf(e));
-    // As Windows asks a window for its cursor at each move except while the
-    // mouse is captured: a script's cursor stays while a button is held.
-    if (scriptCursor === null || e.buttons === 0) {
-      scriptCursor = null;
-      p.area.style.cursor = hover.cursor;
-    }
-    p.tooltip.hidden = hover.tooltip === "";
-    if (hover.tooltip !== "") {
-      p.tooltip.textContent = hover.tooltip;
-      p.tooltip.style.left = `${x + 14}px`;
-      p.tooltip.style.top = `${y + 18}px`;
-    }
+    showLook(looks.moved({ x, y, hover }, e.buttons !== 0));
   });
   p.area.addEventListener("pointerdown", (e) => {
     const { x, y } = local(e);

@@ -36,6 +36,7 @@ function setup(plugin = "p1") {
     "wheel",
   ]);
   let during: ((name: string) => void) | null = null;
+  let moved: ((name: string) => void) | null = null;
   const scripts: MiniwinScripts = {
     submit: (run) => queue.push(run),
     plugin: (id) => (id === "" ? "enabled" : (plugins.get(id) ?? "absent")),
@@ -45,6 +46,7 @@ function setup(plugin = "p1") {
       during?.(name);
       return outcomes.get(name) ?? { kind: "ok", values: [] };
     },
+    mouseMoved: (_x, _y, name) => moved?.(name),
   };
   let current = plugin;
   const m = new Miniwindows({ currentPlugin: () => current });
@@ -96,6 +98,7 @@ function setup(plugin = "p1") {
     functions,
     setPlugin: (p: string) => (current = p),
     setDuring: (f: (name: string) => void) => (during = f),
+    setMoved: (f: (name: string) => void) => (moved = f),
   };
 }
 
@@ -330,4 +333,88 @@ test("a pointer message for an ignore-mouse or underneath surface with nothing b
   m.WindowPosition("quiet", 0, 0, 4, 0);
   pub.flush();
   assert.deepEqual(run(ev("move", 5, 5, { surface: pub.surfaceOf("quiet")! })), ["over q 0"]);
+});
+
+/** A second window "v", 100 x 100 at (300, 250), behind "w" where they
+ * overlap. Its hotspot "hv" is its left half. Returns its surface. */
+function addV(t: ReturnType<typeof setup>): number {
+  const cb = ["over", "cancelover", "down", "canceldown", "up"] as const;
+  t.m.WindowCreate("v", 300, 250, 100, 100, 0, 2, 0);
+  t.m.WindowShow("v", true);
+  t.m.WindowAddHotspot("v", "hv", 0, 0, 50, 100, ...cb, "", 1, 0);
+  t.pub.flush();
+  return t.pub.surfaceOf("v")!;
+}
+
+test("a callback cannot delete its window after a nested callback on that window ends", () => {
+  const t = setup();
+  const { run, ev, m, mouse } = t;
+  const v = addV(t);
+  run(ev("move", 10, 10, { surface: v }));
+  let deleted = -1;
+  t.setDuring((name) => {
+    if (name !== "cancelover" || deleted !== -1) return;
+    // Hiding "w" puts "v" under the pointer, and the new hotspot is under it.
+    m.WindowShow("w", false);
+    m.WindowAddHotspot("v", "hv2", 50, 0, 100, 50, "over");
+    mouse.hotspotAdded("v", "hv2");
+    deleted = m.WindowDelete("v");
+  });
+  // From "v" alone to where "w" covers "v".
+  assert.deepEqual(run(ev("move", 10, 10)), ["cancelover hv 0", "over hv2 0", "over a 0"]);
+  assert.equal(deleted, E.eItemInUse);
+  assert.equal(m.WindowDelete("v"), E.eOK);
+});
+
+test("the window under the pointer cannot be deleted by another window's callback", () => {
+  const t = setup();
+  const { run, ev, m } = t;
+  const v = addV(t);
+  const codes: number[] = [];
+  const deleteW = (when: string) =>
+    t.setDuring((name) => {
+      if (name === when) codes.push(m.WindowDelete("w"));
+    });
+  // A move from "v" to "w". The mouse-over of "w" still runs.
+  run(ev("move", 10, 10, { surface: v }));
+  deleteW("cancelover");
+  assert.deepEqual(run(ev("move", 70, 70)), ["cancelover hv 0", "over b 0"]);
+  // A button down in "v", released over "w".
+  deleteW("");
+  run(ev("move", 10, 10, { surface: v }), ev("down", 10, 10, { surface: v }));
+  deleteW("canceldown");
+  assert.deepEqual(run(ev("up", 70, 70)), ["canceldown hv 10", "over b 0"]);
+  assert.deepEqual(codes, [E.eItemInUse, E.eItemInUse]);
+  assert.equal(m.WindowDelete("w"), E.eOK);
+});
+
+test("OnPluginMouseMoved cannot delete the window under the pointer", () => {
+  const t = setup();
+  const { run, ev, m } = t;
+  addV(t);
+  const codes: number[] = [];
+  t.setMoved((name) => {
+    if (name === "w") codes.push(m.WindowDelete("w"), m.WindowDelete("v"));
+  });
+  assert.deepEqual(run(ev("move", 70, 70)), ["over b 0"]);
+  // "v" is not under the pointer and runs no callback, so it goes.
+  assert.deepEqual(codes, [E.eItemInUse, E.eOK]);
+  assert.equal(m.WindowDelete("w"), E.eOK);
+});
+
+test("deleting the hovered or pressed hotspot clears it from the window", () => {
+  const { run, ev, m, mouse, calls } = setup();
+  run(ev("move", 10, 10));
+  assert.equal(m.WindowInfo("w", 19), "a");
+  assert.equal(m.WindowDeleteHotspot("w", "a"), E.eOK);
+  assert.equal(m.WindowInfo("w", 19), "");
+  // Added again under the pointer, it is moused over.
+  calls.length = 0;
+  m.WindowAddHotspot("w", "a", 0, 0, 50, 50, "over");
+  mouse.hotspotAdded("w", "a");
+  assert.deepEqual(calls, ["over a 0"]);
+  run(ev("down", 10, 10));
+  assert.equal(m.WindowInfo("w", 20), "a");
+  assert.equal(m.WindowDeleteHotspot("w", "a"), E.eOK);
+  assert.equal(m.WindowInfo("w", 20), "");
 });

@@ -9,7 +9,14 @@ import { test } from "node:test";
 import { PROTOCOL_VERSION } from "../protocol/envelope.ts";
 import type { Hotspot, Layer, Placement, PointerMessage } from "../protocol/surface.ts";
 import { RecordingSurfaces } from "./fakes.test.ts";
-import { cursorFor, notchesOf, PointerTracker, SurfaceModel, WHEEL_DELTA } from "./surfaces.ts";
+import {
+  cursorFor,
+  notchesOf,
+  PointerLooks,
+  PointerTracker,
+  SurfaceModel,
+  WHEEL_DELTA,
+} from "./surfaces.ts";
 import { asciiBytes } from "./text.ts";
 
 const b = asciiBytes;
@@ -403,4 +410,111 @@ test("browsers' wheel events: one notch each as Chromium, Firefox and a trackpad
   w = wheelSetup();
   w.tracker.wheel(10, 10, 1, "page", NO_KEYS);
   assert.deepEqual(w.wheels(), [-120]);
+});
+
+/** Surface 1 at (100, 100), 100 x 50, with the given hotspots. */
+function withHotspots(...hotspots: Hotspot[]) {
+  const t = setup();
+  t.create(1, place(100, 100, 100, 50), { underneath: false, order: 0 });
+  const pixels = (...list: Hotspot[]) =>
+    t.model.apply(
+      {
+        op: "pixels",
+        surface: 1,
+        width: 100,
+        height: 50,
+        rgba: new Uint8Array(100 * 50 * 4),
+        hotspots: list,
+      },
+      t.sink,
+    );
+  pixels(...hotspots);
+  return { ...t, pixels, tracker: new PointerTracker(t.model, () => {}) };
+}
+
+test("a refresh finds what is under a pointer that did not move", () => {
+  const { model, sink, pixels, tracker } = withHotspots(hotspot("a", 0, 0, 50, 50, 1));
+  assert.equal(tracker.refresh("utf-8"), null, "before the pointer moves");
+  tracker.move(110, 110, NO_KEYS, "utf-8");
+  // The hotspot is replaced with another cursor and tooltip.
+  pixels({ ...hotspot("a", 0, 0, 50, 50, 11), tooltip: b("new tip") });
+  assert.deepEqual(tracker.refresh("utf-8"), {
+    x: 110,
+    y: 110,
+    hover: { surface: 1, cursor: "not-allowed", tooltip: "new tip" },
+  });
+  // The hotspot is deleted.
+  pixels();
+  assert.deepEqual(tracker.refresh("utf-8")?.hover, {
+    surface: 1,
+    cursor: "default",
+    tooltip: "",
+  });
+  // A hotspot comes back, then the surface is hidden, shown and deleted.
+  pixels(hotspot("b", 0, 0, 50, 50, 2));
+  assert.equal(tracker.refresh("utf-8")?.hover.cursor, "text");
+  model.apply({ op: "hide", surface: 1 }, sink);
+  const none = { surface: null, cursor: "", tooltip: "" };
+  assert.deepEqual(tracker.refresh("utf-8")?.hover, none);
+  model.apply({ op: "show", surface: 1 }, sink);
+  assert.equal(tracker.refresh("utf-8")?.hover.cursor, "text");
+  model.apply({ op: "delete", surface: 1 }, sink);
+  assert.deepEqual(tracker.refresh("utf-8")?.hover, none);
+});
+
+test("a surface moved under the pointer is found by a refresh", () => {
+  const { model, sink, tracker } = withHotspots(hotspot("a", 0, 0, 50, 50, 1));
+  tracker.move(20, 20, NO_KEYS, "utf-8");
+  assert.equal(tracker.refresh("utf-8")?.hover.surface, null);
+  model.apply({ op: "move", surface: 1, placement: place(0, 0, 100, 50) }, sink);
+  assert.deepEqual(tracker.refresh("utf-8")?.hover, {
+    surface: 1,
+    cursor: "pointer",
+    tooltip: "tip a",
+  });
+});
+
+test("there is nothing to refresh after the pointer leaves the output area", () => {
+  const { pixels, tracker } = withHotspots(hotspot("a", 0, 0, 50, 50, 1));
+  tracker.move(110, 110, NO_KEYS, "utf-8");
+  tracker.leave(NO_KEYS);
+  pixels(hotspot("a", 0, 0, 50, 50, 11));
+  assert.equal(tracker.refresh("utf-8"), null);
+});
+
+test("during a drag a refresh reads the captured surface, as a move does", () => {
+  const { pixels, tracker } = withHotspots(hotspot("a", 0, 0, 50, 50, 1));
+  tracker.down(110, 110, "left", false, NO_KEYS);
+  // Outside the surface, at (-10, -10) in its pixels.
+  const moved = tracker.move(90, 90, NO_KEYS, "utf-8");
+  assert.deepEqual(moved, { surface: 1, cursor: "default", tooltip: "" });
+  pixels(hotspot("a", -20, -20, 50, 50, 11));
+  assert.deepEqual(tracker.refresh("utf-8")?.hover, {
+    surface: 1,
+    cursor: "not-allowed",
+    tooltip: "tip a",
+  });
+  assert.deepEqual(tracker.move(90, 90, NO_KEYS, "utf-8"), tracker.refresh("utf-8")?.hover);
+});
+
+test("the cursor and tooltip shown, and a script's cursor kept through a refresh", () => {
+  const looks = new PointerLooks();
+  const over = { surface: 1, cursor: "pointer", tooltip: "tip" };
+  const at = { x: 110, y: 110, hover: over };
+  assert.deepEqual(looks.moved(at, false), {
+    cursor: "pointer",
+    tooltip: { text: "tip", left: 124, top: 128 },
+  });
+  looks.setCursor("wait");
+  // A refresh, or a move with a button held, keeps the script's cursor.
+  const gone = { x: 110, y: 110, hover: { surface: 1, cursor: "default", tooltip: "" } };
+  assert.deepEqual(looks.refreshed(gone), { cursor: null, tooltip: null });
+  assert.deepEqual(looks.refreshed(gone), { cursor: null, tooltip: null });
+  assert.deepEqual(looks.moved(gone, true), { cursor: null, tooltip: null });
+  // A move with no button held ends it.
+  assert.deepEqual(looks.moved(gone, false), { cursor: "default", tooltip: null });
+  assert.deepEqual(looks.refreshed(at).cursor, "pointer");
+  // The empty string is no cursor of the script's own.
+  looks.setCursor("");
+  assert.equal(looks.refreshed(at).cursor, "pointer");
 });

@@ -153,8 +153,11 @@ export interface WindowMouse {
   mouseUpdates: number;
   clientMouseX: number;
   clientMouseY: number;
-  /** A callback of this window is running (m_bExecutingScript): it cannot be deleted. */
+  /** A callback of this window is running, or a mouse handler has it under
+   * the pointer (m_bExecutingScript). It cannot be deleted. */
   executing: boolean;
+  /** A WindowAddHotspot on this window is running (m_pAddingHotspot). */
+  addingHotspot: boolean;
 }
 
 class Window implements WindowMouse {
@@ -180,6 +183,7 @@ class Window implements WindowMouse {
   clientMouseX = 0;
   clientMouseY = 0;
   executing = false;
+  addingHotspot = false;
   rect: WindowRect = { left: 0, top: 0, right: 0, bottom: 0 };
   created = 0;
   surface = new Surface(0, 0);
@@ -497,7 +501,7 @@ export class Miniwindows implements MiniwinEngine {
   WindowDelete(name: string): number {
     const w = this.#windows.get(name);
     if (!w) return E.eNoSuchWindow;
-    if (w.executing) return E.eItemInUse; // one of its callbacks is running
+    if (w.executing) return E.eItemInUse; // in use by a callback or a mouse handler
     this.#windows.delete(name);
     this.#changed(name, "deleted");
     return E.eOK;
@@ -1811,6 +1815,8 @@ export class Miniwindows implements MiniwinEngine {
     const w = this.#win(name);
     if (!w) return E.eNoSuchWindow;
     if (!w.hotspots.delete(hotspotId)) return E.eHotspotNotInstalled;
+    if (w.mouseOver === hotspotId) w.mouseOver = "";
+    if (w.mouseDown === hotspotId) w.mouseDown = "";
     if (!w.hotspots.size) w.callbackPlugin = "";
     this.#changed(name, "hotspots");
     return E.eOK;

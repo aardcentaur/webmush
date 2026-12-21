@@ -11,7 +11,7 @@ import type { PageToEngine } from "../protocol/messages.ts";
 import type { Placement } from "../protocol/surface.ts";
 import type { PageControls, PageEnv, SoundSink, ViewPart } from "./core.ts";
 import type { LineView, OutputSink } from "./output.ts";
-import type { SurfaceSink } from "./surfaces.ts";
+import type { PointerHover, SurfaceSink } from "./surfaces.ts";
 
 /** Keeps the lines as the DOM would: in order, each with its view. */
 export class RecordingOutput implements OutputSink {
@@ -184,6 +184,13 @@ export class FakeEnv implements PageEnv {
 
   changed(part: ViewPart): void {
     this.parts.push(part);
+  }
+
+  /** What was under the pointer each time the surfaces changed under it. */
+  readonly hovers: PointerHover[] = [];
+
+  hover(at: PointerHover): void {
+    this.hovers.push(at);
   }
 
   openUrl(url: string): void {

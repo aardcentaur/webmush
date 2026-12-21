@@ -293,6 +293,50 @@ export interface Hover {
   readonly tooltip: string;
 }
 
+/** What is under the pointer, and where the pointer is in output-area pixels. */
+export interface PointerHover {
+  readonly x: number;
+  readonly y: number;
+  readonly hover: Hover;
+}
+
+/** What the page shows for the pointer. */
+export interface PointerLook {
+  /** The CSS cursor to set, or null to keep the one shown. */
+  readonly cursor: string | null;
+  /** The tooltip's text and place, or null to hide it. */
+  readonly tooltip: { readonly text: string; readonly left: number; readonly top: number } | null;
+}
+
+/**
+ * The cursor and tooltip the page shows. A cursor a script set (`SetCursor`)
+ * stays until the pointer moves with no button held, as Windows asks a window
+ * for its cursor at each move except while the mouse is captured.
+ */
+export class PointerLooks {
+  #script: string | null = null;
+
+  /** `SetCursor`. The empty string is no cursor of the script's own. */
+  setCursor(css: string): void {
+    this.#script = css === "" ? null : css;
+  }
+
+  /** The pointer moved. */
+  moved(at: PointerHover, buttonHeld: boolean): PointerLook {
+    if (!buttonHeld) this.#script = null;
+    return this.refreshed(at);
+  }
+
+  /** The surfaces changed under a pointer that did not move. */
+  refreshed(at: PointerHover): PointerLook {
+    const { x, y, hover } = at;
+    return {
+      cursor: this.#script === null ? hover.cursor : null,
+      tooltip: hover.tooltip === "" ? null : { text: hover.tooltip, left: x + 14, top: y + 18 },
+    };
+  }
+}
+
 /**
  * Turns pointer events over the output area into `pointer` messages.
  *
@@ -312,6 +356,8 @@ export class PointerTracker {
   /** The part of a notch turned so far over one surface, in notches, signed like the browser's delta. */
   #notches = 0;
   #notchSurface: number | null = null;
+  /** Where the pointer last moved, until it leaves the output area. */
+  #last: { x: number; y: number } | null = null;
 
   constructor(model: SurfaceModel, send: (message: PointerMessage) => void) {
     this.#model = model;
@@ -385,6 +431,7 @@ export class PointerTracker {
 
   /** The pointer moved to (x, y) in output-area pixels. */
   move(x: number, y: number, keys: Keys, encoding: Encoding): Hover {
+    this.#last = { x, y };
     const hit = this.#target(x, y);
     const under = this.#captured ?? hit?.surface ?? null;
     this.#enter(under, keys);
@@ -452,9 +499,20 @@ export class PointerTracker {
 
   /** The pointer left the output area. A drag in progress keeps its surface. */
   leave(keys: Keys): void {
+    this.#last = null;
     if (this.#captured !== null) return;
     this.#flush();
     this.#enter(null, keys);
+  }
+
+  /**
+   * What is under the pointer where it last moved, worked out again after the
+   * surfaces changed. Null once it has left the output area. Nothing is sent.
+   */
+  refresh(encoding: Encoding): PointerHover | null {
+    const last = this.#last;
+    if (last === null) return null;
+    return { ...last, hover: this.#hoverOf(this.#target(last.x, last.y), encoding) };
   }
 
   /** Once per drawn frame: send the latest move, if any. */

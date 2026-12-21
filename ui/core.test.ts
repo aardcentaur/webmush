@@ -343,6 +343,51 @@ test("surface changes reach the sink; pixels are drawn at the next frame, once",
   assert.equal(env.surfaces.calls.filter((c) => c === "pixels 1").length, 1);
 });
 
+test("surface changes under a still pointer refresh its cursor and tooltip", () => {
+  const { env, core } = started();
+  const surface = (change: Parameters<PageCore["onSurface"]>[0]) =>
+    core.receive({ version: V, kind: "surface", change });
+  const pixels = (cursor: number, tooltip: string) =>
+    surface({
+      op: "pixels",
+      surface: 1,
+      width: 100,
+      height: 50,
+      rgba: new Uint8Array(100 * 50 * 4),
+      hotspots: [
+        { id: b("h"), left: 0, top: 0, right: 50, bottom: 50, cursor, tooltip: b(tooltip) },
+      ],
+    });
+  surface({
+    op: "create",
+    surface: 1,
+    name: b("map"),
+    width: 100,
+    height: 50,
+    placement: { left: 0, top: 0, width: 100, height: 50, fit: "none" },
+    layer: { underneath: false, order: 1 },
+  });
+  surface({ op: "show", surface: 1 });
+  pixels(1, "one");
+  assert.deepEqual(env.hovers, [], "the pointer has not moved");
+  const keys = { shift: false, ctrl: false, alt: false };
+  assert.deepEqual(core.pointerMove(10, 10, keys), {
+    surface: 1,
+    cursor: "pointer",
+    tooltip: "one",
+  });
+  pixels(11, "two");
+  surface({ op: "hide", surface: 1 });
+  assert.deepEqual(env.hovers, [
+    { x: 10, y: 10, hover: { surface: 1, cursor: "not-allowed", tooltip: "two" } },
+    { x: 10, y: 10, hover: { surface: null, cursor: "", tooltip: "" } },
+  ]);
+  core.pointer.leave(keys);
+  surface({ op: "show", surface: 1 });
+  assert.equal(env.hovers.length, 2, "the pointer left");
+  assert.deepEqual(env.controlled, []);
+});
+
 test("the page's handlers cover exactly the messages the engine sends", () => {
   assert.deepEqual(Object.keys(PAGE_HANDLERS).sort(), Object.keys(ENGINE_TO_PAGE).sort());
   const { log: _dropped, ...missingOne } = PAGE_HANDLERS;

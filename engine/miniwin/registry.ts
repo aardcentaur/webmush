@@ -214,13 +214,15 @@ export function createMiniwinRegistry(session: MiniwinSession): WorldRegistry {
       : E.eBadParameter,
   );
 
-  // WindowAddHotspot (methods_miniwindows.cpp line 532): not re-entered
-  // (eItemInUse); after it, a hotspot under the mouse is moused over at once
-  let inAddHotspot = false;
+  // WindowAddHotspot (methods_miniwindows.cpp line 532). A call nested in
+  // another on the same window returns eItemInUse. After it, a hotspot under
+  // the mouse is moused over at once. The mark belongs to the window object,
+  // so a window deleted and created again under the same name starts without it.
   done("WindowAddHotspot", (_c, a) => {
-    if (engine.mouse(name(a[0])) === null) return E.eNoSuchWindow;
-    if (inAddHotspot) return E.eItemInUse;
-    inAddHotspot = true;
+    const w = engine.mouse(name(a[0]));
+    if (w === null) return E.eNoSuchWindow;
+    if (w.addingHotspot) return E.eItemInUse;
+    w.addingHotspot = true;
     try {
       const status = plain("WindowAddHotspot", a) as number;
       if (status === E.eOK) {
@@ -235,7 +237,7 @@ export function createMiniwinRegistry(session: MiniwinSession): WorldRegistry {
       }
       return status;
     } finally {
-      inAddHotspot = false;
+      w.addingHotspot = false;
     }
   });
   done("WindowDragHandler", (_c, a) => {

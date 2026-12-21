@@ -79,7 +79,7 @@ import type { SharedBlocks } from "./startup.ts";
 import { samePageState } from "./startup.ts";
 import { Stats } from "./stats.ts";
 import type { PageThreads } from "./threads.ts";
-import type { Hover, Keys, SurfaceSink } from "./surfaces.ts";
+import type { Hover, Keys, PointerHover, SurfaceSink } from "./surfaces.ts";
 import { cursorFor, PointerTracker, SurfaceModel } from "./surfaces.ts";
 import { bytesToChars, charsToBytes, editSelection, openable, pasted } from "./scripted.ts";
 import { asciiBytes, decodeBytes, encodeText } from "./text.ts";
@@ -217,6 +217,8 @@ export interface PageEnv {
   openUrl(url: string): void;
   /** What scripts change on the page. */
   readonly controls: PageControls;
+  /** What is under a pointer that did not move, after the surfaces changed. */
+  hover(at: PointerHover): void;
   /** The browser's console, for the debug view's twin. */
   debug(level: string, text: string): void;
   /**
@@ -1364,6 +1366,8 @@ export class PageCore {
   onSurface(change: Parameters<SurfaceModel["apply"]>[0]): void {
     this.surfaces.apply(change, this.env.surfaces);
     if (this.surfaces.pending) this.#schedule();
+    const at = this.pointer.refresh(this.view.encoding);
+    if (at !== null) this.env.hover(at);
   }
 
   pointerMove(x: number, y: number, keys: Keys): Hover {

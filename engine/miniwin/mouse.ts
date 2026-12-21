@@ -234,8 +234,8 @@ export class MiniwinMouse {
     return null;
   }
 
-  /** Send_Mouse_Event_To_Plugin, with the window's "executing" flag set
-   * around the call as each caller does. */
+  /** Send_Mouse_Event_To_Plugin. The window is marked as executing while
+   * the callback runs, and the mark it had before is put back after. */
   #send(w: WindowMouse, field: Field, hotspot: Hotspot, id: ByteString, flags = 0): void {
     const routine = hotspot[field];
     if (routine === "" || this.#dead) return;
@@ -247,18 +247,33 @@ export class MiniwinMouse {
       if (this.#scripts.plugin(plugin) !== "enabled") return;
       if (!this.#scripts.has(plugin, routine)) return;
     }
-    w.executing = true;
-    try {
+    this.#holding(w, () => {
       const outcome = this.#scripts.call(plugin, routine, [flags, bytes(id)]);
       if (outcome.kind === "died") this.#dead = true;
+    });
+  }
+
+  /** Runs `run` with the window marked as executing, so that it cannot be
+   * deleted, and puts back the mark it had before (CBoolStateGuard). */
+  #holding<T>(w: WindowMouse | null, run: () => T): T {
+    if (!w) return run();
+    const was = w.executing;
+    w.executing = true;
+    try {
+      return run();
     } finally {
-      w.executing = false;
+      w.executing = was;
     }
   }
 
-  /** Mouse_Move_MiniWindow. Returns true when over a miniwindow. */
+  /** Mouse_Move_MiniWindow. Returns true when over a miniwindow. The window
+   * under the pointer cannot be deleted until it returns. */
   moveAt(x: number, y: number): boolean {
     const hit = this.#over(x, y);
+    return this.#holding(hit?.window ?? null, () => this.#mouseMove(x, y, hit));
+  }
+
+  #mouseMove(x: number, y: number, hit: Hit | null): boolean {
     const mw = hit?.window ?? null;
     const name = hit?.name ?? "";
     let oldOver = "";
@@ -332,9 +347,14 @@ export class MiniwinMouse {
     return false;
   }
 
-  /** Mouse_Down_MiniWindow. */
+  /** Mouse_Down_MiniWindow. The window under the pointer cannot be deleted
+   * until it returns. */
   downAt(x: number, y: number, flags: number): boolean {
     const hit = this.#over(x, y);
+    return this.#holding(hit?.window ?? null, () => this.#mouseDown(x, y, flags, hit));
+  }
+
+  #mouseDown(x: number, y: number, flags: number, hit: Hit | null): boolean {
     const mw = hit?.window ?? null;
     let oldOver = "";
     if (mw && hit) {
@@ -371,9 +391,14 @@ export class MiniwinMouse {
     return false;
   }
 
-  /** Mouse_Up_MiniWindow. */
+  /** Mouse_Up_MiniWindow. The window under the pointer cannot be deleted
+   * until it returns. */
   upAt(x: number, y: number): boolean {
     const hit = this.#over(x, y);
+    return this.#holding(hit?.window ?? null, () => this.#mouseUp(x, y, hit));
+  }
+
+  #mouseUp(x: number, y: number, hit: Hit | null): boolean {
     const mw = hit?.window ?? null;
     const name = hit?.name ?? "";
     let oldDownHere = "",
@@ -446,11 +471,14 @@ export class MiniwinMouse {
     return wasElsewhere;
   }
 
-  /** Mouse_Wheel_MiniWindow. */
+  /** Mouse_Wheel_MiniWindow. The window under the pointer cannot be deleted
+   * until it returns. */
   wheelAt(x: number, y: number, delta: number): boolean {
     const hit = this.#over(x, y);
     if (!hit) return false;
-    if (hit.hotspot) this.#send(hit.window, "scrollwheel", hit.hotspot, hit.id, delta);
-    return true;
+    return this.#holding(hit.window, () => {
+      if (hit.hotspot) this.#send(hit.window, "scrollwheel", hit.hotspot, hit.id, delta);
+      return true;
+    });
   }
 }

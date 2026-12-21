@@ -417,3 +417,118 @@ test('WindowMenu without shared memory raises a Lua error; a stopped menu raises
   assert.match(t((stopped as { message: Uint8Array }).message), /stopped/);
   assert.equal(w.asks.length, 3);
 });
+
+/** Two windows "A" and "B" at the top left, both 50 x 50, and a pointer
+ * move to (5, 5). "A" is in front unless `bInFront`. */
+async function twoWindows(bInFront: boolean) {
+  const w = await world();
+  w.value(
+    "world",
+    `
+    results = {}
+    function rec(v) results[#results + 1] = v end
+    WindowCreate("A", 0, 0, 50, 50, 0, 2, 0)
+    WindowCreate("B", 0, 0, 50, 50, 0, 2, 0)
+    WindowSetZOrder(${bInFront ? `"B"` : `"A"`}, 1)
+    WindowShow("A", true)
+    WindowShow("B", true)
+  `,
+  );
+  w.endTask();
+  w.session.mouse.pointer({
+    version: 1,
+    kind: "pointer",
+    surface: w.session.surfaces.surfaceOf(bInFront ? "B" : "A")!,
+    event: "move",
+    x: 5,
+    y: 5,
+    button: null,
+    double: false,
+    shift: false,
+    ctrl: false,
+    alt: false,
+    wheel: 0,
+  });
+  w.queue.shift()!();
+  const results = () => w.value("world", `return table.concat(results, ",")`) as string;
+  return { ...w, results };
+}
+
+test("WindowAddHotspot refuses a nested add on the same window and allows one on another window", async () => {
+  const w = await twoWindows(false);
+  w.value(
+    "world",
+    `
+    function overA(flags, id)
+      rec("overA " .. id .. " " .. flags)
+      rec(WindowAddHotspot("A", "x", 40, 40, 50, 50))
+      WindowShow("A", false)
+      rec(WindowAddHotspot("B", "hb", 0, 0, 50, 50, "overB"))
+    end
+    function overB(flags, id)
+      rec("overB " .. id .. " " .. flags)
+      rec(WindowAddHotspot("B", "y", 40, 40, 50, 50))
+      rec(WindowAddHotspot("A", "z", 40, 40, 50, 50))
+    end
+    rec(WindowAddHotspot("A", "h", 0, 0, 50, 50, "overA"))
+  `,
+  );
+  // The add on "B" runs its own replay, which moves over "B" now that "A" is hidden.
+  assert.equal(w.results(), "overA h 0,30063,overB hb 0,30063,30063,0,0");
+  // Both marks are released.
+  assert.equal(w.value("world", `return WindowAddHotspot("A", "x", 40, 40, 50, 50)`), 0);
+  assert.equal(w.value("world", `return WindowAddHotspot("B", "y", 40, 40, 50, 50)`), 0);
+});
+
+test("a hotspot that calls back on every move cannot make WindowAddHotspot recurse without end", async () => {
+  const w = await twoWindows(false);
+  w.value(
+    "world",
+    `
+    function overA(flags, id)
+      rec("overA " .. flags)
+      rec(WindowAddHotspot("B", "hb", 0, 0, 50, 50))
+    end
+    rec(WindowAddHotspot("A", "ha", 0, 0, 50, 50, "overA", "", "", "", "", "", 0, 1))
+  `,
+  );
+  // The add on "B" replays the move, which is over "A" again. The second add
+  // on "B" is refused because the first has not finished.
+  assert.equal(w.results(), "overA 0,overA 128,30063,0,0");
+});
+
+test("the WindowAddHotspot mark is released after a callback error", async () => {
+  const w = await twoWindows(false);
+  w.value(
+    "world",
+    `
+    function overA(flags, id) error("boom") end
+    rec(WindowAddHotspot("A", "h", 0, 0, 50, 50, "overA"))
+  `,
+  );
+  assert.equal(w.results(), "0");
+  assert.equal(w.value("world", `return WindowAddHotspot("A", "x", 40, 40, 50, 50)`), 0);
+});
+
+test("a window deleted and created again during WindowAddHotspot does not keep its mark", async () => {
+  const w = await twoWindows(true);
+  w.value(
+    "world",
+    `
+    armed = false
+    function overB(flags, id)
+      if not armed then return end
+      armed = false
+      rec(WindowDelete("A"))
+      WindowCreate("A", 0, 0, 50, 50, 0, 2, 0)
+      rec(WindowAddHotspot("A", "hn", 0, 0, 50, 50))
+    end
+    WindowAddHotspot("B", "hb", 0, 0, 50, 50, "overB", "", "", "", "", "", 0, 1)
+    armed = true
+    rec(WindowAddHotspot("A", "ha", 0, 0, 50, 50))
+  `,
+  );
+  // The add on "A" replays the move, which is over "B" in front.
+  assert.equal(w.results(), "0,0,0");
+  assert.equal(w.value("world", `return WindowAddHotspot("A", "x", 40, 40, 50, 50)`), 0);
+});
