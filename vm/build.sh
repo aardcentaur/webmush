@@ -316,11 +316,17 @@ sources() {
     echo "both|z_$f|$zx|$M/zlib/$f.c|"
   done
   for f in $PNG_SRC; do echo "both|$f||$M/png/$f.c|"; done
-  echo "both|png_helper|-I$M/png|$SRC/png_helper.c|"
   # Scaled alpha blending for miniwindow images: the file from Fiendish's
   # MUSHclient unchanged, and its entry point for the host.
   echo "both|miniwindow_alpha_blend|$CXX|$FIENDISH/miniwindow_alpha_blend.cpp|"
   echo "both|alpha_blend|$CXX -I$FIENDISH|$SRC/alpha_blend.cpp|"
+  # Image decoding from Fiendish's MUSHclient, compiled unchanged against the
+  # shim for the Windows headers in compat/windows, with the shim's
+  # definitions and the entry point for the host. libpng's header is in $M.
+  WIN="-I$SRC/compat/windows"
+  echo "both|image_loaders|$CXX $MS $WIN -I$M|$FIENDISH/image_loaders.cpp|"
+  echo "both|windows_standins|$CXX|$SRC/compat/windows_standins.cpp|"
+  echo "both|image_decode|$CXX $WIN -I$FIENDISH|$SRC/image_decode.cpp|"
   for f in $LPEG_SRC; do echo "both|lpeg_$f|$MS|$M/scripting/lpeg/$f.c|"; done
   echo "both|lsqlite3|$MS|$M/lsqlite/lsqlite3.c|"
   # lrexlib unchanged; its pcre_exec calls go to vm/src/pcre_glue.c
@@ -384,8 +390,8 @@ say "compiled $nbuilt objects (${#PROD_OBJS[@]} in the module, ${#PROBE_OBJS[@]}
 # vm_set_depth_limits and vm_set_lpeg_limit, which refuse once a state
 # exists. The test build exports them for its probes and tests.
 EXPORTS="_vm_version,_vm_world_load,_vm_world_loaded,_vm_world_reserve,_vm_new,_vm_new_plain,_vm_close,_vm_run,_vm_run_setup,_vm_call,_vm_has,_vm_result_ptr,_vm_result_len,\
-_vm_charge,_vm_uncharge,_vm_nesting,_vm_set_depth_limits,_vm_set_lpeg_limit,_vm_state_bytes,_vm_png_decode,\
-_vm_alpha_blend_scaled,\
+_vm_charge,_vm_uncharge,_vm_nesting,_vm_set_depth_limits,_vm_set_lpeg_limit,_vm_state_bytes,\
+_vm_alpha_blend_scaled,_vm_image_decode,\
 _vm_set_hook_count,_vm_set_calls_per_poll,_vm_storage_attach,_vm_regex_compile,_vm_regex_exec,_vm_regex_free,\
 _vm_sqlite_open,_vm_sqlite_close,_vm_sqlite_prepare,_vm_sqlite_finalize,_vm_sqlite_reset,_vm_sqlite_step,\
 _vm_sqlite_exec,_vm_sqlite_column_count,_vm_sqlite_column_type,_vm_sqlite_column_int,_vm_sqlite_column_double,\

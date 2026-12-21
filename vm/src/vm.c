@@ -5,14 +5,14 @@
 /*
  * vm.c -- the C glue of WebMUSH's WebAssembly module: the exports the host
  * calls (vm_new, vm_new_plain, vm_run, vm_run_setup, vm_call, vm_has, vm_close, the limits, the result
- * buffer, the re-entry charge, PNG decoding), the outcome codes, the value
+ * buffer, the re-entry charge, image decoding), the outcome codes, the value
  * encoding (byte format in vm_internal.h), MUSHclient's dotted-name lookup,
  * the stop check's C side (patch 02 is the interpreter side), and print to
  * JavaScript as bytes. The world functions are in world.c.
  *
  * Production states have no `_webmush` global; the test build (WEBMUSH_PROBE)
- * adds one with test helpers (png_decode, the probe hooks of
- * vm/test/c/probe.c, and the re-entry hook `host`).
+ * adds one with test helpers (the probe hooks of vm/test/c/probe.c and the
+ * re-entry hook `host`).
  *
  * Imports (all optional; each is a property of the Module object):
  *   Module.onLuaOutput(L, ptr, len) print(...) output: len bytes at ptr, one
@@ -79,14 +79,13 @@ int webmush_get_lpeg_maxreclevel(void);
 void luaD_chargeccalls(lua_State *L, int n);
 void luaD_unchargeccalls(lua_State *L, int n);
 #ifdef WEBMUSH_PROBE
-/* png_helper.c: the Lua helper _webmush.png_decode, test build only */
-int webmush_png_decode(lua_State *L);
 /* vm/test/c/probe.c: the test build's extra _webmush.* helpers */
 void webmush_probe_register(lua_State *L);
 #endif
 
 /* The version of this module's interface (vm_version); the host refuses a
-   module whose number it does not know. 8: adds scaled alpha blending for
+   module whose number it does not know. 9: adds image decoding for the host
+   (vm_image_decode, image_decode.cpp). 8: adds scaled alpha blending for
    the host (vm_alpha_blend_scaled, alpha_blend.cpp). 7: adds a state with
    stock Lua only
    (vm_new_plain), vm_run_setup (a chunk that receives the loaders compiled
@@ -106,7 +105,7 @@ void webmush_probe_register(lua_State *L);
    (vm_world_load, vm_world_loaded, vm_world_reserve, the import
    vmWorldCall); a host that loads a world table must know it. 1: the
    interface without world functions. */
-#define VM_INTERFACE_VERSION 8
+#define VM_INTERFACE_VERSION 9
 
 #define INTERRUPT_MSG "interrupted"
 
@@ -248,16 +247,28 @@ static int outcome_of(int status) {
 
 /* -------------------------------------------------------- result buffer */
 /* One buffer, owned by the module, rewritten by every vm_run, vm_call and
-   vm_png_decode. Read it (vm_result_ptr, vm_result_len) before the next
-   call into the module. A nested call (a re-entry) finishes before the
-   outer call writes its own result, so nesting does not mix them. */
+   vm_image_decode. Read it (vm_result_ptr, vm_result_len)
+   before the next call into the module. A nested call (a re-entry) finishes
+   before the outer call writes its own result, so nesting does not mix
+   them. */
 
 static VmBuf result = { NULL, 0, 0, 0 };
 #define rb (result.p)
 #define rb_len (result.len)
 #define rb_failed (result.failed)
 
-void vmbuf_reset(VmBuf *b) { b->len = 0; b->failed = 0; }
+/* A buffer that grew past this many bytes is freed when it is reset. */
+#define VMBUF_KEEP ((size_t)1024 * 1024)
+
+void vmbuf_reset(VmBuf *b) {
+  if (b->cap > VMBUF_KEEP) {
+    free(b->p);
+    b->p = NULL;
+    b->cap = 0;
+  }
+  b->len = 0;
+  b->failed = 0;
+}
 
 int vmbuf_reserve(VmBuf *b, size_t n) {
   size_t cap;
@@ -839,11 +850,9 @@ lua_State *vm_new(void) {
   if (vm_world_register(L) != 0) { open_failed(L); return NULL; }
 
 #ifdef WEBMUSH_PROBE
-  /* test build only: the _webmush table (png_decode and the probe helpers)
-     and the re-entry test hook */
+  /* test build only: the _webmush table (the probe helpers) and the
+     re-entry test hook */
   lua_newtable(L);
-  lua_pushcfunction(L, webmush_png_decode);
-  lua_setfield(L, -2, "png_decode");
   lua_pushcfunction(L, probe_host);
   lua_setfield(L, -2, "host");
   webmush_probe_register(L);
@@ -1001,7 +1010,7 @@ int vm_has(lua_State *L, const char *name, size_t len) {
   return found;
 }
 
-/* Where the result of the latest vm_run, vm_call or vm_png_decode is. */
+/* Where the result of the latest vm_run, vm_call or vm_image_decode is. */
 EMSCRIPTEN_KEEPALIVE
 const unsigned char *vm_result_ptr(void) { return rb; }
 
@@ -1062,32 +1071,43 @@ double vm_state_bytes(lua_State *L) {
   return (double)lua_gc(L, LUA_GCCOUNT, 0) * 1024.0 + (double)lua_gc(L, LUA_GCCOUNTB, 0);
 }
 
-/* PNG decoding for the host (png_helper.c). */
-int webmush_png_decode_rgba(const unsigned char *data, size_t len, unsigned char **rgba,
-                           uint32_t *w, uint32_t *h, const char **message);
+/* Image decoding for the host (image_decode.cpp). */
+int webmush_image_decode(const unsigned char *data, size_t len, int swap, void **handle,
+                         uint32_t *width, uint32_t *height, uint32_t *depth, uint32_t *stride,
+                         uint32_t *colors, const unsigned char **palette,
+                         const unsigned char **pixels);
+void webmush_image_free(void *handle);
 
-/* Decode a PNG of `len` bytes at `data` to 8-bit RGBA. Returns 0 and writes
-   [u32 width][u32 height][width * height * 4 bytes, row by row] to the
-   result buffer, or 1 and writes the message's bytes (no tag, no length:
-   the buffer's length is the message's). */
+#define E_UNABLE_TO_LOAD_IMAGE 30067
+
+/* Decode a BMP, PNG or TGA image of `len` bytes at `data` as Fiendish's
+   MUSHclient loads one from memory. A nonzero `swap` moves the fourth byte
+   of each 32-bit pixel to the front. Returns 0 and writes five u32 values
+   (width, height, bits per pixel, bytes per row, palette entries), then
+   the palette (four bytes an entry, blue, green, red and a fourth byte),
+   then the rows of pixels, top row first, to the result buffer. Otherwise
+   returns MUSHclient's error code and leaves the buffer empty. */
 EMSCRIPTEN_KEEPALIVE
-int vm_png_decode(const unsigned char *data, size_t len) {
-  unsigned char *rgba = NULL;
-  uint32_t w = 0, h = 0;
-  const char *message = NULL;
+int vm_image_decode(const unsigned char *data, size_t len, int swap) {
+  void *handle = NULL;
+  uint32_t w = 0, h = 0, depth = 0, stride = 0, colors = 0;
+  const unsigned char *palette = NULL, *pixels = NULL;
+  int rc;
   rb_reset();
-  if (webmush_png_decode_rgba(data, len, &rgba, &w, &h, &message) != 0) {
-    rb_put(message, strlen(message));
-    return 1;
-  }
+  rc = webmush_image_decode(data, len, swap, &handle, &w, &h, &depth, &stride, &colors,
+                            &palette, &pixels);
+  if (rc != 0) return rc;
   rb_u32(w);
   rb_u32(h);
-  rb_put(rgba, (size_t)w * h * 4);
-  free(rgba);
+  rb_u32(depth);
+  rb_u32(stride);
+  rb_u32(colors);
+  rb_put(palette, (size_t)colors * 4);
+  rb_put(pixels, (size_t)stride * h);
+  webmush_image_free(handle);
   if (rb_failed) {
     rb_reset();
-    rb_put("out of memory", 13);
-    return 1;
+    return E_UNABLE_TO_LOAD_IMAGE;
   }
   return 0;
 }

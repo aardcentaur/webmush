@@ -8,8 +8,8 @@
  * to another, synchronously inside the worker.
  *
  * The blending itself is MiniWindowAlphaImage::BlendScaled
- * (miniwindow_alpha_blend.cpp, by Avi Kelman, from Fiendish's MUSHclient),
- * compiled unchanged. This file is only its C entry point.
+ * (miniwindow_alpha_blend.cpp, from Fiendish's MUSHclient), compiled
+ * unchanged. This file is only its C entry point.
  */
 #include <emscripten/emscripten.h>
 

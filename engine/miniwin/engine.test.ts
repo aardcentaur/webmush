@@ -9,8 +9,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { E, Miniwindows } from "./engine.ts";
 import { BoxGlyphSource, OutlineGlyphSource } from "./glyphs.ts";
-import { decodeBmp, encodeBmp, encodePng } from "./images.ts";
+import { loadVmHost } from "../vm-host/host.ts";
+import { bitmapFromImage, encodeBmp, encodePng } from "./images.ts";
 import { fontFilesOf, fs } from "./node-support.test.ts";
+
+const host = await loadVmHost();
 
 test("windows: create, errors, info, delete", () => {
   const m = new Miniwindows({ now: () => 1234, currentPlugin: () => "abc" });
@@ -118,14 +121,20 @@ test("pixels(): RGBA bytes, red first", () => {
 test("images: BMP round trip, mono rows top-down, missing files", () => {
   const px = Uint32Array.from([0x0000ff, 0x00ff00, 0xff0000, 0xffffff]);
   const bmp = encodeBmp(2, 2, px);
-  const back = decodeBmp(bmp);
-  assert.ok(typeof back !== "number");
-  assert.deepEqual([...back.rgb], [...px]);
+  const back = host.decodeImage(bmp, false);
+  assert.ok(back.ok);
+  assert.deepEqual([...bitmapFromImage(back).rgb], [...px]);
   const files = new Map<string, Uint8Array>([["a.bmp", bmp]]);
-  const m = new Miniwindows({ files: { read: (p) => files.get(p) ?? null, write: () => true } });
+  const m = new Miniwindows({
+    files: { read: (p) => files.get(p) ?? null, write: () => true },
+    decodeImage: (image, swapAlpha) => host.decodeImage(image, swapAlpha),
+  });
   m.WindowCreate("w", 0, 0, 4, 4, 12, 0, 0);
   assert.equal(m.WindowLoadImage("w", "i", "a.bmp"), E.eOK);
   assert.equal(m.WindowLoadImage("w", "j", "none.png"), E.eFileNotFound);
+  // A load that fails keeps the old image.
+  assert.equal(m.WindowLoadImage("w", "i", "none.png"), E.eFileNotFound);
+  assert.equal(m.WindowLoadImageMemory("w", "i", new Uint8Array(4)), E.eUnableToLoadImage);
   assert.equal(m.WindowDrawImage("w", "i", 1, 1, 0, 0, 1), E.eOK);
   assert.equal(m.WindowGetPixel("w", 2, 2), 0xffffff);
   assert.equal(m.WindowCreateImage("w", "m", 0, 0, 0, 0, 0, 0, 0, 0x80), E.eOK);
@@ -133,6 +142,9 @@ test("images: BMP round trip, mono rows top-down, missing files", () => {
   // Row8 (0x80) is the top row: its left bit is a 1, drawn in the background colour
   assert.deepEqual(m.WindowImageList("w"), ["i", "m"]);
   assert.equal(m.WindowImageInfo("w", "m", 4), 2);
+  // An empty name deletes the image.
+  assert.equal(m.WindowLoadImage("w", "i", ""), E.eOK);
+  assert.deepEqual(m.WindowImageList("w"), ["m"]);
 });
 
 test("PNG writer: a valid signature and IHDR", () => {

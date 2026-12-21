@@ -26,14 +26,14 @@ The software is provided "as is", without warranty of any kind, express or impli
 
 
 -------------------------------------------------------------------------------
-Fiendish's MUSHclient: miniwindow alpha blending
+Fiendish's MUSHclient
 -------------------------------------------------------------------------------
 
-miniwindow_alpha_blend.cpp and miniwindow_alpha_blend.h, by Avi Kelman, from
-Fiendish's MUSHclient (https://github.com/fiendish/mushclient, commit
-50882fa666ba6f8964d262b74ae4eeb01631e01e), are compiled unchanged into the VM
-module. Fiendish's MUSHclient carries MUSHclient's license note, reproduced
-above under MUSHclient 5.07, and no other for these files.
+miniwindow_alpha_blend.cpp, miniwindow_alpha_blend.h, image_loaders.cpp and
+image_loaders.h, from Fiendish's MUSHclient
+(https://github.com/fiendish/mushclient), are compiled unchanged into the VM
+module, together with its scripting/errors.h. Fiendish's MUSHclient carries
+MUSHclient 5.07's license note.
 
 
 -------------------------------------------------------------------------------

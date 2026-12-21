@@ -8,7 +8,7 @@ import type { AnswerValue, MenuAsk } from "../../protocol/ask.ts";
 import type { Effect } from "../../protocol/session.ts";
 import type { SurfaceChange } from "../../protocol/surface.ts";
 import type { ScriptOutcome } from "./script.ts";
-import type { LuaValue, ScaledBlend } from "./vm.ts";
+import type { ImageResult, LuaValue, ScaledBlend } from "./vm.ts";
 
 // Strings: MUSHclient's are byte strings. Names (window, font, image and
 // hotspot ids) are JavaScript strings holding one byte per character, as the
@@ -37,6 +37,10 @@ export interface MiniwinFiles {
   /** Writes the whole file; false if it could not be opened (for example
    * its folder does not exist). */
   write(path: ByteString, bytes: Uint8Array): boolean;
+  /** Where WindowLoadImage also looks for a bitmap with a relative name
+   * (`readImageFile` in engine/miniwin/images.ts). Without it there is no
+   * search. */
+  readonly installFolder?: ByteString;
 }
 
 // ---------------------------------------------------------------------------
@@ -154,16 +158,9 @@ export interface MiniwinState {
 
 /** What the engine is given when it is made. */
 export interface MiniwinOptions {
-  /** The host's PNG decoder (VmHost.decodePng). Without it every PNG is
-   * eUnableToLoadImage. */
-  readonly decodePng?: (png: Uint8Array) =>
-    | {
-        readonly ok: true;
-        readonly width: number;
-        readonly height: number;
-        readonly rgba: Uint8Array;
-      }
-    | { readonly ok: false; readonly message: string };
+  /** The host's image decoder (VmHost.decodeImage). Without it every image
+   * is eUnableToLoadImage. */
+  readonly decodeImage?: (image: Uint8Array, swapAlpha: boolean) => ImageResult;
   /** The host's alpha blending (VmHost.blendScaled); false if it could not
    * blend. Without it, or when it answers false, a WindowDrawImageAlpha
    * that has pixels to blend is eUnableToLoadImage. */

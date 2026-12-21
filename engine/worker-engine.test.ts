@@ -47,6 +47,7 @@ import { SELFTEST_MODULES } from "./worker-selftest.ts";
 import { PRODUCTION_MODULES } from "./modules/index.ts";
 import type { ReplacementModules } from "./script/preload.ts";
 import { tinyFixedFon } from "./miniwin/fon-build.test.ts";
+import { encodeBmp } from "./miniwin/images.ts";
 
 const V = PROTOCOL_VERSION;
 const enc = new TextEncoder();
@@ -2507,6 +2508,24 @@ test("output images: both layers told when the world opens, then each change wit
   assert.equal(e.mode, 13);
   assert.equal(e.image?.format, "png");
   assert.equal(latin1(e.image!.data), RED_PNG);
+});
+
+test("WindowLoadImage looks for a relative .bmp name in the store's install folder", async () => {
+  const r = await scripted({
+    files: {
+      "pic.bmp": latin1(encodeBmp(1, 1, new Uint32Array([0x0000ff]))),
+      "worlds\\pic.bmp": latin1(encodeBmp(1, 1, new Uint32Array([0xff0000]))),
+    },
+  });
+  assert.deepEqual(
+    await lua(
+      r,
+      `local moved = ChangeDir ("worlds") WindowCreate ("w", 0, 0, 1, 1, 12, 0, 0) ` +
+        `local function load (name) WindowLoadImage ("w", "i", name) WindowDrawImage ("w", "i", 0, 0, 0, 0, 1) return WindowGetPixel ("w", 0, 0) end ` +
+        `Note (moved .. " " .. load ("pic.bmp") .. " " .. load ("C:\\\\MUSHclient\\\\worlds\\\\pic.bmp"))`,
+    ),
+    [`1 ${0x0000ff} ${0xff0000}`],
+  );
 });
 
 test("the store's font folder: a font file put in C:\\Windows\\Fonts is found when a world opens", async () => {

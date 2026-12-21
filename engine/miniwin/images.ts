@@ -2,32 +2,29 @@
 // SPDX-License-Identifier: MIT
 // Portions ported from MUSHclient, Copyright Nick Gammon.
 
-// Images as MUSHclient's CBitmap holds them, and decoding them.
+// Images as MUSHclient's CBitmap holds them, and turning decoded images
+// into them.
 //
-// PNG is decoded by the host's libpng (VmHost.decodePng), passed in as a
+// Images are decoded by the host (VmHost.decodeImage), passed in as a
 // function, synchronously, inside the call that asks for the image, because
-// MUSHclient's WindowLoadImage returns only once the image is loaded. BMP
-// is decoded here.
+// MUSHclient's WindowLoadImage returns only once the image is loaded.
 
-/** The host's PNG decoder (VmHost.decodePng's shape). */
-export type PngDecoder = (png: Uint8Array) =>
-  | {
-      readonly ok: true;
-      readonly width: number;
-      readonly height: number;
-      readonly rgba: Uint8Array;
-    }
-  | { readonly ok: false; readonly message: string };
+import type { ByteString } from "../api/model.ts";
+import type { ImageResult } from "../api/vm.ts";
+
+/** The host's image decoder (VmHost.decodeImage's shape). */
+export type ImageDecoder = (image: Uint8Array, swapAlpha: boolean) => ImageResult;
 
 /**
  * An image of a miniwindow. `rgb` holds COLORREF values (0x00BBGGRR), top
- * row first, for 24- and 32-bit images; `alpha` the alpha channel of 32-bit
- * images; `bits` the 0/1 pixels of a 1-bit image (WindowCreateImage).
+ * row first, for every image except a 1-bit image from WindowCreateImage,
+ * whose 0/1 pixels are in `bits`. `alpha` is the alpha channel of 32-bit
+ * images. `bpp` is what WindowImageInfo(6) reports.
  */
 export interface Bitmap {
   readonly width: number;
   readonly height: number;
-  readonly bpp: 1 | 24 | 32;
+  readonly bpp: 1 | 4 | 8 | 16 | 24 | 32;
   readonly rgb: Uint32Array;
   readonly alpha: Uint8Array | null;
   readonly bits: Uint8Array | null;
@@ -74,77 +71,86 @@ export function monoImage(rowsTopDown: readonly number[]): Bitmap {
   return { width: 8, height: 8, bpp: 1, rgb: new Uint32Array(0), alpha: null, bits, widthBytes: 2 };
 }
 
-const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+/** One of the depths a decoded image can have. */
+function isDepth(depth: number): depth is Bitmap["bpp"] {
+  return [1, 4, 8, 16, 24, 32].includes(depth);
+}
 
+/**
+ * The bitmap for an image the host decoded. Pixels of up to 8 bits take
+ * their colour from the palette, and an index past its end is black. A
+ * 16-bit pixel's 5-bit channels are widened to 8 bits by repeating their
+ * high bits below them. Only 32-bit images keep their alpha.
+ */
+export function bitmapFromImage(image: ImageResult & { ok: true }): Bitmap {
+  const { width, height, stride, palette, pixels } = image;
+  if (!isDepth(image.depth)) throw new RangeError(`no image has ${image.depth} bits per pixel`);
+  const bpp = image.depth;
+  const rgb = new Uint32Array(width * height);
+  const alpha = bpp === 32 ? new Uint8Array(width * height) : null;
+  const colors = palette.length / 4;
+  const entry = (i: number): number =>
+    i < colors ? palette[i * 4 + 2]! | (palette[i * 4 + 1]! << 8) | (palette[i * 4]! << 16) : 0;
+  const wide = (v: number): number => (v << 3) | (v >> 2);
+  for (let y = 0; y < height; y++) {
+    const row = y * stride;
+    for (let x = 0; x < width; x++) {
+      const i = y * width + x;
+      if (bpp <= 8) {
+        const perByte = 8 / bpp;
+        const shift = 8 - bpp * ((x % perByte) + 1);
+        rgb[i] = entry((pixels[row + Math.floor(x / perByte)]! >> shift) & ((1 << bpp) - 1));
+      } else if (bpp === 16) {
+        const p = pixels[row + x * 2]! | (pixels[row + x * 2 + 1]! << 8);
+        rgb[i] = wide((p >> 10) & 31) | (wide((p >> 5) & 31) << 8) | (wide(p & 31) << 16);
+      } else {
+        const p = row + x * (bpp / 8);
+        rgb[i] = pixels[p + 2]! | (pixels[p + 1]! << 8) | (pixels[p]! << 16);
+        if (alpha) alpha[i] = pixels[p + 3]!;
+      }
+    }
+  }
+  return { width, height, bpp, rgb, alpha, bits: null, widthBytes: stride };
+}
+
+/** True when the bytes start with the 8-byte PNG signature. */
 export function isPng(bytes: Uint8Array): boolean {
   return bytes.length >= 8 && PNG_SIGNATURE.every((b, i) => bytes[i] === b);
 }
 
-/** eUnableToLoadImage */
-const UNABLE = 30067;
+/** True when the bytes start as a bitmap file does ("BM"). */
+function isBmp(bytes: Uint8Array): boolean {
+  return bytes.length >= 2 && bytes[0] === 0x42 && bytes[1] === 0x4d;
+}
 
-/**
- * A PNG as MUSHclient's LoadPng / LoadPngMemory keep it: 32 bits when the
- * file has an alpha channel (colour types 4 and 6), else 24. Returns the
- * image or eUnableToLoadImage.
- *
- * `swapAlpha` is WindowLoadImageMemory's fourth argument: MUSHclient reads
- * with PNG_TRANSFORM_BGR | PNG_TRANSFORM_SWAP_ALPHA, so memory holds A, B, G,
- * R, which a DIB reads as blue = A, green = B, red = G, alpha = R (recorded:
- * image_memory).
- */
-export function decodePngImage(
-  decode: PngDecoder,
-  bytes: Uint8Array,
-  swapAlpha = false,
-): Bitmap | number {
-  if (!isPng(bytes) || bytes.length < 26) return UNABLE;
-  const colourType = bytes[25]!;
-  const r = decode(bytes);
-  if (!r.ok) return UNABLE;
-  const hasAlpha = (colourType & 4) !== 0;
-  const bm = dibSection(r.width, r.height, hasAlpha ? 32 : 24);
-  const px = r.rgba;
-  for (let i = 0; i < r.width * r.height; i++) {
-    let R = px[i * 4]!,
-      G = px[i * 4 + 1]!,
-      B = px[i * 4 + 2]!,
-      A = px[i * 4 + 3]!;
-    if (hasAlpha && swapAlpha) [B, G, R, A] = [A, B, G, R];
-    bm.rgb[i] = R | (G << 8) | (B << 16);
-    if (bm.alpha) bm.alpha[i] = A;
-  }
-  return bm;
+/** True when the bytes start as an uncompressed true-colour TGA does. */
+function isTga(bytes: Uint8Array): boolean {
+  return bytes.length >= 3 && bytes[0] === 0 && bytes[1] === 0 && bytes[2] === 2;
 }
 
 /**
- * An uncompressed Windows bitmap file (BI_RGB, 24 or 32 bits, bottom-up or
- * top-down). Anything else is eUnableToLoadImage (MUSHclient loads BMPs with
- * LoadImage(LR_LOADFROMFILE | LR_CREATEDIBSECTION); the kit uses 24 bits).
+ * Reads the image file `name` as Fiendish's MUSHclient finds it. The file is
+ * read by the name as given. Fiendish's MUSHclient also searches beside its
+ * program for a relative name ending in ".bmp", and here that search looks
+ * in `installFolder`. It is made when the name, ignoring trailing white
+ * space, ends in ".bmp" (any case), is not a full path, and the file read by
+ * the name as given is not a PNG or a TGA. A bitmap found by the search is
+ * the file returned. Otherwise `read`'s answer for the name as given is
+ * returned, a failure included. A null `installFolder` makes no search.
  */
-export function decodeBmp(bytes: Uint8Array): Bitmap | number {
-  if (bytes.length < 54 || bytes[0] !== 0x42 || bytes[1] !== 0x4d) return UNABLE;
-  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const off = dv.getUint32(10, true);
-  const w = dv.getInt32(18, true),
-    hRaw = dv.getInt32(22, true);
-  const bpp = dv.getUint16(28, true),
-    compression = dv.getUint32(30, true);
-  if (compression !== 0 || (bpp !== 24 && bpp !== 32) || w <= 0 || hRaw === 0) return UNABLE;
-  const h = Math.abs(hRaw),
-    stride = ((w * bpp + 31) & ~31) / 8;
-  if (off + stride * h > bytes.length) return UNABLE;
-  const bm = dibSection(w, h, bpp);
-  const step = bpp / 8;
-  for (let y = 0; y < h; y++) {
-    const row = hRaw > 0 ? h - 1 - y : y;
-    for (let x = 0; x < w; x++) {
-      const p = off + row * stride + x * step;
-      bm.rgb[y * w + x] = bytes[p + 2]! | (bytes[p + 1]! << 8) | (bytes[p]! << 16);
-      if (bm.alpha) bm.alpha[y * w + x] = bytes[p + 3]!;
-    }
-  }
-  return bm;
+export function readImageFile<F>(
+  name: ByteString,
+  installFolder: ByteString | null,
+  read: (path: ByteString) => Uint8Array | F,
+): Uint8Array | F {
+  const local = read(name);
+  if (installFolder === null) return local;
+  if (!/\.bmp$/i.test(name.replace(/[ \t\n\v\f\r]+$/, ""))) return local;
+  // A name with a drive letter, or one starting with a separator, is not searched for.
+  if (/^([A-Za-z]:|[\\/])/.test(name)) return local;
+  if (local instanceof Uint8Array && (isPng(local) || isTga(local))) return local;
+  const found = read(installFolder + name);
+  return found instanceof Uint8Array && isBmp(found) ? found : local;
 }
 
 /** A 24-bit BMP file of COLORREF pixels (top row first), for WindowWrite. */
@@ -176,6 +182,8 @@ export function encodeBmp(width: number, height: number, px: Uint32Array): Uint8
 }
 
 // --- a PNG writer (WindowWrite to .png): stored (uncompressed) deflate blocks
+
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
 const CRC_TABLE = (() => {
   const t = new Uint32Array(256);

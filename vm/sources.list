@@ -44,6 +44,9 @@ mushclient external/mushclient/scripting/lrexlib.c
 mushclient-fiendish external/mushclient-fiendish/licences/MUSHclient*licence.txt
 mushclient-fiendish external/mushclient-fiendish/miniwindow_alpha_blend.cpp
 mushclient-fiendish external/mushclient-fiendish/miniwindow_alpha_blend.h
+mushclient-fiendish external/mushclient-fiendish/image_loaders.cpp
+mushclient-fiendish external/mushclient-fiendish/image_loaders.h
+mushclient-fiendish external/mushclient-fiendish/scripting/errors.h
 # bc 7.1.0 (Gavin D. Howard; github.com/gavinhoward/bc, the tag 7.1.0, a git
 # checkout of the commit 70c51d95e02d20fc3fc82791dc3f1aa0e9d47f0d):
 # the library form of its number code (bcl), under the module's `bc` library.

@@ -15,10 +15,10 @@ import createWebmushVM from "../../vm/dist/webmush-vm.js";
 import type { RegexEngine } from "../api/regex.ts";
 import type { WorldBindingSpec } from "../api/world.ts";
 import type {
+  ImageResult,
   LoadVmHost,
   LuaString,
   LuaValue,
-  PngResult,
   ScaledBlend,
   SqliteCalls,
   VmCallInProgress,
@@ -94,6 +94,9 @@ interface Entry {
 }
 
 const STDERR_LINES = 20;
+
+/** eUnableToLoadImage, MUSHclient's error code for an image it could not load. */
+const UNABLE_TO_LOAD_IMAGE = 30067;
 
 /** The longest one `socket.sleep` waits unless `VmHostOptions.maxSleepMs` says otherwise. */
 export const DEFAULT_MAX_SLEEP_MS = 10_000;
@@ -601,27 +604,31 @@ export class HostImpl implements VmHost {
     });
   }
 
-  decodePng(png: Uint8Array): PngResult {
-    if (!isBytes(png)) throw new TypeError("a PNG must be bytes (Uint8Array)");
+  decodeImage(image: Uint8Array, swapAlpha: boolean): ImageResult {
+    if (!isBytes(image)) throw new TypeError("an image must be bytes (Uint8Array)");
     const call: VmCallInProgress = Object.freeze({
       state: null,
-      operation: "decodePng",
+      operation: "decodeImage",
       name: null,
     });
     const [rc, b] = this.#invoke(call, () => {
-      const p = this.#put(png);
-      if (p === 0) return [1, new TextEncoder().encode("out of memory")] as const;
-      const rc = this.#M._vm_png_decode(p, png.length);
+      const p = this.#put(image);
+      if (p === 0) return [UNABLE_TO_LOAD_IMAGE, null] as const;
+      const rc = this.#M._vm_image_decode(p, image.length, swapAlpha ? 1 : 0);
       this.#M._free(p);
-      return [rc, this.#result()] as const;
+      return [rc, rc === 0 ? this.#result() : null] as const;
     });
-    if (rc !== 0) return { ok: false, message: String.fromCharCode(...b) };
+    if (b === null) return { ok: false, code: rc };
     const view = new DataView(b.buffer, b.byteOffset, b.byteLength);
+    const colors = view.getUint32(16, true);
     return {
       ok: true,
       width: view.getUint32(0, true),
       height: view.getUint32(4, true),
-      rgba: b.subarray(8),
+      depth: view.getUint32(8, true),
+      stride: view.getUint32(12, true),
+      palette: b.subarray(20, 20 + colors * 4),
+      pixels: b.subarray(20 + colors * 4),
     };
   }
 

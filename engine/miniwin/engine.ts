@@ -33,13 +33,13 @@ import { ansiUnits, type Font, FontLibrary, STAND_IN_FAMILY, utf8Units } from ".
 import { type Brush, Gdi, newDeviceContext, type Pen, type ShapeKind } from "./gdi.ts";
 import {
   type Bitmap,
-  decodeBmp,
-  decodePngImage,
+  bitmapFromImage,
   deviceBitmap,
   encodeBmp,
   encodePng,
+  type ImageDecoder,
   monoImage,
-  type PngDecoder,
+  readImageFile,
 } from "./images.ts";
 import {
   blendBuffers,
@@ -270,7 +270,7 @@ export class Miniwindows implements MiniwinEngine {
   readonly #fonts = new FontLibrary();
   /** AddFont's paths that added a font: lower-cased, to the path as first given. */
   readonly #addedFonts = new Map<string, string>();
-  readonly #png: PngDecoder | null;
+  readonly #decodeImage: ImageDecoder | null;
   readonly #blendScaled: ((blend: ScaledBlend) => boolean) | null;
   readonly #glyphs: GlyphSource | null;
   readonly #files: MiniwinFiles | null;
@@ -281,7 +281,7 @@ export class Miniwindows implements MiniwinEngine {
   readonly random: RandomSource;
 
   constructor(options: MiniwinOptions = {}) {
-    this.#png = options.decodePng ?? null;
+    this.#decodeImage = options.decodeImage ?? null;
     this.#blendScaled = options.blendScaled ?? null;
     this.#glyphs = options.glyphs ?? null;
     this.#files = options.files ?? null;
@@ -1146,38 +1146,54 @@ export class Miniwindows implements MiniwinEngine {
 
   // ------------------------------------------------------------ images
 
+  /** Decodes an image with the host's decoder. Returns it or an error code. */
+  #decode(bytes: Uint8Array, swapAlpha: boolean): Bitmap | number {
+    if (!this.#decodeImage) return E.eUnableToLoadImage;
+    const r = this.#decodeImage(bytes, swapAlpha);
+    return r.ok ? bitmapFromImage(r) : r.code;
+  }
+
   /**
    * WindowLoadImage. Recorded in MUSHclient 5.07-pre, and different from the
-   * reference source (which checks the name's length and extension first):
-   * a missing file is eFileNotFound whatever its name; an existing file that
-   * is not a PNG or BMP is eUnableToLoadImage; an empty name deletes the
-   * image and returns 0 (image_load_errors).
+   * reference source (which checks the name's length and extension first).
+   * A missing file is eFileNotFound whatever its name, and an empty name
+   * deletes the image and returns 0 (image_load_errors). The file is found
+   * and decoded as Fiendish's MUSHclient does it. A relative ".bmp" name is
+   * also looked for in the install folder (`readImageFile`). The image
+   * format is determined by the file's first few bytes, whereas MUSHclient
+   * uses the file extension. Anything but BMP, PNG or TGA is
+   * eUnableToLoadImage. A load that fails leaves the old image in place.
    */
   WindowLoadImage(name: string, imageId: string, fileName: ByteText): number {
     const w = this.#win(name);
     if (!w) return E.eNoSuchWindow;
-    w.images.delete(imageId);
     const f = textOf(fileName).trim();
-    if (!f) return E.eOK;
-    const bytes = this.#files?.read(f) ?? null;
+    if (!f) {
+      w.images.delete(imageId);
+      return E.eOK;
+    }
+    const files = this.#files;
+    const bytes = files
+      ? readImageFile(f, files.installFolder ?? null, (p) => files.read(p))
+      : null;
     if (!bytes) return E.eFileNotFound;
-    const ext = f.slice(-4).toLowerCase();
-    let bm: Bitmap | number;
-    if (ext === ".png") bm = this.#png ? decodePngImage(this.#png, bytes) : E.eUnableToLoadImage;
-    else if (ext === ".bmp") bm = decodeBmp(bytes);
-    else bm = E.eUnableToLoadImage;
+    const bm = this.#decode(bytes, false);
     if (typeof bm === "number") return bm;
     w.images.set(imageId, bm);
     return E.eOK;
   }
 
+  /**
+   * WindowLoadImageMemory, as Fiendish's MUSHclient decodes the bytes. As in
+   * WindowLoadImage, the image format is determined by the first few bytes,
+   * so BMP and TGA load too, whereas MUSHclient reads only PNG from memory.
+   * `alpha` moves the fourth byte of each 32-bit pixel to the front. A load
+   * that fails leaves the old image in place.
+   */
   WindowLoadImageMemory(name: string, imageId: string, buffer: ByteText, alpha = false): number {
     const w = this.#win(name);
     if (!w) return E.eNoSuchWindow;
-    w.images.delete(imageId);
-    const bytes = bytesOf(buffer);
-    if (bytes.length < 8 || !this.#png) return E.eUnableToLoadImage;
-    const bm = decodePngImage(this.#png, bytes, alpha);
+    const bm = this.#decode(bytesOf(buffer), alpha);
     if (typeof bm === "number") return bm;
     w.images.set(imageId, bm);
     return E.eOK;

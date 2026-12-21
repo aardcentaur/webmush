@@ -69,7 +69,7 @@ test("a browser stack overflow inside the module is a death, not an outcome", as
   assert.throws(() => h.closeState(world), VmDeadError);
   assert.throws(() => h.memory(), VmDeadError);
   assert.throws(() => h.requestStop(), VmDeadError);
-  assert.throws(() => h.decodePng(new Uint8Array(8)), VmDeadError);
+  assert.throws(() => h.decodeImage(new Uint8Array(8), false), VmDeadError);
   assert.equal(reports.length, 1, "reported once");
 
   // a new instance works (the production module, with the table's limits)

@@ -15,7 +15,7 @@
 //                // callback as the core calls one (errors reported there)
 //     asker,     // MiniwinAsker: the waiting call for WindowMenu
 //     files,     // MiniwinFiles: the store, for WindowLoadImage and WindowWrite
-//     decodePng, // the VM host's decodePng
+//     decodeImage, // the VM host's decodeImage
 //     fonts,     // MiniwinFontStore: the font files the engine starts
 //                // with (fontFolderStore in fonts-runtime.ts makes one over
 //                // a folder of the store); plugins add more with AddFont,
@@ -53,7 +53,7 @@ export interface MiniwinSessionOptions {
   readonly scripts: MiniwinScripts;
   readonly asker?: MiniwinAsker;
   readonly files?: MiniwinFiles;
-  readonly decodePng?: MiniwinOptions["decodePng"];
+  readonly decodeImage?: MiniwinOptions["decodeImage"];
   readonly blendScaled?: MiniwinOptions["blendScaled"];
   readonly fonts?: MiniwinFontStore;
   readonly glyphs?: GlyphSource;
@@ -88,7 +88,7 @@ export class MiniwinSession {
     this.#worldOwner = options.worldOwner ?? "world";
     this.#onTextRectangle = options.onTextRectangle ?? null;
     this.engine = new Miniwindows({
-      ...(options.decodePng ? { decodePng: options.decodePng } : {}),
+      ...(options.decodeImage ? { decodeImage: options.decodeImage } : {}),
       ...(options.blendScaled ? { blendScaled: options.blendScaled } : {}),
       ...(options.glyphs ? { glyphs: options.glyphs } : {}),
       ...(options.files ? { files: options.files } : {}),

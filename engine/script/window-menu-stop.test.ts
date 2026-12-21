@@ -37,7 +37,7 @@ async function menuWorld(
             },
           },
           files: { read: () => null, write: () => true },
-          decodePng: () => {
+          decodeImage: () => {
             throw new Error("no images here");
           },
           glyphs: new BoxGlyphSource(),

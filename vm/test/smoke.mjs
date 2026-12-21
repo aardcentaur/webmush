@@ -5,7 +5,7 @@
 // zlib, the hashes and other utils helpers that are C (utils.md5/sha256/
 // hash/base64/hex/split, utils.readdir), bc, bit; plus pcall/error/coroutine
 // sanity and errors reaching JavaScript. libpng is
-// tested through the export vm_png_decode (production states have no Lua
+// tested through the export vm_image_decode (production states have no Lua
 // helper for it), with a small generated image.
 // Every test runs on a fresh instance of the module.
 import { Instance, pass } from './lib.mjs';
@@ -324,27 +324,30 @@ export async function run() {
     rows.push(pass('smoke.' + key, r.ok, Object.entries(kv).map(([k, v]) => `${k}=${v}`).join('; ') || (r.ok ? name : ''), r.ok ? '' : r.error));
   }
   {
-    // libpng through vm_png_decode: a 3x2 image, then a truncated one
+    // libpng through vm_image_decode, with a 3x2 image and then a truncated one
     const inst = await Instance.create();
     const M = inst.M;
     const decode = (bytes) => {
       const p = M._malloc(bytes.length);
       M.HEAPU8.set(bytes, p);
-      const rc = M._vm_png_decode(p, bytes.length);
+      const rc = M._vm_image_decode(p, bytes.length, 0);
       M._free(p);
+      if (rc !== 0) return { rc };
       const r = M._vm_result_ptr(), n = M._vm_result_len();
       const b = M.HEAPU8.slice(r, r + n);
-      if (rc !== 0) return { rc, message: new TextDecoder().decode(b) };
       const dv = new DataView(b.buffer);
-      return { rc, w: dv.getUint32(0, true), h: dv.getUint32(4, true), rgba: [...b.subarray(8)] };
+      const [w, h, depth, stride, colors] = [0, 4, 8, 12, 16].map((o) => dv.getUint32(o, true));
+      return { rc, w, h, depth, stride, colors, pixels: [...b.subarray(20 + colors * 4)] };
     };
     const png = base64ToBytes(PNG_BASE64);
     const a = decode(png);
-    const want = [255,0,0,255, 0,255,0,255, 0,0,255,255, 255,255,255,128, 0,0,0,0, 18,52,86,120];
+    // blue, green, red and alpha bytes, top row first, rows of 12 bytes
+    const want = [0,0,255,255, 0,255,0,255, 255,0,0,255, 255,255,255,128, 0,0,0,0, 86,52,18,120];
     const b = decode(png.subarray(0, 40));
-    const ok = a.rc === 0 && a.w === 3 && a.h === 2 && a.rgba.join() === want.join() && b.rc === 1 && b.message.length > 0;
-    rows.push(pass('smoke.png', ok, ok ? `3x2 decoded; png_error_msg=${b.message}` : JSON.stringify({ a, b }).slice(0, 300),
-      'vm_png_decode (libpng simplified read API): RGBA of a 3x2 image; a truncated PNG is reported, not fatal'));
+    const ok = a.rc === 0 && a.w === 3 && a.h === 2 && a.depth === 32 && a.stride === 12 &&
+      a.colors === 0 && a.pixels.join() === want.join() && b.rc === 30067;
+    rows.push(pass('smoke.png', ok, ok ? '3x2 decoded; a truncated PNG is 30067' : JSON.stringify({ a, b }).slice(0, 300),
+      'vm_image_decode (libpng): BGRA of a 3x2 image; a truncated PNG is reported, not fatal'));
   }
   {
     const inst = await Instance.create();

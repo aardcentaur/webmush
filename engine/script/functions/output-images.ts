@@ -5,27 +5,25 @@
 // SetBackgroundImage and SetForegroundImage (methods_output.cpp): an image
 // drawn behind the output text or over it, placed by a mode from 0 to 13.
 // MUSHclient loads the file into a bitmap its output view draws at every
-// paint. The engine checks and reads the file as MUSHclient does, answers
-// with MUSHclient's codes, and keeps the request (the file's bytes and the
-// mode) for the page, which reads it with `outputImages` and is told of each
-// change through `watchOutputImages`. Drawing the image is the page's.
+// paint. The engine reads and decodes the file as Fiendish's MUSHclient
+// does and answers with its codes. It keeps the image, as a PNG, and the
+// mode for the page, which reads them with `outputImages` and is told of
+// each change through `watchOutputImages`. Drawing the image is the page's.
 // GetInfo 78 and 79 (the file names) and 269 and 270 (the modes) read what
 // is kept here.
 
 import type { ByteString } from "../../api/model.ts";
 import type { WorldArg, WorldContext, WorldReturn } from "../../api/world.ts";
+import { bitmapFromImage, encodePng, isPng, readImageFile } from "../../miniwin/images.ts";
 import type { ScriptSession } from "../session.ts";
 import { trimWs } from "../xml/loader.ts";
 import { ctx, done, E, num, type Registry, str, toShort } from "./common.ts";
-
-/** eUnableToLoadImage: a PNG file that could not be read as one. */
-const UNABLE_TO_LOAD_IMAGE = 30067;
 
 /** One image the page should draw, as the script asked for it. */
 export interface OutputImage {
   /** The file name as the script gave it (GetInfo 78 and 79 answer it). */
   readonly path: ByteString;
-  /** The file's bytes, a PNG or a Windows bitmap. */
+  /** The image as a PNG file. */
   readonly data: Uint8Array;
   readonly format: "png" | "bmp";
 }
@@ -84,22 +82,19 @@ function setLayer(s: ScriptSession, which: keyof OutputImages, layer: OutputImag
   for (const l of [...k.listeners]) l(k.images);
 }
 
-/** Ends with `suffix`, ignoring ASCII case (CString::CompareNoCase on the last four). */
-function endsWithNoCase(s: ByteString, suffix: string): boolean {
-  return s.slice(-suffix.length).toLowerCase() === suffix;
-}
-
 /**
- * CMUSHclientDoc::SetBackgroundImage and SetForegroundImage, which are the
- * same apart from the layer: a mode outside 0 to 13 is refused before
- * anything changes; otherwise the old image goes first, so a call that then
- * fails leaves none. An empty name (after trimming) only removes it. The
- * name must be at least five characters ("x.bmp") and end in .png or .bmp.
- * A PNG is read as LoadPng reads it (any failure to open the file is "file
- * not found"; a file that is not a PNG, or does not decode, cannot be
- * loaded); a bitmap as LoadImage reads one (a missing file is "file not
- * found", anything else "could not open file"). On success the name and
- * mode are kept. The file is opened by the name as given, untrimmed.
+ * CMUSHclientDoc::SetBackgroundImage and SetForegroundImage, as Fiendish's
+ * MUSHclient has them. The two are the same apart from the layer. A mode
+ * outside 0 to 13 is refused before anything changes. An empty name (after
+ * trimming) removes the image and its name and keeps the mode. Any other
+ * name is read as it was given, untrimmed, with the search for a ".bmp" in
+ * the install folder (`readImageFile`). A missing file is "file not found"
+ * and any other failure to read it "could not open file". The file is
+ * decoded by its first bytes as a BMP, PNG or TGA, and a file that does not
+ * decode answers the decoder's code. A call that fails keeps the old image,
+ * name and mode. On success the layer gets the name as given, the mode and
+ * the image. A PNG is kept as the file's own bytes. A BMP or TGA is kept as
+ * its decoded pixels written as a PNG.
  */
 function setImage(which: keyof OutputImages) {
   return (c: WorldContext, a: readonly WorldArg[]): WorldReturn => {
@@ -107,31 +102,24 @@ function setImage(which: keyof OutputImages) {
     const fileName = str(a[0]);
     const mode = toShort(num(a[1]));
     if (mode < 0 || mode > 13) return E.BadParameter;
-    const before = outputImages(s)[which];
-    setLayer(s, which, { image: null, mode: before.mode });
-    const trimmed = trimWs(fileName);
-    if (trimmed === "") return E.OK;
-    if (trimmed.length < 5) return E.BadParameter;
-    let format: "png" | "bmp";
-    let data: Uint8Array;
-    if (endsWithNoCase(trimmed, ".png")) {
-      format = "png";
-      const r = s.storage === null ? null : s.storage.readFile(fileName);
-      if (!(r instanceof Uint8Array)) return E.FileNotFound;
-      if (!c.host.decodePng(r).ok) return UNABLE_TO_LOAD_IMAGE;
-      data = r;
-    } else {
-      if (!endsWithNoCase(trimmed, ".bmp")) return E.BadParameter;
-      format = "bmp";
-      const r = s.storage === null ? null : s.storage.readFile(fileName);
-      if (!(r instanceof Uint8Array)) {
-        return r !== null && r.errno === 2 ? E.FileNotFound : E.CouldNotOpenFile;
-      }
-      // LoadImage needs a bitmap file header and an information header
-      if (r.length < 26 || r[0] !== 0x42 || r[1] !== 0x4d) return E.CouldNotOpenFile;
-      data = r;
+    if (trimWs(fileName) === "") {
+      setLayer(s, which, { image: null, mode: outputImages(s)[which].mode });
+      return E.OK;
     }
-    setLayer(s, which, { image: { path: fileName, data, format }, mode });
+    const storage = s.storage;
+    const r =
+      storage === null
+        ? null
+        : readImageFile(fileName, storage.installFolder, (p) => storage.readFile(p));
+    if (!(r instanceof Uint8Array)) {
+      return r !== null && r.errno === 2 ? E.FileNotFound : E.CouldNotOpenFile;
+    }
+    const decoded = c.host.decodeImage(r, false);
+    if (!decoded.ok) return decoded.code;
+    const data = isPng(r)
+      ? r
+      : encodePng(decoded.width, decoded.height, bitmapFromImage(decoded).rgb);
+    setLayer(s, which, { image: { path: fileName, data, format: "png" }, mode });
     return E.OK;
   };
 }

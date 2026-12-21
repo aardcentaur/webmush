@@ -70,7 +70,7 @@ async function world() {
       read: (p) => files.get(p) ?? null,
       write: (p, bytes) => (files.set(p, bytes.slice()), true),
     },
-    decodePng: (png) => host.decodePng(png),
+    decodeImage: (image, swapAlpha) => host.decodeImage(image, swapAlpha),
     blendScaled: (blend) => host.blendScaled(blend),
     glyphs: new BoxGlyphSource(),
     worldOwner: "world",

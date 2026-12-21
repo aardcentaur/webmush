@@ -62,6 +62,7 @@ function windowWith(
   const files = new Map(Object.entries(images).map(([id, bytes]) => [`${id}.bmp`, bytes]));
   const m = new Miniwindows({
     files: { read: (p) => files.get(p) ?? null, write: () => true },
+    decodeImage: (image, swapAlpha) => host.decodeImage(image, swapAlpha),
     blendScaled: (blend) => host.blendScaled(blend),
   });
   assert.equal(m.WindowCreate("w", 0, 0, width, height, 12, 0, background), E.eOK);
@@ -335,7 +336,10 @@ test("without the rectangle a copy of a window, which has no alpha, draws nothin
 
 test("without the module's blending nothing that needs blending is drawn", () => {
   const files = new Map([["i.bmp", bmp32(1, 1, opaque(WHITE))]]);
-  const m = new Miniwindows({ files: { read: (p) => files.get(p) ?? null, write: () => true } });
+  const m = new Miniwindows({
+    files: { read: (p) => files.get(p) ?? null, write: () => true },
+    decodeImage: (image, swapAlpha) => host.decodeImage(image, swapAlpha),
+  });
   m.WindowCreate("w", 0, 0, 2, 2, 12, 0, BLACK);
   assert.equal(m.WindowLoadImage("w", "i", "i.bmp"), E.eOK);
   assert.equal(m.WindowDrawImageAlpha("w", "i", 0, 0, 0, 0, 1, 0, 0, 1, 1), E.eUnableToLoadImage);

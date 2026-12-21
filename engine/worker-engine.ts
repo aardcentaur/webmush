@@ -89,6 +89,7 @@ import type {
 import type { VmDeathReport, VmHost, VmHostOptions, VmState } from "./api/vm.ts";
 import type { WorldBindingSpec, WorldRegistry } from "./api/world.ts";
 import type { Wire, WireClose, WireConnector } from "./api/wire.ts";
+import { E as MiniwinError } from "./miniwin/engine.ts";
 import { MiniwinSession } from "./miniwin/session.ts";
 import { bytes, text } from "./script/bytes.ts";
 import type { ReplacementModules } from "./script/preload.ts";
@@ -1252,6 +1253,7 @@ export class EngineWorker {
               return f instanceof Uint8Array ? f : null;
             },
             write: (p, data) => storage.writeFile(p, data) === undefined,
+            installFolder: storage.installFolder,
           };
           const glyphs = this.edge.glyphs();
           const scripts = parts.miniwinScripts;
@@ -1283,11 +1285,11 @@ export class EngineWorker {
                   },
                 }),
             files,
-            decodePng: (png) => {
-              const h = parts.session.scripts.host;
-              if (h === null) return { ok: false, message: "the VM is being replaced" };
-              return h.decodePng(png);
-            },
+            decodeImage: (image, swapAlpha) =>
+              parts.session.scripts.host?.decodeImage(image, swapAlpha) ?? {
+                ok: false,
+                code: MiniwinError.eUnableToLoadImage,
+              },
             blendScaled: (blend) => parts.session.scripts.host?.blendScaled(blend) ?? false,
             ...(glyphs === undefined ? {} : { glyphs }),
             now: () => Math.floor(this.edge.clock.now() / 1000),

@@ -146,7 +146,7 @@ export type VmOperation =
   | "call"
   | "has"
   | "memory"
-  | "decodePng"
+  | "decodeImage"
   | "blendScaled"
   | "regex"
   | "sqlite";
@@ -247,16 +247,27 @@ export interface VmMemory {
   readonly states: readonly { readonly state: VmState; readonly bytes: number }[];
 }
 
-/** A decoded PNG: 8-bit RGBA, row by row, top row first. `message` is
- * libpng's own (ASCII) reason when it could not decode. */
-export type PngResult =
+/**
+ * An image decoded by `VmHost.decodeImage`, as Fiendish's MUSHclient keeps it
+ * in a bitmap. `depth` is the bits per pixel: 1, 4, 8, 16, 24 or 32. The
+ * pixels are `height` rows of `stride` bytes, top row first. Pixels of up to
+ * 8 bits index the palette, whose entries are four bytes each (blue, green,
+ * red and a fourth byte). A 16-bit pixel is a little-endian word with five
+ * bits each of red, green and blue, blue lowest. A 24-bit pixel is blue,
+ * green and red, and a 32-bit pixel adds alpha. When the image cannot be
+ * decoded, `code` is MUSHclient's error code.
+ */
+export type ImageResult =
   | {
       readonly ok: true;
       readonly width: number;
       readonly height: number;
-      readonly rgba: Uint8Array;
+      readonly depth: number;
+      readonly stride: number;
+      readonly palette: Uint8Array;
+      readonly pixels: Uint8Array;
     }
-  | { readonly ok: false; readonly message: string };
+  | { readonly ok: false; readonly code: number };
 
 /**
  * One alpha blend for `VmHost.blendScaled`: a rectangle of an image, scaled
@@ -486,9 +497,15 @@ export interface VmHost {
   /** Bytes in use by the module and by each open state. */
   memory(): VmMemory;
 
-  /** Decodes a PNG with the module's libpng (for the miniwindow image
-   * image loader). */
-  decodePng(png: Uint8Array): PngResult;
+  /**
+   * Decodes a BMP, PNG or TGA image with the module's copy of Fiendish's
+   * MUSHclient image loader, as its LoadImageMemory does. The image format is
+   * determined by its first few bytes, whereas MUSHclient goes by the file
+   * extension and reads only PNG from memory. `swapAlpha` moves the fourth
+   * byte of each 32-bit pixel to the front, as WindowLoadImageMemory's fourth
+   * argument does.
+   */
+  decodeImage(image: Uint8Array, swapAlpha: boolean): ImageResult;
 
   /**
    * Blends a scaled rectangle of an image onto pixels with the module's
