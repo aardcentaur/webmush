@@ -151,8 +151,9 @@ export function bindWorldFunctions(host: VmHost, options: WorldBindingOptions): 
   // left out of what the module is given, so it is neither in any state's
   // `world` table nor a global (globals reach the world functions through that
   // table). `utils.functionlist` and `utils.functionargs` give MUSHclient
-  // 5.07's own list, with the six command-window functions where scripts have
-  // them, and `GetInternalCommandsList` lists menu commands, not functions. Calling one is Lua's own error for
+  // 5.07's own list, with the six command-window functions and
+  // `RestoreAccelerator` where scripts have them, and `GetInternalCommandsList`
+  // lists menu commands, not functions. Calling one is Lua's own error for
   // calling nil, so it cannot be counted as a missing function called.
   // One that a per-session registry builds (`RestoreAccelerator`) counts as
   // built even in a binding made without that registry, so that whether a

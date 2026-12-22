@@ -15,24 +15,25 @@
 //
 // Binding a key replaces what that key (with the same modifiers) was bound
 // to; an empty `Send` unbinds it. MUSHclient remembers which command it gave
-// each key it has ever bound (at most 1,000 keys per world, then 30046), and
+// each key it has bound (at most 1,000 keys at once, then 30046), and
 // `AcceleratorList` lists every one of them with what it was last bound to,
 // an unbound key included, as MUSHclient's does. What the page catches is the
 // keys bound now. Each binding remembers the plugin that made it; when its
 // plugin is gone the key does nothing.
 //
-// `RestoreAccelerator` exists only in the build of MUSHclient the Aardwolf
-// package ships, whose source is not available: it takes a key string and
-// gives the key back to the client's own handling by removing the script's
-// binding, with 0 for success. That is inferred from how plugins call it,
-// not from the build's source.
+// `RestoreAccelerator`, from Fiendish's MUSHclient, gives a key back to the
+// client's own handling. It accepts only a key MUSHclient binds to one of its
+// own commands in a world window (`BUILT_IN_KEYS`), and refuses any other
+// with 30061. It removes the script's binding for that key entirely, whichever
+// plugin made it. The key is no longer listed, and its command is released for
+// the next new key. A key no script bound is accepted and nothing changes.
 //
 // The table is the world's; it lives as long as the world is open (a reload
 // of the module keeps it, and plugins that bind keys again at load replace
 // their own entries).
 
 import type { ByteString, OwnerId } from "../../api/model.ts";
-import { KEY_NAMES, keyNameOf } from "../../../protocol/keys.ts";
+import { BUILT_IN_KEYS, KEY_NAMES, keyNameOf } from "../../../protocol/keys.ts";
 import { ctx, done, E, listOrNil, num, type Registry, str, toShort } from "./common.ts";
 
 /** Windows' accelerator flags. */
@@ -88,6 +89,14 @@ export function keyString(virt: number, code: number): string {
   return out + (code === 0 ? "" : (keyNameOf(code) ?? String.fromCharCode(code & 0xff)));
 }
 
+/** The built-in keys, by flags and code as the table keys them. */
+const BUILT_IN_IDS: ReadonlySet<number> = new Set(
+  BUILT_IN_KEYS.map((k) => {
+    const p = parseKey(k) as { virt: number; code: number };
+    return ((p.virt | FNOINVERT) << 16) | p.code;
+  }),
+);
+
 /** What a bound key does. */
 export interface Binding {
   readonly key: string;
@@ -99,7 +108,10 @@ export interface Binding {
 
 /** A world's keys, as MUSHclient's document keeps them. */
 export class AcceleratorTable {
-  /** `m_AcceleratorToCommandMap`: every key ever bound, by flags and code, to its command. */
+  /**
+   * Every key bound and not restored, by flags and code, to its command
+   * (`m_AcceleratorToCommandMap`).
+   */
   readonly #commands = new Map<number, number>();
   /** `m_CommandToMacroMap` and its relatives: what each command last did. */
   readonly #macros = new Map<number, Binding>();
@@ -126,6 +138,10 @@ export class AcceleratorTable {
     }
     let command = this.#commands.get(id);
     if (command === undefined) {
+      // A restored key can release a command below commands still in use.
+      while (this.#next < FIRST_COMMAND + COMMAND_COUNT && this.#macros.has(this.#next)) {
+        this.#next++;
+      }
       if (this.#next >= FIRST_COMMAND + COMMAND_COUNT) return E.BadParameter;
       command = this.#next++;
       this.#commands.set(id, command);
@@ -137,15 +153,19 @@ export class AcceleratorTable {
   }
 
   /**
-   * `RestoreAccelerator`: the script's binding for `key` is removed, so the
-   * page's own handling of the key returns; what the key was bound to is
-   * still listed, as after an empty `Send`. The same key strings are refused
-   * as `bind` refuses them. A key nothing is bound to is accepted too.
+   * `RestoreAccelerator`. A built-in key loses the script's binding, its
+   * listing and its command. Any other key is refused with 30061.
    */
   restore(key: ByteString): number {
     const parsed = parseKey(key);
     if (parsed === null) return E.BadParameter;
     const id = ((parsed.virt | FNOINVERT) << 16) | parsed.code;
+    if (!BUILT_IN_IDS.has(id)) return E.KeyDoesNotExist;
+    const command = this.#commands.get(id);
+    if (command === undefined) return E.OK;
+    this.#commands.delete(id);
+    this.#macros.delete(command);
+    if (command < this.#next) this.#next = command;
     if (this.#live.delete(id)) this.#changed();
     return E.OK;
   }
@@ -178,7 +198,7 @@ export class AcceleratorTable {
   }
 }
 
-/** The three functions, acting on the world's table. */
+/** The four functions, acting on the world's table. */
 export function createAcceleratorRegistry(table: AcceleratorTable): {
   readonly owner: string;
   readonly functions: Registry;

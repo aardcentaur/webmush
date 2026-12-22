@@ -3430,9 +3430,9 @@ export const WORLD_SIGNATURES: readonly WorldSignature[] = [
   {
     table: "world",
     name: "RestoreAccelerator",
-    args: [],
-    order: [],
-    variadic: { kind: "pass-through", from: 1 },
+    args: [{ kind: "string" }],
+    order: [1],
+    variadic: null,
   },
   {
     table: "world",

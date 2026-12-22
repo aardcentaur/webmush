@@ -68,6 +68,7 @@ export const E = {
   ClipboardEmpty: 30050,
   FileNotFound: 30051,
   NoSuchCommand: 30054,
+  KeyDoesNotExist: 30061,
   ItemInUse: 30063,
 } as const;
 

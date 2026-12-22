@@ -201,6 +201,11 @@ function hasCommandWrap(host: VmHost): boolean {
   return COMMAND_WRAP_ARGUMENTS.every(([n]) => isBound(host, `world.${n}`));
 }
 
+/** Whether this VM's scripts have `RestoreAccelerator` of Fiendish's MUSHclient. */
+function hasRestoreAccelerator(host: VmHost): boolean {
+  return isBound(host, "world.RestoreAccelerator");
+}
+
 /** C's `%f` of a double, as Windows' C library writes it. */
 function percentF(f: number): string {
   if (Number.isNaN(f)) return "-1.#IND00";
@@ -607,13 +612,15 @@ export const UTILITY_FUNCTIONS: Registry = {
   "utils.xmlread": done((_c, a) => xmlRead(bytes(str(a[0])))),
   "utils.functionlist": done((c) => ({
     kind: "table",
-    array: functionArguments(hasCommandWrap(c.host)).map(([n]) => bytes(n)),
+    array: functionArguments(hasCommandWrap(c.host), hasRestoreAccelerator(c.host)).map(([n]) =>
+      bytes(n),
+    ),
     keyed: [],
   })),
   "utils.functionargs": done((c) => ({
     kind: "table",
     array: [],
-    keyed: functionArguments(hasCommandWrap(c.host)).map(
+    keyed: functionArguments(hasCommandWrap(c.host), hasRestoreAccelerator(c.host)).map(
       ([n, args]) => [bytes(n), bytes(args)] as const,
     ),
   })),

@@ -184,7 +184,7 @@ test("functionlist, functionargs, callbackslist and infotypes", async () => {
        return #f, f [1], a.AddTimer, #c, c [1], i [1], i [52], i [83]`,
     ),
     [
-      functionArguments(true).length,
+      functionArguments(true, true).length,
       "Accelerator",
       "( TimerName , Hour , Minute , Second , ResponseText , Flags , ScriptName )",
       callbackNames(true).length,
@@ -211,12 +211,14 @@ test("the lists name the six command-window functions and their callback where s
 local f, a, c = utils.functionlist (), utils.functionargs (), utils.callbackslist ()
 local g, after = place (f, "GetCommand")
 local cb, cbAfter = place (c, "OnPluginCommand")
+local t, tAfter = place (f, "ResetTimers")
 return #f, after, a.GetCommandWindowDesiredHeight, a.SetCommandWindowWidth,
-  a.SetCommandWindowAutoResizeSuppressed, #c, cbAfter, place (f, "BufferedRepaint")`),
+  a.SetCommandWindowAutoResizeSuppressed, #c, cbAfter, place (f, "BufferedRepaint"),
+  tAfter, a.RestoreAccelerator`),
     b("=lists"),
   );
   assert.deepEqual(plain(ok(r)), [
-    FUNCTION_ARGUMENTS.length + 6,
+    FUNCTION_ARGUMENTS.length + 7,
     "GetCommandCursorLine",
     "( CurrentHeight )",
     "( Width )",
@@ -224,31 +226,40 @@ return #f, after, a.GetCommandWindowDesiredHeight, a.SetCommandWindowWidth,
     CALLBACK_NAMES.length + 1,
     "OnPluginCommandSelectionChanged",
     0,
+    "RestoreAccelerator",
+    "( Key )",
   ]);
 });
 
-test("a binding without the six command-window functions lists MUSHclient 5.07's tables", async () => {
-  const six = new Set([
-    "GetCommandCursorPosition",
-    "GetCommandCursorLine",
-    "GetCommandLineStarts",
-    "SetCommandWindowWidth",
-    "GetCommandWindowDesiredHeight",
-    "SetCommandWindowAutoResizeSuppressed",
-  ]);
+const SIX = [
+  "GetCommandCursorPosition",
+  "GetCommandCursorLine",
+  "GetCommandLineStarts",
+  "SetCommandWindowWidth",
+  "GetCommandWindowDesiredHeight",
+  "SetCommandWindowAutoResizeSuppressed",
+];
+
+/** A world state bound with every function except `without`. */
+async function stateWithout(without: readonly string[]) {
   const host = await loadVmHost();
   bindWorldFunctions(host, {
     registries: REGISTRIES,
-    signatures: [...WORLD_SIGNATURES, ...HOST_SIGNATURES].filter((g) => !six.has(g.name)),
+    signatures: [...WORLD_SIGNATURES, ...HOST_SIGNATURES].filter((g) => !without.includes(g.name)),
     log: () => {},
   });
-  const s = host.createState("world");
+  return { host, s: host.createState("world") };
+}
+
+test("a binding without the six command-window functions or RestoreAccelerator lists MUSHclient 5.07's tables", async () => {
+  const { host, s } = await stateWithout([...SIX, "RestoreAccelerator"]);
   const r = host.run(
     s,
     b(`${placeIn}
 local f, a, c = utils.functionlist (), utils.functionargs (), utils.callbackslist ()
 return #f, place (f, "GetCommandCursorLine"), a.SetCommandWindowWidth, #c,
-  place (c, "OnPluginCommandSelectionChanged"), type (GetCommandCursorPosition)`),
+  place (c, "OnPluginCommandSelectionChanged"), type (GetCommandCursorPosition),
+  place (f, "RestoreAccelerator"), a.RestoreAccelerator, type (RestoreAccelerator)`),
     b("=plain"),
   );
   assert.deepEqual(plain(ok(r)), [
@@ -258,9 +269,45 @@ return #f, place (f, "GetCommandCursorLine"), a.SetCommandWindowWidth, #c,
     CALLBACK_NAMES.length,
     0,
     "nil",
+    0,
+    null,
+    "nil",
   ]);
-  assert.equal(functionArguments(false), FUNCTION_ARGUMENTS);
+  assert.equal(functionArguments(false, false), FUNCTION_ARGUMENTS);
   assert.equal(callbackNames(false), CALLBACK_NAMES);
+});
+
+test("RestoreAccelerator is listed after ResetTimers only where scripts have it", async () => {
+  const only = await stateWithout(SIX);
+  const withIt = only.host.run(
+    only.s,
+    b(`${placeIn}
+local f, a = utils.functionlist (), utils.functionargs ()
+local t, after = place (f, "ResetTimers")
+return #f, after, a.RestoreAccelerator, place (f, "GetCommandCursorLine")`),
+    b("=only"),
+  );
+  assert.deepEqual(plain(ok(withIt)), [
+    FUNCTION_ARGUMENTS.length + 1,
+    "RestoreAccelerator",
+    "( Key )",
+    0,
+  ]);
+  const noRestore = await stateWithout(["RestoreAccelerator"]);
+  const without = noRestore.host.run(
+    noRestore.s,
+    b(`${placeIn}
+local f, a = utils.functionlist (), utils.functionargs ()
+local t, after = place (f, "ResetTimers")
+return #f, after, a.RestoreAccelerator, place (f, "RestoreAccelerator")`),
+    b("=without"),
+  );
+  assert.deepEqual(plain(ok(without)), [
+    FUNCTION_ARGUMENTS.length + 6,
+    "ReverseSpeedwalk",
+    null,
+    0,
+  ]);
 });
 
 const ROOT = new URL("../../", import.meta.url);

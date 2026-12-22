@@ -10,7 +10,9 @@
 // from MUSHclient 5.07's source. Where scripts have the six command-window
 // functions of Fiendish's MUSHclient, the lists name them and their callback
 // where Fiendish's MUSHclient does (`functionArguments`, `callbackNames`).
-// utilities.test.ts compares the lists with each source when it is present.
+// Where scripts have its `RestoreAccelerator`, the function list names that too.
+// utilities.test.ts compares MUSHclient 5.07's lists with its source when that
+// is present.
 
 /** Every function name and its argument list, in MUSHclient's order. */
 export const FUNCTION_ARGUMENTS: readonly (readonly [string, string])[] = [
@@ -772,11 +774,31 @@ export const COMMAND_WRAP_ARGUMENTS: readonly (readonly [string, string, string]
   ["SetCommandWindowWidth", "( Width )", "SetCommandWindowHeight"],
 ];
 
-/** The function list, with the six command-window functions when scripts have them. */
-export function functionArguments(commandWrap: boolean): readonly (readonly [string, string])[] {
-  if (!commandWrap) return FUNCTION_ARGUMENTS;
+/**
+ * `RestoreAccelerator` of Fiendish's MUSHclient with its argument list and
+ * the entry it follows in that program's list.
+ */
+const RESTORE_ACCELERATOR_ARGUMENTS: readonly [string, string, string] = [
+  "RestoreAccelerator",
+  "( Key )",
+  "ResetTimers",
+];
+
+/**
+ * The function list, with the six command-window functions and
+ * `RestoreAccelerator` when scripts have them.
+ */
+export function functionArguments(
+  commandWrap: boolean,
+  restoreAccelerator: boolean,
+): readonly (readonly [string, string])[] {
+  if (!commandWrap && !restoreAccelerator) return FUNCTION_ARGUMENTS;
+  const added = [
+    ...(commandWrap ? COMMAND_WRAP_ARGUMENTS : []),
+    ...(restoreAccelerator ? [RESTORE_ACCELERATOR_ARGUMENTS] : []),
+  ];
   const out = [...FUNCTION_ARGUMENTS];
-  for (const [name, args, after] of COMMAND_WRAP_ARGUMENTS) {
+  for (const [name, args, after] of added) {
     out.splice(out.findIndex(([n]) => n === after) + 1, 0, [name, args]);
   }
   return out;
