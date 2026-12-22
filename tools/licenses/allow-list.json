@@ -65,13 +65,13 @@
     },
     {
       "name": "lrexlib",
-      "version": "as shipped with MUSHclient 5.07",
+      "version": "as shipped with Fiendish's MUSHclient",
       "license": "MIT",
       "use": "compiled into the VM module (vm/)."
     },
     {
       "name": "lsqlite3",
-      "version": "as shipped with MUSHclient 5.07",
+      "version": "as shipped with Fiendish's MUSHclient",
       "license": "MIT",
       "use": "compiled into the VM module (vm/)."
     },

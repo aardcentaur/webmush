@@ -150,11 +150,11 @@ static int fs_findfirst(const char *spec, struct _finddatai64_t *data) {
   return h;
 }
 
-int _findfirsti64(const char *spec, struct _finddatai64_t *data) {
+intptr_t _findfirsti64(const char *spec, struct _finddatai64_t *data) {
   return webmush_store_on ? store_findfirst(spec, data) : fs_findfirst(spec, data);
 }
 
-int _findnexti64(int h, struct _finddatai64_t *data) {
+int _findnexti64(intptr_t h, struct _finddatai64_t *data) {
   if (h >= MAX_FINDS && h < 2 * MAX_FINDS && sfinds[h - MAX_FINDS].list) {
     return store_next(h - MAX_FINDS, data);
   }
@@ -162,7 +162,7 @@ int _findnexti64(int h, struct _finddatai64_t *data) {
   return fill_next(h, data);
 }
 
-int _findclose(int h) {
+int _findclose(intptr_t h) {
   if (h >= MAX_FINDS && h < 2 * MAX_FINDS && sfinds[h - MAX_FINDS].list) {
     free(sfinds[h - MAX_FINDS].list);
     sfinds[h - MAX_FINDS].list = NULL;

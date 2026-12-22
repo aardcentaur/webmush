@@ -16,8 +16,8 @@ Why: when a match-time capture returns n > 0 values and the capture array
   straight after, so the visible effect is a crash only when the read runs
   off mapped memory. lpeg 1.1.0 does not have the fault.
 Apply: from the scratch source root with  patch -p1 -F0
---- a/mushclient/scripting/lpeg/lpvm.c
-+++ b/mushclient/scripting/lpeg/lpvm.c
+--- a/mushclient-fiendish/scripting/lpeg/lpvm.c
++++ b/mushclient-fiendish/scripting/lpeg/lpvm.c
 @@ -53,13 +53,16 @@
  
  /*

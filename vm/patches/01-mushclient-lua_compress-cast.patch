@@ -4,20 +4,20 @@ The context lines of this patch belong to MUSHclient (Copyright Nick Gammon), un
 
 WebMUSH VM patch 01 -- MUSHclient lua_compress.c: one pointer cast
 
-Applies to: MUSHclient 5.07 source, scripting/lua_compress.c (CRLF file)
+Applies to: MUSHclient source, scripting/lua_compress.c (CRLF file)
 What: one cast, so that a char* is subtracted from a char* rather than from
   an unsigned char* (Bytef*).
 Why: clang rejects the mixed subtraction, which Microsoft's compiler accepts.
   No change in behaviour.
 Apply: from the scratch source root with  patch -p1 -F0
---- a/mushclient/scripting/lua_compress.c
-+++ b/mushclient/scripting/lua_compress.c
-@@ -153,7 +153,7 @@
-     if (err != Z_OK && err != Z_STREAM_END)
-       luaL_error (L, "error on decompression");
+--- a/mushclient-fiendish/scripting/lua_compress.c
++++ b/mushclient-fiendish/scripting/lua_compress.c
+@@ -166,7 +166,7 @@
+       return luaL_error (L, "error on decompression");
+       }
  
--    luaL_addlstring(&buffer, buf, d_stream.next_out - buf);
-+    luaL_addlstring(&buffer, buf, (char *) d_stream.next_out - buf);
+-    luaL_addlstring(&buffer, buf, d_stream->next_out - buf);
++    luaL_addlstring(&buffer, buf, (char *) d_stream->next_out - buf);
      
      } while (err != Z_STREAM_END);
  

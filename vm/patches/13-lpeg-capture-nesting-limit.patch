@@ -36,8 +36,8 @@ Written for WebMUSH, not copied from lpeg 1.1.0: the limit and its message
   follow 1.1.0's documented behaviour; exactly how 1.1.0 counts levels may
   differ.
 Apply: from the scratch source root with  patch -p1 -F0
---- a/mushclient/scripting/lpeg/lpcap.h
-+++ b/mushclient/scripting/lpeg/lpcap.h
+--- a/mushclient-fiendish/scripting/lpeg/lpcap.h
++++ b/mushclient-fiendish/scripting/lpeg/lpcap.h
 @@ -31,6 +31,7 @@
    int ptop;  /* index of last argument to 'match' */
    const char *s;  /* original string */
@@ -46,8 +46,8 @@ Apply: from the scratch source root with  patch -p1 -F0
  } CapState;
  
  
---- a/mushclient/scripting/lpeg/lpcap.c
-+++ b/mushclient/scripting/lpeg/lpcap.c
+--- a/mushclient-fiendish/scripting/lpeg/lpcap.c
++++ b/mushclient-fiendish/scripting/lpeg/lpcap.c
 @@ -27,8 +27,36 @@
  
  #define pushluaval(cs)		getfromktable(cs, (cs)->cap->idx)

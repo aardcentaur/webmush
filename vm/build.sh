@@ -107,13 +107,11 @@ lib_of() {
     external/LuaBitOp-1.0.3/*) echo LuaBitOp-1.0.3 ;;
     external/luasocket-2.0.2/*) echo luasocket-2.0.2 ;;
     external/lua5.1-tests/*) echo lua5.1-tests ;;
-    external/mushclient/pcre/*) echo pcre-8.45 ;;
-    external/mushclient/sqlite3/*) echo sqlite-3.50.1 ;;
-    external/mushclient/zlib/*) echo zlib-1.3.1 ;;
-    external/mushclient/png/*) echo libpng-1.6.37 ;;
-    external/mushclient/scripting/lpeg/*) echo lpeg-1.0.0 ;;
-    external/mushclient/lsqlite/*) echo lsqlite3-mushclient-5.07 ;;
-    external/mushclient/*) echo mushclient-5.07-helpers ;;
+    external/mushclient-fiendish/pcre/*) echo pcre-8.45 ;;
+    external/mushclient-fiendish/sqlite3/*) echo sqlite-3.50.1 ;;
+    external/mushclient-fiendish/zlib/*) echo zlib-1.3.1 ;;
+    external/mushclient-fiendish/png/*) echo libpng-1.6.37 ;;
+    external/mushclient-fiendish/scripting/lpeg/*) echo lpeg-1.0.0 ;;
     external/mushclient-fiendish/*) echo mushclient-fiendish-50882fa ;;
     third_party/openwall-md5/*) echo openwall-md5 ;;
     third_party/crypto-algorithms/*) echo crypto-algorithms-sha256 ;;
@@ -166,7 +164,6 @@ while IFS= read -r line; do
   case "$f" in
     external/lua5.1-tests/*) continue ;;            # read by the tests in place
     external/lua-5.1.4/*|external/LuaBitOp-1.0.3/*|external/luasocket-2.0.2/*) d="${f#external/}" ;;
-    external/mushclient/*) d="mushclient/${f#external/mushclient/}" ;;
     external/mushclient-fiendish/*) d="mushclient-fiendish/${f#external/mushclient-fiendish/}" ;;
     third_party/openwall-md5/*|third_party/crypto-algorithms/*) d="${f#third_party/}" ;;
     external/gavinhoward-bc/*) d="bc-7.1.0/${f#external/gavinhoward-bc/}" ;;
@@ -198,7 +195,7 @@ done
 
 # --------------------------------------------------------------- 6. compile
 LUA="$S/lua-5.1.4/src"
-M="$S/mushclient"
+M="$S/mushclient-fiendish"
 SRC="$HERE/src"
 TC="$HERE/test/c"
 OBJ="$BUILD/obj"
@@ -234,7 +231,6 @@ LPEG_SRC="lpcap lpcode lptree lpvm"
 BCL_SRC="data library num rand vector vm"
 BCL="$S/bc-7.1.0"
 LSOCK="$S/luasocket-2.0.2"
-FIENDISH="$S/mushclient-fiendish"
 # bc's library build (bcl), as bc's configure.sh --library and Makefile.in
 # compile it: a release build (NDEBUG), bc and dc on, extra math on (the
 # library build always has it), history and NLS off, no line library.
@@ -318,15 +314,15 @@ sources() {
   for f in $PNG_SRC; do echo "both|$f||$M/png/$f.c|"; done
   # Scaled alpha blending for miniwindow images: the file from Fiendish's
   # MUSHclient unchanged, and its entry point for the host.
-  echo "both|miniwindow_alpha_blend|$CXX|$FIENDISH/miniwindow_alpha_blend.cpp|"
-  echo "both|alpha_blend|$CXX -I$FIENDISH|$SRC/alpha_blend.cpp|"
+  echo "both|miniwindow_alpha_blend|$CXX|$M/miniwindow_alpha_blend.cpp|"
+  echo "both|alpha_blend|$CXX -I$M|$SRC/alpha_blend.cpp|"
   # Image decoding from Fiendish's MUSHclient, compiled unchanged against the
   # shim for the Windows headers in compat/windows, with the shim's
-  # definitions and the entry point for the host. libpng's header is in $M.
+  # definitions and the entry point for the host.
   WIN="-I$SRC/compat/windows"
-  echo "both|image_loaders|$CXX $MS $WIN -I$M|$FIENDISH/image_loaders.cpp|"
+  echo "both|image_loaders|$CXX $MS $WIN|$M/image_loaders.cpp|"
   echo "both|windows_standins|$CXX|$SRC/compat/windows_standins.cpp|"
-  echo "both|image_decode|$CXX $WIN -I$FIENDISH|$SRC/image_decode.cpp|"
+  echo "both|image_decode|$CXX $WIN -I$M|$SRC/image_decode.cpp|"
   for f in $LPEG_SRC; do echo "both|lpeg_$f|$MS|$M/scripting/lpeg/$f.c|"; done
   echo "both|lsqlite3|$MS|$M/lsqlite/lsqlite3.c|"
   # lrexlib unchanged; its pcre_exec calls go to vm/src/pcre_glue.c
@@ -337,7 +333,7 @@ sources() {
   echo "both|lbc_bcl|-Os -I$BCL/include|$SRC/lbc_bcl.c|"
   # utils.md5 and utils.sha256 (patch 16) on the public-domain MD5 and
   # SHA-256 sources, whose headers lua_compress.c finds by include path.
-  echo "both|lua_compress|$MS -I$SRC/compat -I$M/scripting -I$S/openwall-md5 -I$S/crypto-algorithms|$M/scripting/lua_compress.c|"
+  echo "both|lua_compress|$MS -I$SRC/compat -I$S/openwall-md5 -I$S/crypto-algorithms|$M/scripting/lua_compress.c|"
   echo "both|md5_openwall||$S/openwall-md5/md5.c|"
   # Build setting: the SHA-256 source says it uses little-endian byte order;
   # a forced header stops a build for any other byte order (WebAssembly is

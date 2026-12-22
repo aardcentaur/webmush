@@ -38,12 +38,12 @@ function alive(inst, L) {
 export async function run() {
   const rows = [];
 
-  // ---- patch 01: lua_compress.c cast (utils.decompress is the function it is in)
+  // ---- patch 01: lua_compress.c cast (in decompress_buffer, which utils.decompress runs)
   {
     const { inst, L } = await fresh();
     const { r, line } = one(inst, L, 'print(utils.decompress(utils.fromhex("789CCB48CDC9C957C84090003A2E067D")), utils.decompress(utils.compress(string.rep("WebMUSH ", 1000))) == string.rep("WebMUSH ", 1000))');
     rows.push(pass('patch01.lua_compress-cast', r.ok && line === 'hello hello hello\ttrue', line || firstLine(r.error),
-      'utils.decompress, which holds the patched line, inflates a known stream and a round trip'));
+      'utils.decompress, whose decompress_buffer holds the patched line, inflates a known stream and a round trip'));
   }
 
   // ---- patch 03: \x escapes
@@ -171,10 +171,10 @@ db:exec("SELECT f(1)") print(depth)`;
       res[`w${w}l${lim}`] = Number(one(inst, L, CB).line);
       if (!alive(inst, L)) res.dead = true;
     }
-    const ok = dflt === 2 && !res.dead && res.w1l200 === 198 && res.w2l200 === 99 && res.w1l30 === 28 && res.w2l30 === 14;
+    const ok = dflt === 2 && !res.dead && res.w1l200 === 99 && res.w2l200 === 66 && res.w1l30 === 14 && res.w2l30 === 9;
     rows.push(pass('patch09.sqlite-callback-weight', ok,
       `default weight ${dflt}; SQL function recursion depth at limit 200: ${res.w1l200} (weight 1) vs ${res.w2l200} (weight 2); at limit 30: ${res.w1l30} vs ${res.w2l30}`,
-      'each call from SQLite into Lua counts webmush_cbweight levels (set with vm_set_depth_limits), so weight 2 halves the reachable depth'));
+      'each level of the recursion counts webmush_cbweight levels (set with vm_set_depth_limits) for the call from SQLite into Lua, and one more for the protected call around db:exec'));
   }
 
   // ---- patch 09: one budget for one stack
@@ -235,6 +235,20 @@ print(n)`);
     rows.push(pass('patch14.main-thread', ok, a.line || firstLine(a.r.error),
       'databases opened in coroutines that have ended and been collected call back on the main thread (stock lsqlite3 writes into the freed coroutine and the module dies)'));
   }
+  {
+    const { inst, L } = await fresh();
+    const a = one(inst, L, `local db
+local co = coroutine.create(function() db = sqlite3.open_memory() local x = coroutine.yield() return "done", x end)
+coroutine.resume(co)
+db:create_function("f", 0, function(ctx)
+  coroutine.resume(coroutine.create(function() return coroutine.resume(co, "hi") end))
+  ctx:result_int(1)
+end)
+print(db:exec("select f()"), coroutine.status(co))`);
+    const ok = a.line === '0\tdead' && alive(inst, L);
+    rows.push(pass('patch14.suspended-thread', ok, a.line || firstLine(a.r.error),
+      'a callback of a database opened in a suspended coroutine runs on the main thread, so the callback can resume that coroutine'));
+  }
 
   // ---- patch 15: SQLite's nesting through names held to the expression depth
   for (const d of [undefined, 79]) {
@@ -278,6 +292,45 @@ print(views, from, cte, trig, gen, e1 == msg, e2)`);
     rows.push(pass(`patch15.sql-nesting-${d === undefined ? 'default-249' : d}`, ok,
       `limit ${want}: views, FROM subqueries, CTEs, triggers, generated columns: ${a.line.replace(/\t/g, ' | ') || firstLine(a.r.error)} (expected ${exp.replace(/\t/g, ' | ')})`,
       'views on views, FROM subqueries, common table expressions, trigger chains and generated columns stop at the expression depth with SQLite\'s own error; 5,000 nested FROM subqueries stop the parser'));
+  }
+
+  // ---- patch 19: the position in utils.decompress's errors
+  {
+    const { inst, L } = await fresh();
+    const r = inst.run(L, `local function try(f) local ok, e = pcall(f) return tostring(e) end
+print(try(function () return utils.decompress("garbage") end))
+print(try(function () return utils.decompress(utils.compress("ok")) .. nil end))
+print(select(2, pcall(utils.decompress, "garbage")))`, '=t.lua');
+    const line = r.out.trim().split('\n').join(' | ');
+    const want = 't.lua:2: error on decompression | t.lua:3: attempt to concatenate a nil value | error on decompression';
+    rows.push(pass('patch19.decompress-error-position', r.ok && line === want, line || firstLine(r.error),
+      'utils.decompress on bad data raises "error on decompression" with the position of the Lua code that called it. Called straight from pcall it has no Lua caller and no position.'));
+  }
+
+  // ---- patch 20: the position in errors from lsqlite3's guarded methods
+  {
+    const { inst, L } = await fresh();
+    const r = inst.run(L, `local db = sqlite3.open_memory()
+db:exec("CREATE TABLE t (a); INSERT INTO t VALUES (1)")
+local s = db:prepare("SELECT a FROM t")
+local function try(f) local ok, e = pcall(f) return type(e) == "table" and "table" or tostring(e) end
+print(try(function () return db:exec(nil) end))
+print(try(function () return s:get_value() end))
+print(try(function () s:step() s:reset() return s:get_value(0) end))
+print(try(function () s:step() return s:get_value(5) end))
+print(try(function () for r in db:rows("bogus sql") do end end))
+print(try(function () return select(2, pcall(db.exec, db, nil)) end))
+local b = db:prepare("SELECT :x")
+print(try(function () return b:bind_names(setmetatable({}, { __index = function () error("lookup") end })) end))
+print(try(function () return b:bind_names(setmetatable({}, { __index = function () error({}) end })) end))`, '=t.lua');
+    const line = r.out.trim().split('\n').join(' | ');
+    const want = ["t.lua:5: bad argument #2 to '?' (string expected, got nil)",
+      "t.lua:6: bad argument #2 to '?' (number expected, got no value)",
+      't.lua:7: misuse of function', 't.lua:8: index out of range [0..0]',
+      'near "bogus": syntax error', "bad argument #2 to '?' (string expected, got nil)",
+      't.lua:12: lookup', 'table'].join(' | ');
+    rows.push(pass('patch20.guarded-error-position', r.ok && line === want, line || firstLine(r.error),
+      'an error a guarded sqlite3 method raises itself has the position of the Lua code that called it, and none when called straight from pcall. SQLite\'s own message from db:rows, an error from Lua code the method called and a table error value are passed on as they are.'));
   }
 
   // ---- build setting: the compound SELECT and JSON limits follow the expression depth

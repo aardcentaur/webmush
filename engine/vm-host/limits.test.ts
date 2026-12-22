@@ -39,25 +39,27 @@ const SQLITE = (n: number) =>
 local rc = db:exec("SELECT " .. string.rep("abs(", ${n}) .. "1" .. string.rep(")", ${n}))
 return rc == sqlite3.OK and "ok" or db:errmsg()`;
 
-// The same expression and pattern at the deepest level Lua nesting allows:
-// both limits used at once, as a script can.
+// The same expression and pattern run together, as a script can, from the
+// deepest level at which a sqlite3 method can run. That is one level above
+// the deepest level Lua nesting allows. There a method's own protected call
+// raises "C stack overflow" as an ordinary Lua error, returned second.
 const SQLITE_FROM_DEEP_LUA = (n: number, like: number) =>
   `local db = sqlite3.open_memory()
 local q = "SELECT " .. string.rep("abs(", ${n}) .. "1" .. string.rep(")", ${n})
 local p = "SELECT '" .. string.rep("a", ${like} + 10) .. "' LIKE '" .. string.rep("%a", ${
     like >> 1
   }) .. "'"
-local done, r = false, nil
+local deepest, r, e1 = false, nil, nil
 local function go()
-  local ok = pcall(go)
-  if not done and not ok then
-    done = true
-    local a, b = db:exec(q), db:exec(p)
-    r = (a == sqlite3.OK and "ok" or db:errmsg()) .. " " .. (b == sqlite3.OK and "ok" or db:errmsg())
-  end
+  local ok, e = pcall(go)
+  if ok or r then return end
+  if not deepest then deepest = true db:exec(q) end
+  e1 = e
+  local a, b = db:exec(q), db:exec(p)
+  r = (a == sqlite3.OK and "ok" or db:errmsg()) .. " " .. (b == sqlite3.OK and "ok" or db:errmsg())
 end
 pcall(go)
-return r`;
+return r, e1`;
 
 function one(h: VmHost, s: VmState, src: string): string {
   return values(h.run(s, b(src), b("=limits")))
@@ -90,7 +92,8 @@ for (const column of COLUMNS) {
     const d = row.sqliteExpressionDepth;
     assert.equal(one(h, s, SQLITE(d - 1)), "ok");
     assert.equal(one(h, s, SQLITE(d)), `Expression tree is too large (maximum depth ${d})`);
-    assert.equal(one(h, s, SQLITE_FROM_DEEP_LUA(d - 1, 2 * d)), "ok ok");
+    assert.equal(one(h, s, SQLITE_FROM_DEEP_LUA(d - 1, 2 * d)), "ok ok C stack overflow");
+    assert.equal(one(h, s, "return 1 + 1"), "2");
     // LIKE and GLOB patterns: at most twice the expression depth, in bytes
     assert.equal(one(h, s, LIKE(2 * d)), "ok");
     assert.equal(one(h, s, LIKE(2 * d + 1)), "LIKE or GLOB pattern too complex");

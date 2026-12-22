@@ -1,0 +1,68 @@
+Copyright (c) 2026 aardcentaur
+SPDX-License-Identifier: MIT
+The context lines of this patch belong to MUSHclient (Copyright Nick Gammon), under its licence.
+
+WebMUSH VM patch 19 -- MUSHclient lua_compress.c: the position in
+  utils.decompress's errors
+
+Applies to: MUSHclient source, scripting/lua_compress.c (CRLF file),
+  after patch 16
+What: utils.decompress builds its result in decompress_buffer, which it
+  runs with lua_pcall. The call gets an error handler, decompress_error. A
+  string error that decompress_buffer raised itself ("error on
+  decompression") gets the position of the Lua code that called
+  utils.decompress, as luaL_error gives it in utils.decompress itself. An
+  error with no handler call (running out of memory) and any other error
+  are passed on as they are.
+Why: luaL_error in a function that lua_pcall runs finds a C function, not
+  Lua code, one level up, and so gives no position. Scripts and their
+  authors read the position to find the failing line.
+Apply: from the scratch source root with  patch -p1 -F0, after patch 16.
+--- a/mushclient-fiendish/scripting/lua_compress.c
++++ b/mushclient-fiendish/scripting/lua_compress.c
+@@ -175,6 +175,28 @@
+   return 1;  // number of result fields
+   } // end of decompress_buffer
+ 
++/* WebMUSH: the error handler of the protected call in mydecompress. A
++   string error that decompress_buffer raised itself gets the position of
++   the Lua code that called utils.decompress, as luaL_error gives it in
++   utils.decompress. Any other error is left as it is. */
++static int decompress_error (lua_State *L)
++  {
++  lua_Debug ar;
++  if (lua_type (L, 1) == LUA_TSTRING && lua_getstack (L, 1, &ar))
++    {
++    lua_getinfo (L, "f", &ar);
++    if (lua_tocfunction (L, -1) == decompress_buffer)
++      {
++      luaL_where (L, 3);
++      lua_pushvalue (L, 1);
++      lua_concat (L, 2);
++      return 1;
++      }
++    }
++  lua_settop (L, 1);
++  return 1;
++  }
++
+ 
+ // decompress a string, returns uncompressed string
+ static int mydecompress (lua_State *L)
+@@ -185,6 +207,7 @@
+   const char * text = luaL_checklstring (L, 1, &textLength);
+ 
+   // Create the Lua call frame before acquiring any native zlib allocations.
++  lua_pushcfunction (L, decompress_error);  /* WebMUSH */
+   lua_pushcfunction (L, decompress_buffer);
+   lua_pushlightuserdata (L, &d_stream);
+ 
+@@ -198,7 +221,7 @@
+   if (inflateInit (&d_stream) != Z_OK)
+     return luaL_error (L, "could not initialize decompression engine");
+ 
+-  status = lua_pcall (L, 1, 1, 0);
++  status = lua_pcall (L, 1, 1, -3);  /* WebMUSH */
+   cleanup_status = inflateEnd (&d_stream);
+   if (status != 0)
+     return lua_error (L); // preserve the original Lua error after cleanup

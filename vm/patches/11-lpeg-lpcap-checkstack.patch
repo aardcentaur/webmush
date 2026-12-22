@@ -17,8 +17,8 @@ Why: lpeg checks the stack only on the way down the capture tree (4 slots, at
   new outcome is the Lua error "stack overflow (too many captures)" past
   Lua's 8,000-slot limit.
 Apply: from the scratch source root with  patch -p1 -F0
---- a/mushclient/scripting/lpeg/lpcap.c
-+++ b/mushclient/scripting/lpeg/lpcap.c
+--- a/mushclient-fiendish/scripting/lpeg/lpcap.c
++++ b/mushclient-fiendish/scripting/lpeg/lpcap.c
 @@ -99,6 +99,7 @@
      while (!isclosecap(cs->cap))  /* repeat for all nested patterns */
        n += pushcapture(cs);

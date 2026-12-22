@@ -32,8 +32,8 @@ Why: 500 views stacked on one another, queried once from deep Lua nesting,
   keys, generated columns, named subqueries or nested FROM clauses. The
   limit is the expression depth the host sets per browser engine.
 Apply: from the scratch source root with  patch -p1 -F0.
---- a/mushclient/sqlite3/sqlite3.c
-+++ b/mushclient/sqlite3/sqlite3.c
+--- a/mushclient-fiendish/sqlite3/sqlite3.c
++++ b/mushclient-fiendish/sqlite3/sqlite3.c
 @@ -111233,6 +111233,48 @@
  }
  #define exprSetHeight(y)

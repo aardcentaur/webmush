@@ -206,7 +206,7 @@ static int probe_sqlite_exprdepth(lua_State *L) {
 }
 
 /* The start of lsqlite3's database userdata (lsqlite3.c, struct sdb): the
-   state it belongs to, then the connection. */
+   state's main thread (patch 14), then the connection. */
 struct probe_sdb { lua_State *L; sqlite3 *db; };
 
 /* _webmush.sqlite_limit(db, "expr" | "like", [n]) -> that limit of one of

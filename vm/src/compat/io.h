@@ -15,6 +15,7 @@
 #ifndef WEBMUSH_COMPAT_IO_H
 #define WEBMUSH_COMPAT_IO_H
 
+#include <stdint.h>
 #include <time.h>
 
 #define _A_NORMAL 0x00
@@ -33,9 +34,10 @@ struct _finddatai64_t {
   char name[260];
 };
 
-/* Returns a handle >= 0, or -1 with errno set (EINVAL or ENOENT). */
-int _findfirsti64(const char *spec, struct _finddatai64_t *data);
-int _findnexti64(int handle, struct _finddatai64_t *data);
-int _findclose(int handle);
+/* Returns a handle >= 0, or -1 with errno set (EINVAL or ENOENT). The handle
+   is an intptr_t, as in the Microsoft CRT. */
+intptr_t _findfirsti64(const char *spec, struct _finddatai64_t *data);
+int _findnexti64(intptr_t handle, struct _finddatai64_t *data);
+int _findclose(intptr_t handle);
 
 #endif

@@ -4,7 +4,7 @@ The context lines of this patch belong to lsqlite3 (Copyright Tiago Dionizio, Do
 
 WebMUSH VM patch 08 -- lsqlite3: SQLite expression depth set at start-up
 
-Applies to: lsqlite3 as shipped in MUSHclient 5.07, lsqlite/lsqlite3.c
+Applies to: lsqlite3 as shipped in MUSHclient, lsqlite/lsqlite3.c
   (CRLF file), against SQLite 3.50.1
 What: every database lsqlite3 opens gets sqlite3_limit(db,
   SQLITE_LIMIT_EXPR_DEPTH, n), with n set by webmush_set_sqlite_exprdepth()
@@ -14,13 +14,12 @@ Why: SQLite's stock expression depth of 1,000 is deeper than the WebAssembly
   value depends on the browser engine: 249 in Chromium, 437 in Firefox,
   79 in Safari; the host sets it at start-up.
 Apply: from the scratch source root with  patch -p1 -F0, before patch 09.
---- a/mushclient/lsqlite/lsqlite3.c
-+++ b/mushclient/lsqlite/lsqlite3.c
-@@ -47,6 +47,14 @@
- #endif
+--- a/mushclient-fiendish/lsqlite/lsqlite3.c
++++ b/mushclient-fiendish/lsqlite/lsqlite3.c
+@@ -48,6 +48,14 @@
  
  #include "..\sqlite3\sqlite3.h"
-+
+ 
 +/* WebMUSH: SQLite's expression depth for every database this library
 +   opens (sqlite3_limit SQLITE_LIMIT_EXPR_DEPTH); 0 = leave SQLite's default
 +   (1000). Set at start-up per engine: 249 Chromium, 437 Firefox, 79 Safari;
@@ -28,10 +27,11 @@ Apply: from the scratch source root with  patch -p1 -F0, before patch 09.
 +static int webmush_sqlite_exprdepth = 249;
 +void webmush_set_sqlite_exprdepth (int n) { webmush_sqlite_exprdepth = n < 0 ? 0 : n; }
 +int webmush_get_sqlite_exprdepth (void) { return webmush_sqlite_exprdepth; }
- 
++
  /* compile time features */
  #if !defined(SQLITE_OMIT_PROGRESS_CALLBACK)
-@@ -1674,6 +1682,8 @@
+     #define SQLITE_OMIT_PROGRESS_CALLBACK 0
+@@ -1857,6 +1865,8 @@
      sdb *db = newdb(L); /* create and leave in stack */
  
      if (sqlite3_open(filename, &db->db) == SQLITE_OK) {

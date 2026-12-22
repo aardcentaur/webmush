@@ -16,8 +16,8 @@ The heap half is the added file vm/src/pcre_match_heap.c. The recursion
   limit (200,000, a memory bound of about 62 MB) is applied by
   vm/src/pcre_glue.c.
 Apply: from the scratch source root with  patch -p1 -F0
---- a/mushclient/pcre/pcre_exec.c
-+++ b/mushclient/pcre/pcre_exec.c
+--- a/mushclient-fiendish/pcre/pcre_exec.c
++++ b/mushclient-fiendish/pcre/pcre_exec.c
 @@ -49,7 +49,16 @@
  #define PSSTART start_subject  /* Field containing processed string start */
  #define PSEND   end_subject    /* Field containing processed string end */

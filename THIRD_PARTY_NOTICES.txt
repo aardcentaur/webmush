@@ -29,11 +29,9 @@ The software is provided "as is", without warranty of any kind, express or impli
 Fiendish's MUSHclient
 -------------------------------------------------------------------------------
 
-miniwindow_alpha_blend.cpp, miniwindow_alpha_blend.h, image_loaders.cpp and
-image_loaders.h, from Fiendish's MUSHclient
-(https://github.com/fiendish/mushclient), are compiled unchanged into the VM
-module, together with its scripting/errors.h. Fiendish's MUSHclient carries
-MUSHclient 5.07's license note.
+The MUSHclient source compiled into the VM module is taken from Fiendish's
+MUSHclient (https://github.com/fiendish/mushclient), some of it with WebMUSH's
+patches. Fiendish's MUSHclient carries MUSHclient 5.07's license note.
 
 
 -------------------------------------------------------------------------------
