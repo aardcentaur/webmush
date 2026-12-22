@@ -256,10 +256,9 @@ export function frameMud(chunks: readonly Uint8Array[]): MudFrames {
         return;
       case P_COMPWILL:
         counts.telnetBytes++;
-        // As in MUSHclient, the phase stays after version 1 starts: the first
-        // inflated byte is swallowed unless it ends every sequence.
+        // The phase goes back to plain text so the first inflated byte is kept.
+        phase = NONE;
         if (c === SE) startCompression(1);
-        else phase = NONE;
         return;
     }
     switch (c) {

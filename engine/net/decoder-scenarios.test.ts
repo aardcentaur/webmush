@@ -211,23 +211,23 @@ test("a compressed stream ends mid-chunk, plain telnet follows, compression star
   assert.ok(st.compressedBytes > 0 && st.inflatedBytes > st.compressedBytes / 2);
 });
 
-test("MCCP version 1, and the byte MUSHclient swallows after its start", () => {
-  // Version 1 starts with IAC SB 85 WILL SE. MUSHclient leaves its phase
-  // unchanged after it, so the first decompressed byte is dropped unless it
-  // is a line feed, carriage return, escape, IAC or zero.
+test("MCCP version 1 keeps the first decompressed byte", () => {
+  // Version 1 starts with IAC SB 85 WILL SE. The first decompressed byte is
+  // ordinary text, even when it has the value of SE.
   const z = zlib;
   const start = Uint8Array.from([IAC, 251, MCCP1, IAC, 250, MCCP1, 251, SE]);
   for (const [text, shown] of [
-    ["Xhello\n", "hello"],
-    ["\nhello\n", ""],
-  ]) {
-    const all = Uint8Array.from([...start, ...z.deflateSync(latin1(text!)), ...latin1("plain\n")]);
+    [latin1("Xhello\n"), "Xhello"],
+    [latin1("\nhello\n"), ""],
+    [Uint8Array.from([0xf0, ...latin1("hello\n")]), "\u00f0hello"],
+  ] as const) {
+    const all = Uint8Array.from([...start, ...z.deflateSync(text), ...latin1("plain\n")]);
     const r = run([all]);
     assert.deepEqual(r.log.slice(0, 4), [
       "recv WILL 85",
       "send ff fd 55",
       "compress start 1",
-      `line newline "${shown}" [${shown!.length}:c0c0c0/000000/000]`,
+      `line newline ${JSON.stringify(shown)} [${shown.length}:c0c0c0/000000/000]`,
     ]);
     assert.equal(r.decoder.stats.mccpVersion, 1);
     for (let cut = 1; cut < all.length; cut++) {

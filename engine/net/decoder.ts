@@ -389,14 +389,9 @@ class TelnetDecoder implements Decoder {
         this.#phase = c === WILL ? HAVE_COMPRESS_WILL : NONE;
         return;
       case HAVE_COMPRESS_WILL:
-        if (c === SE) {
-          // MUSHclient leaves the phase as it is when version 1 starts, so
-          // the first decompressed byte is swallowed by this phase unless it
-          // is one of the bytes that end every sequence.
-          this.#startCompression(1);
-        } else {
-          this.#phase = NONE;
-        }
+        // The phase goes back to plain text so the first decompressed byte is kept.
+        this.#phase = NONE;
+        if (c === SE) this.#startCompression(1);
         return;
       default:
         this.#phaseAnsi(c);
