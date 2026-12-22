@@ -3395,9 +3395,9 @@ export const WORLD_SIGNATURES: readonly WorldSignature[] = [
   {
     table: "world",
     name: "BufferedRepaint",
-    args: [],
-    order: [],
-    variadic: { kind: "pass-through", from: 1 },
+    args: [{ kind: "optional number", default: 0.1 }],
+    order: [1],
+    variadic: null,
   },
   {
     table: "world",
@@ -3437,9 +3437,9 @@ export const WORLD_SIGNATURES: readonly WorldSignature[] = [
   {
     table: "world",
     name: "SetBufferedRepaintPaused",
-    args: [],
-    order: [],
-    variadic: { kind: "pass-through", from: 1 },
+    args: [{ kind: "optional boolean", default: false }],
+    order: [1],
+    variadic: null,
   },
   {
     table: "world",

@@ -490,17 +490,29 @@ test("AddTimer, GetTimer, timer info and options", async () => {
   );
 });
 
-test("SetTimerOption at_time copies the times across as MUSHclient does", async () => {
+test("SetTimerOption at_time copies an interval to a time of day", async () => {
   const w = await testWorld();
-  w.lua(null, `AddTimer ("q", 1, 2, 3, "", 1)`);
-  // the minute is copied from the hour, as in MUSHclient
+  w.lua(null, `AddTimer ("q", 1, 30, 15, "", 1)`);
   assert.deepEqual(
     w.lua(
       null,
       `return SetTimerOption ("q", "at_time", "y"), GetTimerOption ("q", "hour"),
         GetTimerOption ("q", "minute"), GetTimerOption ("q", "second"), GetTimerInfo ("q", 8)`,
     ),
-    [0, 1, 1, 3, true],
+    [0, 1, 30, 15, true],
+  );
+});
+
+test("SetTimerOption at_time copies a time of day to an interval", async () => {
+  const w = await testWorld();
+  w.lua(null, `AddTimer ("r", 13, 45, 10, "", 1 + 2)`);
+  assert.deepEqual(
+    w.lua(
+      null,
+      `return GetTimerInfo ("r", 8), SetTimerOption ("r", "at_time", "n"), GetTimerOption ("r", "hour"),
+        GetTimerOption ("r", "minute"), GetTimerOption ("r", "second"), GetTimerInfo ("r", 8)`,
+    ),
+    [true, 0, 13, 45, 10, false],
   );
 });
 

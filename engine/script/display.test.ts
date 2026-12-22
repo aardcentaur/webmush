@@ -4,7 +4,7 @@
 // The world functions that answer from the page's facts or stand in for
 // Windows' display: GetInfo's output view and Windows version selectors,
 // GetSystemMetrics, GetSysColor, GetDeviceCaps, the output's background and
-// foreground images, and the Aardwolf build's BufferedRepaint.
+// foreground images, and BufferedRepaint.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -13,6 +13,7 @@ import { changeDir } from "../storage/registry.ts";
 import type { OutputImages } from "./functions/output-images.ts";
 import { outputImages, watchOutputImages } from "./functions/output-images.ts";
 import type { PageFacts } from "./session.ts";
+import { WORLD_SIGNATURES } from "./world-table.ts";
 import { testWorld } from "./world-testing.test.ts";
 
 const binary = (b: Uint8Array): string => String.fromCharCode(...b);
@@ -122,10 +123,47 @@ test("GetSysColor: Windows' default scheme, 0 out of range", async () => {
   );
 });
 
-test("BufferedRepaint accepts anything and returns nothing", async () => {
+/** One line of Lua that calls `call` and gives its error or how many values it returned. */
+const outcome = (call: string): string =>
+  `(function () local r local ok, e = pcall (function () r = select ("#", ${call}) end) if ok then return r end return e end) ()`;
+
+test("BufferedRepaint takes an optional number, 0.1 by default, and returns nothing", async () => {
   const w = await testWorld();
-  assert.deepEqual(w.lua(null, `return select ("#", BufferedRepaint (1, "x", {}))`), [0]);
-  assert.deepEqual(w.lua(null, `return select ("#", BufferedRepaint ())`), [0]);
+  const calls = [
+    "BufferedRepaint ()",
+    "BufferedRepaint (nil)",
+    "BufferedRepaint (0)",
+    "BufferedRepaint (2.5)",
+    'BufferedRepaint ("0.25")',
+    "world.BufferedRepaint (1)",
+  ];
+  assert.deepEqual(w.lua(null, `return ${calls.map(outcome).join(", ")}`), [0, 0, 0, 0, 0, 0]);
+  const signature = WORLD_SIGNATURES.find((g) => g.name === "BufferedRepaint");
+  assert.deepEqual(signature?.args, [{ kind: "optional number", default: 0.1 }]);
+});
+
+test("BufferedRepaint refuses what is not a finite nonnegative number", async () => {
+  const w = await testWorld();
+  const range =
+    "bad argument #1 to 'BufferedRepaint' (min_interval must be a finite nonnegative number)";
+  const type = (got: string) =>
+    `bad argument #1 to 'BufferedRepaint' (number expected, got ${got})`;
+  const calls = [
+    "BufferedRepaint (-1)",
+    'BufferedRepaint ("-2")',
+    "BufferedRepaint (0/0)",
+    "BufferedRepaint (math.huge)",
+    "BufferedRepaint (-math.huge)",
+    'BufferedRepaint ("x")',
+    "BufferedRepaint (true)",
+    "BufferedRepaint ({})",
+  ];
+  assert.deepEqual(
+    w.lua(null, `return ${calls.map(outcome).join(", ")}`),
+    [range, range, range, range, range, type("string"), type("boolean"), type("table")].map(
+      (m) => `test:1: ${m}`,
+    ),
+  );
 });
 
 const PNG = binary(encodePng(2, 1, new Uint32Array([0x0000ff, 0x00ff00])));

@@ -14,12 +14,12 @@
 // key, so "1" and "01" name one entry, which keeps the spelling it was first
 // made with.
 //
-// Return codes are MUSHclient's: 30056 the array already exists, 30057 the
-// array does not exist, 30058 there was an odd number of values to import,
-// 30059 import replaced existing keys, 30060 a bad delimiter (it must be one
-// byte and not a backslash), 30061 setting replaced an existing value, 30062
-// the key does not exist, 30064 no byte was free to stand for an escaped
-// delimiter.
+// Return codes are MUSHclient's. 30055 means the array already exists and
+// 30056 that it does not exist. 30057 means there was an odd number of values
+// to import, and 30058 that an import replaced existing keys. 30059 is a bad
+// delimiter, which must be one byte and not a backslash. 30060 means setting
+// replaced an existing value, and 30061 that the key does not exist. 30062
+// means no byte was free to stand for an escaped delimiter.
 
 import type { ByteString, OwnerId } from "../../api/model.ts";
 import type { LuaTable, LuaValue } from "../../api/vm.ts";
@@ -29,14 +29,14 @@ import type { ScriptSession } from "../session.ts";
 import { ctx, done, E, listOrNil, lstr, raise, type Registry, str } from "./common.ts";
 
 export const ARRAY_CODES = {
-  ArrayAlreadyExists: 30056,
-  ArrayDoesNotExist: 30057,
-  ArrayNotEvenNumberOfValues: 30058,
-  ImportedWithDuplicates: 30059,
-  BadDelimiter: 30060,
-  SetReplacingExistingValue: 30061,
-  KeyDoesNotExist: 30062,
-  CannotImport: 30064,
+  ArrayAlreadyExists: 30055,
+  ArrayDoesNotExist: 30056,
+  ArrayNotEvenNumberOfValues: 30057,
+  ImportedWithDuplicates: 30058,
+  BadDelimiter: 30059,
+  SetReplacingExistingValue: 30060,
+  KeyDoesNotExist: 30061,
+  CannotImport: 30062,
 } as const;
 const A = ARRAY_CODES;
 
@@ -260,11 +260,11 @@ function valueText(v: LuaValue): ByteString | null {
 }
 
 /**
- * `ArrayImport` with a table: every string key and its value, in Lua's
+ * `ArrayImport` with a table. Every string key and its value go in, in Lua's
  * `next` order. A key that is not a string raises "table must have string
- * keys", after the pairs before it went in. A value that is neither a string
- * nor a number makes MUSHclient read a null pointer as a string, which ends
- * it; here it raises "table must have string or number values" instead.
+ * keys". A value that is neither a string nor a number raises "table values
+ * must be strings or numbers", as in Fiendish's MUSHclient. The pairs before
+ * the bad one stay in the array.
  */
 function importTable(array: KeyedMap<ByteString>, t: LuaTable): WorldReturn {
   let duplicates = 0;
@@ -275,7 +275,7 @@ function importTable(array: KeyedMap<ByteString>, t: LuaTable): WorldReturn {
   for (const [k, v] of pairs) {
     if (!(k instanceof Uint8Array)) return raise("table must have string keys");
     const value = valueText(v);
-    if (value === null) return raise("table must have string or number values");
+    if (value === null) return raise("table values must be strings or numbers");
     if (!array.set(cString(text(k)), value)) duplicates++;
   }
   return duplicates ? A.ImportedWithDuplicates : E.OK;

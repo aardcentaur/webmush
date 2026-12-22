@@ -11,7 +11,8 @@
 // functions of Fiendish's MUSHclient, the lists name them and its two
 // callbacks where Fiendish's MUSHclient does (`functionArguments`,
 // `callbackNames`).
-// Where scripts have its `RestoreAccelerator`, the function list names that too.
+// Where scripts have its `RestoreAccelerator`, `BufferedRepaint` and
+// `SetBufferedRepaintPaused`, the function list names those too.
 // utilities.test.ts compares MUSHclient 5.07's lists with its source when that
 // is present.
 
@@ -776,28 +777,28 @@ export const COMMAND_WRAP_ARGUMENTS: readonly (readonly [string, string, string]
 ];
 
 /**
- * `RestoreAccelerator` of Fiendish's MUSHclient with its argument list and
- * the entry it follows in that program's list.
+ * The other functions of Fiendish's MUSHclient that its list names, each with
+ * its argument list and the entry it follows in that program's list.
  */
-const RESTORE_ACCELERATOR_ARGUMENTS: readonly [string, string, string] = [
-  "RestoreAccelerator",
-  "( Key )",
-  "ResetTimers",
+const OTHER_ARGUMENTS: readonly (readonly [string, string, string])[] = [
+  ["RestoreAccelerator", "( Key )", "ResetTimers"],
+  ["BufferedRepaint", "( [ MinInterval ] )", "BroadcastPlugin"],
+  ["SetBufferedRepaintPaused", "( Paused )", "SetBackgroundImage"],
 ];
 
 /**
- * The function list, with the six command-window functions and
- * `RestoreAccelerator` when scripts have them.
+ * The function list, with the functions of Fiendish's MUSHclient that
+ * scripts have. `has` tells whether scripts have a function of that name.
+ * The six command-window functions are listed only when scripts have all six.
  */
 export function functionArguments(
-  commandWrap: boolean,
-  restoreAccelerator: boolean,
+  has: (name: string) => boolean,
 ): readonly (readonly [string, string])[] {
-  if (!commandWrap && !restoreAccelerator) return FUNCTION_ARGUMENTS;
   const added = [
-    ...(commandWrap ? COMMAND_WRAP_ARGUMENTS : []),
-    ...(restoreAccelerator ? [RESTORE_ACCELERATOR_ARGUMENTS] : []),
+    ...(COMMAND_WRAP_ARGUMENTS.every(([n]) => has(n)) ? COMMAND_WRAP_ARGUMENTS : []),
+    ...OTHER_ARGUMENTS.filter(([n]) => has(n)),
   ];
+  if (added.length === 0) return FUNCTION_ARGUMENTS;
   const out = [...FUNCTION_ARGUMENTS];
   for (const [name, args, after] of added) {
     out.splice(out.findIndex(([n]) => n === after) + 1, 0, [name, args]);

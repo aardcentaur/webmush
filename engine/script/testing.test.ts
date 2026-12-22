@@ -67,7 +67,7 @@ export const TEST_REGISTRY: WorldRegistry = {
     "utils.glyph_available": { status: "done", implementation: echo },
     // any arguments
     "world.SetOption": { status: "done", implementation: echo },
-    "world.BufferedRepaint": { status: "done", implementation: echo },
+    "utils.utf8encode": { status: "done", implementation: echo },
     // variadic: joined, from 1 and from 2
     "world.Note": {
       status: "done",

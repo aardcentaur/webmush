@@ -1066,12 +1066,12 @@ function setTimerOption(
       patch(t, { at_second: fValue });
     }
     if (spec.name === "at_time" && before.at_time !== f.at_time) {
-      // Copied across as MUSHclient copies them, minute from hour included.
+      // The hour, minute and second are copied from the old form into the new one.
       const g = t.fields;
       if (!g.at_time) {
-        patch(t, { every_hour: g.at_hour, every_minute: g.at_hour, every_second: g.at_second });
+        patch(t, { every_hour: g.at_hour, every_minute: g.at_minute, every_second: g.at_second });
       } else {
-        patch(t, { at_hour: g.every_hour, at_minute: g.every_hour, at_second: g.every_second });
+        patch(t, { at_hour: g.every_hour, at_minute: g.every_minute, at_second: g.every_second });
       }
       o.timers.reset(internal);
     }

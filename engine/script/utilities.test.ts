@@ -184,7 +184,7 @@ test("functionlist, functionargs, callbackslist and infotypes", async () => {
        return #f, f [1], a.AddTimer, #c, c [1], i [1], i [52], i [83]`,
     ),
     [
-      functionArguments(true, true).length,
+      functionArguments(() => true).length,
       "Accelerator",
       "( TimerName , Hour , Minute , Second , ResponseText , Flags , ScriptName )",
       callbackNames(true).length,
@@ -213,19 +213,18 @@ local g, after = place (f, "GetCommand")
 local cb, cbAfter = place (c, "OnPluginCommand")
 local t, tAfter = place (f, "ResetTimers")
 return #f, after, a.GetCommandWindowDesiredHeight, a.SetCommandWindowWidth,
-  a.SetCommandWindowAutoResizeSuppressed, #c, cbAfter, place (f, "BufferedRepaint"),
-  tAfter, a.RestoreAccelerator, c [#c - 1], c [#c]`),
+  a.SetCommandWindowAutoResizeSuppressed, #c, cbAfter, tAfter, a.RestoreAccelerator,
+  c [#c - 1], c [#c]`),
     b("=lists"),
   );
   assert.deepEqual(plain(ok(r)), [
-    FUNCTION_ARGUMENTS.length + 7,
+    FUNCTION_ARGUMENTS.length + 9,
     "GetCommandCursorLine",
     "( CurrentHeight )",
     "( Width )",
     "( Suppressed )",
     CALLBACK_NAMES.length + 2,
     "OnPluginCommandSelectionChanged",
-    0,
     "RestoreAccelerator",
     "( Key )",
     "OnPluginWorldSave",
@@ -242,19 +241,26 @@ const SIX = [
   "SetCommandWindowAutoResizeSuppressed",
 ];
 
-/** A world state bound with every function except `without`. */
+const REPAINT = ["BufferedRepaint", "SetBufferedRepaintPaused"];
+
+/** A world state bound with every function except `without`, signatures and entries both. */
 async function stateWithout(without: readonly string[]) {
   const host = await loadVmHost();
   bindWorldFunctions(host, {
-    registries: REGISTRIES,
+    registries: REGISTRIES.map((r) => ({
+      owner: r.owner,
+      functions: Object.fromEntries(
+        Object.entries(r.functions).filter(([n]) => !without.includes(n.replace(/^world\./, ""))),
+      ),
+    })),
     signatures: [...WORLD_SIGNATURES, ...HOST_SIGNATURES].filter((g) => !without.includes(g.name)),
     log: () => {},
   });
   return { host, s: host.createState("world") };
 }
 
-test("a binding without the six command-window functions or RestoreAccelerator lists MUSHclient 5.07's tables", async () => {
-  const { host, s } = await stateWithout([...SIX, "RestoreAccelerator"]);
+test("a binding without the functions of Fiendish's MUSHclient lists MUSHclient 5.07's tables", async () => {
+  const { host, s } = await stateWithout([...SIX, "RestoreAccelerator", ...REPAINT]);
   const r = host.run(
     s,
     b(`${placeIn}
@@ -278,12 +284,15 @@ return #f, place (f, "GetCommandCursorLine"), a.SetCommandWindowWidth, #c,
     0,
     "OnPluginWorldSave",
   ]);
-  assert.equal(functionArguments(false, false), FUNCTION_ARGUMENTS);
+  assert.equal(
+    functionArguments(() => false),
+    FUNCTION_ARGUMENTS,
+  );
   assert.equal(callbackNames(false), CALLBACK_NAMES);
 });
 
 test("RestoreAccelerator is listed after ResetTimers only where scripts have it", async () => {
-  const only = await stateWithout(SIX);
+  const only = await stateWithout([...SIX, ...REPAINT]);
   const withIt = only.host.run(
     only.s,
     b(`${placeIn}
@@ -298,7 +307,7 @@ return #f, after, a.RestoreAccelerator, place (f, "GetCommandCursorLine")`),
     "( Key )",
     0,
   ]);
-  const noRestore = await stateWithout(["RestoreAccelerator"]);
+  const noRestore = await stateWithout(["RestoreAccelerator", ...REPAINT]);
   const without = noRestore.host.run(
     noRestore.s,
     b(`${placeIn}
@@ -312,6 +321,30 @@ return #f, after, a.RestoreAccelerator, place (f, "RestoreAccelerator")`),
     "ReverseSpeedwalk",
     null,
     0,
+  ]);
+});
+
+test("BufferedRepaint and SetBufferedRepaintPaused are listed only where scripts have them", async () => {
+  const query = `${placeIn}
+local f, a = utils.functionlist (), utils.functionargs ()
+local _, afterBroadcast = place (f, "BroadcastPlugin")
+local _, afterBackground = place (f, "SetBackgroundImage")
+return #f, afterBroadcast, a.BufferedRepaint, afterBackground, a.SetBufferedRepaintPaused`;
+  const both = await stateWithout([...SIX, "RestoreAccelerator"]);
+  assert.deepEqual(plain(ok(both.host.run(both.s, b(query), b("=both")))), [
+    FUNCTION_ARGUMENTS.length + 2,
+    "BufferedRepaint",
+    "( [ MinInterval ] )",
+    "SetBufferedRepaintPaused",
+    "( Paused )",
+  ]);
+  const one = await stateWithout([...SIX, "RestoreAccelerator", "BufferedRepaint"]);
+  assert.deepEqual(plain(ok(one.host.run(one.s, b(query), b("=one")))), [
+    FUNCTION_ARGUMENTS.length + 1,
+    "CallPlugin",
+    null,
+    "SetBufferedRepaintPaused",
+    "( Paused )",
   ]);
 });
 

@@ -30,7 +30,7 @@ test("create, set, get, sizes and the codes for what is missing", async () => {
               ArrayGet ("b", "k"), ArraySize ("a"), ArraySize ("b"),
               ArrayKeyExists ("a", "k"), ArrayKeyExists ("a", "x"), ArrayKeyExists ("b", "k")`,
     ),
-    [0, 30056, 1, true, false, 0, 30061, 30057, "w", null, null, 1, 0, true, false, false],
+    [0, 30055, 1, true, false, 0, 30060, 30056, "w", null, null, 1, 0, true, false, false],
   );
   assert.deepEqual(
     w.lua(
@@ -39,7 +39,7 @@ test("create, set, get, sizes and the codes for what is missing", async () => {
               ArraySize ("a"), ArrayClear ("b"), ArrayClear ("a"), ArrayDelete ("b"),
               ArrayDelete ("a"), ArrayCount ()`,
     ),
-    [30062, 30057, 0, 0, 30057, 0, 30057, 0, 0],
+    [30061, 30056, 0, 0, 30056, 0, 30056, 0, 0],
   );
 });
 
@@ -101,7 +101,7 @@ test("export escapes backslashes and the delimiter; import reverses it", async (
        return ArrayExport ("e", "||"), ArrayExport ("a", "||"), ArrayExport ("a", "\\\\"),
               ArrayExport ("nope"), ArrayExportKeys ("nope", ","), ArrayExportKeys ("a", "")`,
     ),
-    ["", 30060, 30060, 30057, 30057, 30060],
+    ["", 30059, 30059, 30056, 30056, 30059],
   );
 });
 
@@ -117,7 +117,7 @@ test("import: pairs, duplicates, odd counts, bad delimiters, missing arrays, tab
               ArrayImport ("nope", "a,b", "xx"), ArrayImport ("a", ""), ArraySize ("a"),
               ArrayGet ("a", "nick"), ArrayImport ("a", "01,one,1,uno"), ArrayExportKeys ("a")`,
     ),
-    [0, 30059, 30058, 30060, 30060, 30057, 30060, 0, 2, "x", 30059, "01,helen,nick"],
+    [0, 30058, 30057, 30059, 30059, 30056, 30059, 0, 2, "x", 30058, "01,helen,nick"],
   );
   assert.deepEqual(
     w.lua(
@@ -126,11 +126,15 @@ test("import: pairs, duplicates, odd counts, bad delimiters, missing arrays, tab
        return ArrayImport ("t", { k = "v", n = 5 }), ArrayGet ("t", "n"),
               ArrayImport ("t", { k = "w" }), ArrayGet ("t", "k"), ArrayImport ("nope", {})`,
     ),
-    [0, "5", 30059, "w", 30057],
+    [0, "5", 30058, "w", 30056],
   );
   assert.match(
     String(w.lua(null, `local ok, e = pcall (ArrayImport, "t", { "x" }) return e`)[0]),
     /table must have string keys/,
+  );
+  assert.match(
+    String(w.lua(null, `local ok, e = pcall (ArrayImport, "t", { a = "1", b = {} }) return e`)[0]),
+    /table values must be strings or numbers$/,
   );
   assert.match(
     String(w.lua(null, `local ok, e = pcall (ArrayImport, "t", true) return e`)[0]),
@@ -143,6 +147,71 @@ test("import: pairs, duplicates, odd counts, bad delimiters, missing arrays, tab
   assert.match(
     String(w.lua(null, `local ok, e = pcall (ArrayCreate) return e`)[0]),
     /bad argument #1 to '.*' \(string expected, got no value\)/,
+  );
+});
+
+test("a table value that is not a string or number keeps the pairs before it", async () => {
+  const w = await testWorld({});
+  assert.deepEqual(
+    w.lua(
+      null,
+      `ArrayCreate ("t")
+       local t = {}
+       for i = 1, 20 do t ["k" .. i] = "v" .. i end
+       t.bad = true
+       local before = {}
+       for k in pairs (t) do
+         if k == "bad" then break end
+         before [#before + 1] = k
+       end
+       table.sort (before)
+       local ok, e = pcall (ArrayImport, "t", t)
+       local kept = ArrayListKeys ("t") or {}
+       return ok, e, #before > 0, table.concat (kept, ",") == table.concat (before, ",")`,
+    ),
+    [false, "table values must be strings or numbers", true, true],
+  );
+});
+
+test("the codes and their descriptions match error_code and error_desc", async () => {
+  const w = await testWorld({});
+  assert.deepEqual(
+    w.lua(
+      null,
+      `ArrayCreate ("a") ArraySet ("a", "k", "v")
+       local function same (got, name) return got == error_code [name] and error_desc [got] end
+       return same (ArrayCreate ("a"), "eArrayAlreadyExists"),
+              same (ArrayClear ("nope"), "eArrayDoesNotExist"),
+              same (ArrayImport ("a", "x"), "eArrayNotEvenNumberOfValues"),
+              same (ArrayImport ("a", "k,w"), "eImportedWithDuplicates"),
+              same (ArrayExport ("a", "\\\\"), "eBadDelimiter"),
+              same (ArraySet ("a", "k", "v"), "eSetReplacingExistingValue"),
+              same (ArrayDeleteKey ("a", "nope"), "eKeyDoesNotExist")`,
+    ),
+    [
+      "That array already exists",
+      "That array does not exist",
+      "Values to be imported into array are not in pairs",
+      "Import succeeded, however some values were overwritten",
+      "Import/export delimiter must be a single character, other than backslash",
+      "Array element set, existing value overwritten",
+      "Array key does not exist",
+    ],
+  );
+});
+
+test("an import with no free byte for an escaped delimiter returns 30062", async () => {
+  const w = await testWorld({});
+  assert.deepEqual(
+    w.lua(
+      null,
+      `ArrayCreate ("a")
+       local b = {}
+       for i = 1, 255 do b [#b + 1] = string.char (i) end
+       local r = ArrayImport ("a", "k\\\\,x," .. table.concat (b))
+       return r, r == error_code.eCannotImport, error_desc [r], ArraySize ("a")`,
+    ),
+    [30062, true, "Cannot import because cannot find unused temporary character", 0],
   );
 });
 

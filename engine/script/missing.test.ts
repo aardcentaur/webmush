@@ -8,6 +8,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { b, boundHost, ok, plain, t } from "./testing.test.ts";
+import { REGISTRIES } from "./registries.ts";
 import { WORLD_AARDWOLF_ONLY } from "./world-table.ts";
 import { FUNCTION_ARGUMENTS, functionArguments } from "./functions/utilities-tables.ts";
 
@@ -41,9 +42,9 @@ test("a missing function exists, raises the named error, and is counted", async 
 });
 
 test("a function only the Aardwolf build has is absent unless built, and never counted", async () => {
-  // no registries: the two that only the static registry stubs read as nil, in every place
-  // a script can look; RestoreAccelerator and the six command-window functions, built per
-  // session, are present (and raise here, with no session registry)
+  // With no registries, the two that only the static registry builds read as nil in every
+  // place a script can look. RestoreAccelerator and the six command-window functions are
+  // built per session, so they are present, and they raise here with no session registry.
   const { host, binding } = await boundHost([]);
   const s = host.createState("world");
   const names = WORLD_AARDWOLF_ONLY.map((n) => n.replace("world.", ""));
@@ -84,12 +85,11 @@ return table.concat (found, " "), layout, BufferedRepaint == nil, type (RestoreA
     ),
   );
   assert.deepEqual(plain(r), ["", "floating input bar", true, "function", "function", "function"]);
-  // MUSHclient 5.07's function list names none of the nine. Where scripts have the six
-  // command-window functions and RestoreAccelerator, utils.functionlist and
-  // utils.functionargs name those seven too.
+  // MUSHclient 5.07's function list names none of the nine. Where scripts have them,
+  // utils.functionlist and utils.functionargs name all nine.
   for (const n of names) assert.ok(!FUNCTION_ARGUMENTS.some(([f]) => f === n), n);
-  const listed = names.filter((n) => functionArguments(true, true).some(([f]) => f === n));
-  assert.deepEqual(listed.sort(), [...perSession].sort());
+  const listed = names.filter((n) => functionArguments(() => true).some(([f]) => f === n));
+  assert.deepEqual(listed.sort(), [...names].sort());
   // calling one is Lua's own error for calling nil, and is not counted as a missing function
   const call = host.run(s, b(`BufferedRepaint()`), b("=m"));
   assert.equal(call.kind, "error");
@@ -107,8 +107,8 @@ return table.concat (found, " "), layout, BufferedRepaint == nil, type (RestoreA
   assert.deepEqual([...binding.missingCalls()], [["SetCommandWindowHeight", 1]]);
   for (const n of absent) assert.equal(binding.status(`world.${n}` as "world.x"), "missing", n);
   assert.deepEqual([...binding.absent].sort(), absent.map((n) => `world.${n}`).sort());
-  // with the test registry (which stubs BufferedRepaint): a stubbed one is present
-  const built = await boundHost();
+  // with WebMUSH's registries, which build BufferedRepaint, it is present
+  const built = await boundHost(REGISTRIES);
   const s2 = built.host.createState("world");
   assert.deepEqual(
     plain(

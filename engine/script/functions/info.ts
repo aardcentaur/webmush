@@ -844,24 +844,23 @@ export const INFO_FUNCTIONS: Registry = {
   // formatted with %i), joined with ";", then "m"
   "world.ANSI": done((_c, a) => lstr(`\x1b[${a.map((x) => String(toLong(num(x)))).join(";")}m`)),
   "world.Save": done(save),
-  // Present only in the Aardwolf build of MUSHclient, whose source is not
-  // available; its arguments and result are unknown. It pauses that build's
-  // buffered repainting, which WebMUSH does not have (the page draws once a
-  // task ends), so it accepts anything and returns nothing.
-  "world.SetBufferedRepaintPaused": {
-    status: "stubbed",
-    returns: undefined,
-    reason: "the page has no buffered repainting to pause",
-  },
-  // Present only in the Aardwolf build of MUSHclient too, beside the one
-  // above; its arguments and result are unknown. It repaints through that
-  // build's buffer; WebMUSH's page draws what changed whenever a task ends,
-  // so there is nothing to do, and it accepts anything and returns nothing.
-  "world.BufferedRepaint": {
-    status: "stubbed",
-    returns: undefined,
-    reason: "the page draws what changed when each task ends; there is no repaint buffer",
-  },
+  // Fiendish's MUSHclient groups repaint requests into one paint here. In
+  // WebMUSH nothing a script draws reaches the page until its run ends, and
+  // then it all goes at once, so there is nothing to group. The function
+  // checks its argument as Fiendish's MUSHclient does and returns nothing.
+  "world.BufferedRepaint": done((c, a) => {
+    const minInterval = num(a[0]);
+    if (!Number.isFinite(minInterval) || minInterval < 0) {
+      return raise(
+        `bad argument #1 to '${c.name}' (min_interval must be a finite nonnegative number)`,
+      );
+    }
+    return undefined;
+  }),
+  // Fiendish's MUSHclient holds buffered repaints back while this is set.
+  // WebMUSH has no buffered repaints to hold, so the function only checks
+  // its argument, which the signature does, and returns nothing.
+  "world.SetBufferedRepaintPaused": done(() => undefined),
 };
 
 /**

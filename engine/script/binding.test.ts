@@ -85,7 +85,7 @@ test("every argument kind: names, strings, numbers (numeric strings too), option
   // utils.glyph_available: argument 2 a number (luaL_checknumber)
   assert.deepEqual(plain(ok(run(`return utils.glyph_available("Arial", "65")`))), ["Arial", 65]);
   // any: absent and nil are different
-  assert.deepEqual(plain(ok(run(`return BufferedRepaint(1, nil, "x")`))), [1, null, "x"]);
+  assert.deepEqual(plain(ok(run(`return utils.utf8encode(1, nil, "x")`))), [1, null, "x"]);
   assert.deepEqual(plain(ok(run(`return SetOption("a")`))), ["a", "<absent>"]);
 });
 
