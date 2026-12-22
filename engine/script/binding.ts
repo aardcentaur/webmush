@@ -27,7 +27,7 @@ import { VmDeadError, VmReentryRefusedError } from "../vm-host/errors.ts";
 import { attachWorldFunctions, bytesOf } from "../vm-host/world.ts";
 import { HOST_SIGNATURES } from "./host-table.ts";
 import { SESSION_REGISTRIES } from "./registries.ts";
-import { isStopping, markStopping } from "./script-host.ts";
+import { isStopping, markBound, markStopping } from "./script-host.ts";
 import {
   WORLD_AARDWOLF_ONLY,
   WORLD_CONSTANTS,
@@ -151,8 +151,8 @@ export function bindWorldFunctions(host: VmHost, options: WorldBindingOptions): 
   // left out of what the module is given, so it is neither in any state's
   // `world` table nor a global (globals reach the world functions through that
   // table). `utils.functionlist` and `utils.functionargs` give MUSHclient
-  // 5.07's own list, which never named these, and `GetInternalCommandsList`
-  // lists menu commands, not functions. Calling one is Lua's own error for
+  // 5.07's own list, with the six command-window functions where scripts have
+  // them, and `GetInternalCommandsList` lists menu commands, not functions. Calling one is Lua's own error for
   // calling nil, so it cannot be counted as a missing function called.
   // One that a per-session registry builds (`RestoreAccelerator`) counts as
   // built even in a binding made without that registry, so that whether a
@@ -236,6 +236,8 @@ export function bindWorldFunctions(host: VmHost, options: WorldBindingOptions): 
       }
     },
   });
+
+  markBound(host, new Set(signatures.map((s) => `${s.table}.${s.name}`)));
 
   return {
     missingCalls: () => new Map(missing),

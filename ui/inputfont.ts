@@ -15,8 +15,7 @@
 // line is drawn in only (the line is never bold or italic in parts); a file
 // that comes is given to the browser under the font's name. The line's
 // height and character width are measured from the font drawn and reported
-// in the page state (`GetInfo` 214 and 215), and the input bar's wrapping
-// (inputwrap.ts) is measured in it.
+// in the page state (`GetInfo` 214 and 215).
 
 import type { FontFileMessage } from "../protocol/fonts.ts";
 import type { InputFontEffect } from "../protocol/input.ts";

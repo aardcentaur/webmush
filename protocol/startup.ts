@@ -53,6 +53,11 @@ export interface PageState {
    */
   readonly inputFont?: { readonly charWidth: number; readonly lineHeight: number };
   /**
+   * The width of the input line's text area in whole CSS pixels, as last
+   * seen while the line was shown. Absent from a page that does not report it.
+   */
+  readonly inputWidth?: number;
+  /**
    * The info bar (MUSHclient's, docked below the world window), in CSS
    * pixels: its size while shown, and while hidden the size it would have
    * (Windows keeps a hidden bar's size). Absent from a page that does not
@@ -334,6 +339,7 @@ export const pageStateFieldsSchema = s.object({
   screen: s.optional(s.object({ width: s.number, height: s.number })),
   frame: s.optional(s.object({ width: s.number, height: s.number })),
   inputFont: s.optional(s.object({ charWidth: s.number, lineHeight: s.number })),
+  inputWidth: s.optional(s.integer),
   infoBar: s.optional(s.object({ width: s.number, height: s.number })),
   scroll: s.optional(s.object({ top: s.number, frozen: s.boolean, atEnd: s.optional(s.boolean) })),
   window: s.optional(s.object({ width: s.number, height: s.number })),

@@ -2355,64 +2355,265 @@ test("tabComplete: the engine completes from the buffer, and plugins may change 
   assert.equal(await complete("wo"), null);
 });
 
-test("the command window's wrap: the caret, its line, the line starts, the width, the height", async () => {
+/** A `commandLine` report of positions in bytes, as the page sends it. */
+function commandLine(
+  text: string,
+  start: number,
+  end = start,
+  more: { backward?: boolean; focused?: boolean } = {},
+): PageToEngine {
+  return {
+    version: V,
+    kind: "commandLine",
+    text: enc.encode(text),
+    selectionStart: start,
+    selectionEnd: end,
+    ...more,
+  };
+}
+
+const CARET = `local s = GetCommandLineStarts ()
+  Note (GetCommandCursorPosition () .. " " .. GetCommandCursorLine () .. " " ..
+    table.concat (s, ",") .. " " .. GetInfo (236) .. " " .. GetInfo (237))`;
+
+test("the command window's caret, its line and the line starts", async () => {
   const r = await scripted();
   r.send({ version: V, kind: "pageState", page: FULL_PAGE });
-  const line = (
-    text: string,
-    caret: number,
-    wrap?: { starts: number[]; caret: number; caretLine: number },
-  ) =>
-    r.send({
-      version: V,
-      kind: "commandLine",
-      text: enc.encode(text),
-      selectionStart: caret,
-      selectionEnd: caret,
-      ...(wrap === undefined ? {} : { wrap }),
-    });
-  const read = `local s = GetCommandLineStarts ()
-    Note (GetCommandCursorPosition () .. " " .. GetCommandCursorLine () .. " " ..
-      table.concat (s, ",") .. " " .. type (s))`;
-  // nothing reported about wrapping: one line, the caret at the selection's end, from 1
-  line("look", 4);
+  // With no width anywhere the text is one line.
+  r.send(commandLine("look", 4, 4, { focused: true }));
   await r.settle();
-  assert.deepEqual(await lua(r, read), ["5 1 1 table"]);
-  // the page's report of a wrapped line: positions and lines from 1
-  line("say hello there friend", 12, { starts: [0, 10, 16], caret: 12, caretLine: 1 });
+  assert.deepEqual(await lua(r, CARET), ["5 1 1 5 0"]);
+  // The input font draws 8 pixels a character, so 80 pixels hold ten.
+  await lua(r, `SetCommandWindowWidth (80)`);
+  r.send(commandLine("say hello there friend", 12, 12, { focused: true }));
   await r.settle();
-  assert.deepEqual(await lua(r, read), ["13 2 1,11,17 table"]);
-  // a script changes the line: one unwrapped line until the page reports again
-  await lua(r, `PushCommand () SetCommand ("north")`);
-  assert.deepEqual(await lua(r, read), ["6 1 1 table"]);
-  // the width goes to the page; 0 restores; a negative width is refused
+  assert.deepEqual(await lua(r, CARET), ["13 2 1,11,17 13 0"]);
+  // A caret at a break is at the start of the next line.
+  r.send(commandLine("say hello there friend", 10, 10, { focused: true }));
+  await r.settle();
+  assert.deepEqual(await lua(r, CARET), ["11 2 1,11,17 11 0"]);
+  // a selection made forwards has the caret at its end, one made backwards at its start
+  r.send(commandLine("say hello there friend", 4, 17, { focused: true }));
+  await r.settle();
+  assert.deepEqual(await lua(r, CARET), ["18 3 1,11,17 5 17"]);
+  r.send(commandLine("say hello there friend", 4, 17, { focused: true, backward: true }));
+  await r.settle();
+  assert.deepEqual(await lua(r, CARET), ["5 1 1,11,17 5 17"]);
+  // Without the keyboard there is no line, and no caret while text is selected.
+  r.send(commandLine("say hello there friend", 4, 17, { backward: true }));
+  await r.settle();
+  assert.deepEqual(await lua(r, CARET), ["0 0 1,11,17 5 17"]);
+  r.send(commandLine("say hello there friend", 12, 12));
+  await r.settle();
+  assert.deepEqual(await lua(r, CARET), ["13 0 1,11,17 13 0"]);
+  // A script's new text wraps at once.
+  await lua(r, `PushCommand () SetCommand ("abcd efghi jklmn")`);
+  assert.deepEqual(await lua(r, CARET), ["17 0 1,12 17 0"]);
   assert.deepEqual(
     await lua(
       r,
-      `Note (SetCommandWindowWidth (300) .. " " .. SetCommandWindowWidth (0) .. " " ..
-      SetCommandWindowWidth (-5))`,
+      `PasteCommand (" opqrstuvwxyz") Note (table.concat (GetCommandLineStarts (), ","))`,
     ),
-    ["0 0 30046"],
+    ["1,12,18,28"],
+  );
+});
+
+test("the command wraps at the input line's own width while no width is set", async () => {
+  const r = await scripted();
+  r.send({ version: V, kind: "pageState", page: { ...FULL_PAGE, inputWidth: 80 } });
+  r.send(commandLine("say hello there friend", 0, 0));
+  await r.settle();
+  const starts = `Note (table.concat (GetCommandLineStarts (), ","))`;
+  assert.deepEqual(await lua(r, starts), ["1,11,17"]);
+  // A width set takes its place, and 0 puts it back.
+  assert.deepEqual(await lua(r, `SetCommandWindowWidth (120) ${starts}`), ["1,17"]);
+  assert.deepEqual(await lua(r, `SetCommandWindowWidth (0) ${starts}`), ["1,11,17"]);
+  r.send({ version: V, kind: "pageState", page: { ...FULL_PAGE, inputWidth: 400 } });
+  await r.settle();
+  assert.deepEqual(await lua(r, starts), ["1"]);
+});
+
+test("the command is one line while echo is off", async () => {
+  const r = await scripted();
+  r.send({ version: V, kind: "pageState", page: FULL_PAGE });
+  await lua(r, `SetCommandWindowWidth (80)`);
+  r.send(commandLine("say hello there friend", 22, 22, { focused: true }));
+  r.send({ version: V, kind: "connect" });
+  await r.settle();
+  const wire = r.wires.last();
+  wire.connect();
+  await r.settle();
+  assert.deepEqual(await lua(r, CARET), ["23 3 1,11,17 23 0"]);
+  wire.receive(new Uint8Array([...enc.encode("Password: "), 255, 251, 1]));
+  await r.settle();
+  // A typed command is a secret line now, so the script runs from a link.
+  assert.deepEqual(await luaLink(r, CARET), ["1 1 1 1 0"]);
+  // What the page sends of a hidden line changes nothing.
+  r.send(commandLine("hunter2 hunter2 hunter2", 23, 23, { focused: true }));
+  await r.settle();
+  assert.deepEqual(await luaLink(r, CARET), ["1 1 1 1 0"]);
+});
+
+test("the command window's positions are bytes of a UTF-8 world", async () => {
+  const r = await scripted();
+  await ask(r, { op: "setOptions", owner: null, options: { utf_8: 1 } });
+  // In "héllo wörld" é is bytes 1 and 2 and ö bytes 8 and 9, of 13 bytes.
+  // At 56 pixels, seven characters of 8, "héllo " is the first line.
+  await lua(r, `SetCommandWindowWidth (56)`);
+  const text = "héllo wörld";
+  r.send(commandLine(text, 13, 13, { focused: true }));
+  await r.settle();
+  assert.deepEqual(await lua(r, CARET), ["14 2 1,8 14 0"]);
+  r.send(commandLine(text, 1, 3, { focused: true }));
+  await r.settle();
+  assert.deepEqual(await lua(r, CARET), ["4 1 1,8 2 3"]);
+  // a position inside a character is that character's start
+  assert.deepEqual(await lua(r, `SetCommandSelection (3, 9) ${CARET}`), ["9 2 1,8 2 8"]);
+  // First after Last selects the range with the caret at Last
+  assert.deepEqual(await lua(r, `SetCommandSelection (10, 2) ${CARET}`), ["2 1 1,8 2 8"]);
+  // a start of -1 removes the selection and leaves the caret
+  assert.deepEqual(await lua(r, `SetCommandSelection (0, 5) ${CARET}`), ["2 1 1,8 2 0"]);
+  // an end of -1, or past the text, is the end
+  assert.deepEqual(await lua(r, `SetCommandSelection (1, -1) ${CARET}`), ["14 2 1,8 1 13"]);
+  assert.deepEqual(await lua(r, `SetCommandSelection (5, 100) ${CARET}`), ["14 2 1,8 5 13"]);
+  assert.deepEqual(await lua(r, `SelectCommand () ${CARET}`), ["14 2 1,8 1 13"]);
+  // PasteCommand replaces the selected bytes and returns them
+  assert.deepEqual(
+    await lua(
+      r,
+      `SetCommandSelection (2, 3) local was = PasteCommand ("e")
+       Note (tostring (was == "\\195\\169") .. " " .. GetCommand () .. " " .. GetCommandCursorPosition ())`,
+    ),
+    ["true hello wÃ¶rld 3"],
+  );
+  // the page is sent the positions as the script gave them, in bytes
+  const selects = effects(r, "commandWindow")
+    .map((e) => (e?.effect === "commandWindow" ? e.action : null))
+    .filter((a) => a?.op === "select");
+  assert.deepEqual(selects, [
+    { op: "select", start: 2, end: 9 },
+    { op: "select", start: 9, end: 2 },
+    { op: "select", start: -1, end: 5 },
+    { op: "select", start: 0, end: -1 },
+    { op: "select", start: 4, end: 100 },
+    { op: "select", start: 0, end: -1 },
+    { op: "select", start: 1, end: 3 },
+  ]);
+});
+
+test("the command-window functions' arguments, errors and 0 returns", async () => {
+  const r = await scripted();
+  r.send({ version: V, kind: "pageState", page: FULL_PAGE });
+  await r.settle();
+  // Called through pcall, Lua names the function '?'.
+  const err = (call: string) => `Note (select (2, pcall (${call})))`;
+  // extra arguments are ignored
+  assert.deepEqual(
+    await lua(
+      r,
+      `Note (GetCommandCursorPosition (9) .. " " .. GetCommandCursorLine (9) .. " " ..
+        #GetCommandLineStarts (9))`,
+    ),
+    ["1 0 1"],
+  );
+  assert.deepEqual(await lua(r, err("SetCommandWindowWidth")), [
+    "bad argument #1 to '?' (number expected, got no value)",
+  ]);
+  assert.deepEqual(await lua(r, err(`SetCommandWindowWidth, "wide"`)), [
+    "bad argument #1 to '?' (number expected, got string)",
+  ]);
+  assert.deepEqual(await lua(r, err("GetCommandWindowDesiredHeight, nil")), [
+    "bad argument #1 to '?' (number expected, got nil)",
+  ]);
+  assert.deepEqual(await lua(r, err(`SetCommandWindowAutoResizeSuppressed, "yes"`)), [
+    "bad argument #1 to '?' (number expected, got string)",
+  ]);
+  assert.deepEqual(await lua(r, err("SetCommandWindowAutoResizeSuppressed, {}")), [
+    "bad argument #1 to '?' (number expected, got table)",
+  ]);
+  assert.deepEqual(
+    await lua(
+      r,
+      `Note (table.concat ({ SetCommandWindowWidth ("300"), SetCommandWindowWidth (65535),
+        SetCommandWindowWidth (65536), SetCommandWindowWidth (-1), SetCommandWindowWidth (1e10),
+        SetCommandWindowWidth (0.9) }, " "))`,
+    ),
+    ["0 0 30046 30046 30046 0"],
   );
   assert.deepEqual(
-    effects(r, "commandWindow")
-      .map((e) => (e?.effect === "commandWindow" ? e.action : null))
-      .filter((a) => a?.op === "width"),
-    [
-      { op: "width", width: 300 },
-      { op: "width", width: 0 },
-    ],
+    await lua(
+      r,
+      `Note (table.concat ({ SetCommandWindowAutoResizeSuppressed (),
+        SetCommandWindowAutoResizeSuppressed (nil), SetCommandWindowAutoResizeSuppressed (true),
+        SetCommandWindowAutoResizeSuppressed (1), SetCommandWindowAutoResizeSuppressed ("0") }, " "))`,
+    ),
+    ["0 0 0 0 0"],
   );
-  // the desired height: the asked height with auto-resize off; else the input font's
-  // 15 pixels a line for the wrapped lines (here one), within the world's limits, plus 4
-  assert.deepEqual(await lua(r, `Note (GetCommandWindowDesiredHeight (40))`), ["40"]);
+  // The desired height is 0 for a negative height, and with auto-resize off the height asked about.
+  assert.deepEqual(
+    await lua(
+      r,
+      `Note (GetCommandWindowDesiredHeight (-1) .. " " .. GetCommandWindowDesiredHeight ("40"))`,
+    ),
+    ["0 40"],
+  );
   await ask(r, {
     op: "setOptions",
     owner: null,
     options: { auto_resize_command_window: 1, auto_resize_minimum_lines: 2 },
   });
+  // the input font's 15 pixels a line, for at least 2 lines, plus 4, whether suppressed or not
   assert.deepEqual(await lua(r, `Note (GetCommandWindowDesiredHeight (40))`), ["34"]);
-  assert.deepEqual(await lua(r, `Note (SetCommandWindowAutoResizeSuppressed (false))`), ["0"]);
+  await lua(r, `SetCommandWindowAutoResizeSuppressed (true)`);
+  assert.deepEqual(await lua(r, `Note (GetCommandWindowDesiredHeight (40))`), ["34"]);
+  // Three lines at the input line's own 40 pixels, five characters of 8.
+  r.send({ version: V, kind: "pageState", page: { ...FULL_PAGE, inputWidth: 40 } });
+  r.send(commandLine("aaaa bbbb cccc", 0, 0));
+  await r.settle();
+  assert.deepEqual(await lua(r, `Note (GetCommandWindowDesiredHeight (40))`), ["49"]);
+  // One line at 300 pixels, which counts as the least of 2.
+  await lua(r, `SetCommandWindowWidth (300)`);
+  assert.deepEqual(await lua(r, `Note (GetCommandWindowDesiredHeight (40))`), ["34"]);
+  await lua(r, `SetCommandWindowWidth (40)`);
+  assert.deepEqual(await lua(r, `Note (GetCommandWindowDesiredHeight (40))`), ["49"]);
+  // More lines than the most give the most, unless the window is already taller.
+  await ask(r, { op: "setOptions", owner: null, options: { auto_resize_maximum_lines: 2 } });
+  assert.deepEqual(await lua(r, `Note (GetCommandWindowDesiredHeight (34))`), ["34"]);
+  assert.deepEqual(await lua(r, `Note (GetCommandWindowDesiredHeight (35))`), ["35"]);
+});
+
+test("the width in force is capped by the wrap column while the world wraps input", async () => {
+  const r = await scripted();
+  // An average character width of 7.4 pixels counts as 7. The input font draws 8.
+  r.send({ version: V, kind: "pageState", page: { ...FULL_PAGE, inputWidth: 200 } });
+  r.send(commandLine("a".repeat(40), 0, 0));
+  await r.settle();
+  const starts = `Note (table.concat (GetCommandLineStarts (), ","))`;
+  const set = (options: Record<string, number>) =>
+    ask(r, { op: "setOptions", owner: null, options });
+  await set({ wrap_input: 1, wrap_column: 20 });
+  // The input line's own 200 pixels are not capped, 25 characters a line.
+  assert.deepEqual(await lua(r, starts), ["1,26"]);
+  // 1000 pixels capped at 21 columns of 7, 147 pixels, 18 characters a line.
+  assert.deepEqual(await lua(r, `SetCommandWindowWidth (1000) ${starts}`), ["1,19,37"]);
+  // 31 columns of 7 are 217 pixels, 27 characters.
+  await set({ wrap_column: 30 });
+  assert.deepEqual(await lua(r, starts), ["1,28"]);
+  // A width under the cap stands.
+  assert.deepEqual(await lua(r, `SetCommandWindowWidth (100) ${starts}`), ["1,13,25,37"]);
+  // A character width of 9 makes the cap 21 columns of 9, 189 pixels, 23 characters.
+  await set({ wrap_column: 20 });
+  await lua(r, `SetCommandWindowWidth (1000)`);
+  r.send({
+    version: V,
+    kind: "pageState",
+    page: { ...FULL_PAGE, inputWidth: 200, inputFont: { charWidth: 9, lineHeight: 15 } },
+  });
+  await r.settle();
+  assert.deepEqual(await lua(r, starts), ["1,24"]);
+  // Without wrap_input the whole 1000 pixels hold the line.
+  await set({ wrap_input: 0 });
+  assert.deepEqual(await lua(r, starts), ["1"]);
 });
 
 /** A WAVE file of `samples` silent 8-bit mono samples. */

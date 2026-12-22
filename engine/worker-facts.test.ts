@@ -50,6 +50,10 @@ const WATCH = `<?xml version="1.0" encoding="iso-8859-1"?>
 function OnPluginGetFocus (...) Note ("cb get focus " .. select ("#", ...) .. " " .. tostring (GetInfo (113))) end
 function OnPluginLoseFocus (...) Note ("cb lose focus " .. select ("#", ...) .. " " .. tostring (GetInfo (113))) end
 function OnPluginCommandChanged (...) Note ("cb command " .. select ("#", ...) .. " [" .. GetCommand () .. "]") end
+function OnPluginCommandSelectionChanged (...)
+  Note ("cb caret " .. select ("#", ...) .. " " .. GetCommandCursorPosition () .. " " .. GetInfo (236)
+    .. " " .. GetInfo (237))
+end
 function OnPluginSelectionChanged (...)
   Note ("cb selection " .. select ("#", ...) .. " " .. GetSelectionStartLine () .. ":" .. GetSelectionStartColumn ()
     .. "-" .. GetSelectionEndLine () .. ":" .. GetSelectionEndColumn ())
@@ -393,6 +397,73 @@ test("OnPluginCommandChanged: on each change of the text, never while echo is of
   });
   await r.settle();
   assert.deepEqual(r.lines().slice(before), ["[]"]);
+});
+
+test("OnPluginCommandSelectionChanged: a key that moves the caret while a width is set", async () => {
+  const r = await opened();
+  const line = (
+    text: string,
+    start: number,
+    end = start,
+    more: { keyed?: boolean; backward?: boolean; focused?: boolean } = {},
+  ): PageToEngine => ({
+    version: V,
+    kind: "commandLine",
+    text: enc.encode(text),
+    selectionStart: start,
+    selectionEnd: end,
+    focused: true,
+    keyed: true,
+    ...more,
+  });
+  r.send(line("look", 4, 4, { keyed: false }));
+  await r.settle();
+  // With no width set a key that moves the caret is not told.
+  const from = r.lines().length;
+  r.send(line("look", 3));
+  await r.settle();
+  assert.deepEqual(callbacks(r, from), []);
+  await lua(r, `SetCommandWindowWidth (300)`);
+  const set = r.lines().length;
+  // a key moves the caret, then makes a selection, then turns it round
+  for (const m of [line("look", 2), line("look", 0, 2), line("look", 0, 2, { backward: true })]) {
+    r.send(m);
+    await r.settle();
+  }
+  assert.deepEqual(callbacks(r, set), ["cb caret 0 3 3 0", "cb caret 0 3 1 2", "cb caret 0 1 1 2"]);
+  // typing changes the text, which OnPluginCommandChanged tells
+  const typed = r.lines().length;
+  r.send(line("looks", 5));
+  await r.settle();
+  assert.deepEqual(callbacks(r, typed), ["cb command 0 [looks]"]);
+  // a mouse click, a script's change reported back, and a change of focus alone are not told
+  const others = r.lines().length;
+  r.send(line("looks", 1, 1, { keyed: false }));
+  await lua(r, `SetCommandSelection (3, 2)`);
+  r.send(line("looks", 2, 2));
+  r.send(line("looks", 2, 2, { focused: false }));
+  await r.settle();
+  assert.deepEqual(callbacks(r, others), []);
+  // with the width back to 0 a key is not told
+  await lua(r, `SetCommandWindowWidth (0)`);
+  const unset = r.lines().length;
+  r.send(line("looks", 4));
+  await r.settle();
+  assert.deepEqual(callbacks(r, unset), []);
+  // With echo off the engine keeps the line empty, so nothing moves.
+  await lua(r, `SetCommandWindowWidth (300)`);
+  r.send({ version: V, kind: "connect" });
+  await r.settle();
+  await lua(r, `Simulate ("\\255\\251\\001")`);
+  const echo = r.lines().length;
+  r.send(line("s3", 1));
+  await r.settle();
+  r.send(line("s3", 0, 2));
+  await r.settle();
+  assert.deepEqual(
+    callbacks(r, echo).filter((l) => l.startsWith("cb caret")),
+    [],
+  );
 });
 
 test("OnPluginSelectionChanged: on each change of the output's selection, cleared included", async () => {

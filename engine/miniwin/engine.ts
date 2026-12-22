@@ -959,18 +959,57 @@ export class Miniwindows implements MiniwinEngine {
     if (face.length === 0 && size === 0) return E.eOK;
     w.fonts.set(
       fontId,
-      this.#fonts.create({
-        name: face,
-        size,
-        bold,
-        italic,
-        underline,
-        strikeout,
-        charset: H(charset),
-        pitchAndFamily: H(pitchAndFamily),
-      }),
+      this.#makeFont(face, size, bold, italic, underline, strikeout, charset, pitchAndFamily),
     );
     return E.eOK;
+  }
+
+  /** The font WindowFont makes for these arguments. */
+  #makeFont(
+    face: ByteString,
+    size: number,
+    bold: boolean,
+    italic: boolean,
+    underline: boolean,
+    strikeout: boolean,
+    charset: number,
+    pitchAndFamily: number,
+  ): Font {
+    return this.#fonts.create({
+      name: face,
+      size,
+      bold,
+      italic,
+      underline,
+      strikeout,
+      charset: H(charset),
+      pitchAndFamily: H(pitchAndFamily),
+    });
+  }
+
+  /**
+   * WindowTextWidth in the font WindowFont would make from these arguments,
+   * with no window. The function returned measures one text each call.
+   */
+  textMeasure(
+    fontName: ByteText,
+    size: number,
+    bold: boolean,
+    italic: boolean,
+    charset: number,
+    pitchAndFamily: number,
+  ): (text: ByteText, unicode: boolean) => number {
+    const f = this.#makeFont(
+      textOf(fontName),
+      size,
+      bold,
+      italic,
+      false,
+      false,
+      charset,
+      pitchAndFamily,
+    );
+    return (text, unicode) => Miniwindows.#textWidth(f, text, unicode);
   }
 
   WindowFontInfo(name: string, fontId: string, infoType: number): MiniwinValue {
@@ -1058,6 +1097,11 @@ export class Miniwindows implements MiniwinEngine {
     if (!w) return -1;
     const f = w.fonts.get(fontId);
     if (!f) return -2;
+    return Miniwindows.#textWidth(f, text, unicode);
+  }
+
+  /** A text's width in a font, or -3 for bad UTF-8. */
+  static #textWidth(f: Font, text: ByteText, unicode: boolean): number {
     const bytes = bytesOf(text);
     if (bytes.length === 0) return 0;
     const units = Miniwindows.#units(bytes, unicode);

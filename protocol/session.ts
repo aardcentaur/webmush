@@ -443,7 +443,7 @@ export interface OutputImageFile {
 
 /**
  * A script's change to the input line (MUSHclient's command window). Text
- * is the world's bytes; positions count characters of the line as shown.
+ * is the world's bytes. Positions count bytes of the line from 0.
  *
  * - `set`: the line becomes `text` (`SetCommand`, which only fills an empty line);
  * - `replaceSelection`: `text` replaces the selection, or goes in at the
@@ -451,7 +451,9 @@ export interface OutputImageFile {
  * - `select`: Windows' `SetSel (start, end)` on the line
  *   (`SetCommandSelection (first, last)` sends `first - 1` and `last`;
  *   `SelectCommand` sends 0 and -1): `end` -1 is the end of the line, and
- *   `start` -1 removes the selection;
+ *   `start` -1 removes the selection. A position inside a character is
+ *   that character's start. The caret goes to `end`, so a `start` after
+ *   `end` selects the range with the caret at its start;
  * - `push`: `text` (what the line held) goes into the history, as a typed
  *   command does, and the line is emptied (`PushCommand`);
  * - `clearHistory`: the history is emptied (`DeleteCommandHistory`);
@@ -461,10 +463,7 @@ export interface OutputImageFile {
  *   that would leave the output less than 20 pixels). The page reports the
  *   new sizes in its next `pageState`. At 0 the line is only hidden from
  *   sight: it keeps the focus and takes typing, as MUSHclient's hidden
- *   command window does;
- * - `width`: the line wraps its text at `width` CSS pixels, 0 at its own
- *   width (`SetCommandWindowWidth`, of the Aardwolf build of MUSHclient). The
- *   page reports the new wrap points in its next `commandLine`.
+ *   command window does.
  */
 export type CommandWindowAction =
   | { readonly op: "set"; readonly text: Bytes }
@@ -472,8 +471,7 @@ export type CommandWindowAction =
   | { readonly op: "select"; readonly start: number; readonly end: number }
   | { readonly op: "push"; readonly text: Bytes }
   | { readonly op: "clearHistory" }
-  | { readonly op: "height"; readonly height: number }
-  | { readonly op: "width"; readonly width: number };
+  | { readonly op: "height"; readonly height: number };
 
 /** A place in the output: a line by its id, and a byte offset into its text. */
 export interface OutputPoint {
@@ -657,16 +655,17 @@ export interface AcceleratorMessage extends MessageBase<"accelerator"> {
  * selection changes (at most once a frame while the player types) and when
  * its history changes. A script reads these without waiting for the page
  * (`GetCommand`, `GetCommandList`, `GetInfo` 236 and 237). `text` is the
- * world's bytes; `selectionStart` and `selectionEnd` count characters from 0
+ * world's bytes; `selectionStart` and `selectionEnd` count its bytes from 0
  * (equal when nothing is selected); `history`, the commands oldest first, is
  * present only when it changed since the last report.
  *
- * `wrap`, from a page that reports it: the line as a multi-line edit control
- * would wrap it at the width in force (the line's own, or the one
- * `SetCommandWindowWidth` set), in byte offsets of `text` from 0: where each
- * wrapped line starts (the first is 0), the caret (the selection's end), and
- * the wrapped line the caret is on, from 0. Sent again when the width
- * changes. While the MUD has echo off it describes the empty line.
+ * `backward` says the caret is at the selection's start. Absent or false,
+ * it is at its end.
+ *
+ * `focused` says the input line has the keyboard (it is the document's active
+ * element and the document has the focus). A change of it alone is reported.
+ *
+ * `keyed` says a key was pressed in the input line since the last report.
  *
  * `shown`: the player sees what is typed even while the MUD has echo off
  * (the page shows typing as MUSHclient does, not as dots), so scripts may
@@ -678,12 +677,10 @@ export interface CommandLineMessage extends MessageBase<"commandLine"> {
   readonly text: Bytes;
   readonly selectionStart: number;
   readonly selectionEnd: number;
+  readonly backward?: boolean;
+  readonly focused?: boolean;
+  readonly keyed?: boolean;
   readonly history?: readonly Bytes[];
-  readonly wrap?: {
-    readonly starts: readonly number[];
-    readonly caret: number;
-    readonly caretLine: number;
-  };
   readonly shown?: boolean;
 }
 
@@ -909,7 +906,6 @@ const effectSchema = s.union(
       s.object({ op: s.literal("push"), text: s.bytes }),
       s.object({ op: s.literal("clearHistory") }),
       s.object({ op: s.literal("height"), height: s.integer }),
-      s.object({ op: s.literal("width"), width: s.integer }),
     ),
   }),
   s.object({
@@ -983,10 +979,10 @@ export const commandLineSchema = s.object({
   text: s.bytes,
   selectionStart: s.integer,
   selectionEnd: s.integer,
+  backward: s.optional(s.boolean),
+  focused: s.optional(s.boolean),
+  keyed: s.optional(s.boolean),
   history: s.optional(s.array(s.bytes)),
-  wrap: s.optional(
-    s.object({ starts: s.array(s.integer), caret: s.integer, caretLine: s.integer }),
-  ),
   shown: s.optional(s.boolean),
 });
 export const selectionSchema = s.object({

@@ -60,11 +60,11 @@ test("a place on the page is a physical line and column, and back", () => {
   assert.equal(pagePoint(b, 9, 0), null);
 });
 
-test("an edit control's SetSel: -1 ends, -1 starts, order, limits", () => {
-  assert.deepEqual(editSelection(0, -1, 5, 0), { start: 0, end: 5 });
-  assert.deepEqual(editSelection(3, 1, 5, 0), { start: 1, end: 3 });
-  assert.deepEqual(editSelection(2, 99, 5, 0), { start: 2, end: 5 });
-  assert.deepEqual(editSelection(-1, 3, 5, 4), { start: 4, end: 4 });
+test("an edit control's SetSel: -1 ends, -1 starts, the caret at the end given, limits", () => {
+  assert.deepEqual(editSelection(0, -1, 5, 0), { start: 0, end: 5, backward: false });
+  assert.deepEqual(editSelection(3, 1, 5, 0), { start: 1, end: 3, backward: true });
+  assert.deepEqual(editSelection(2, 99, 5, 0), { start: 2, end: 5, backward: false });
+  assert.deepEqual(editSelection(-1, 3, 5, 4), { start: 4, end: 4, backward: false });
 });
 
 test("a WAVE file needs RIFF, WAVE, fmt and then data; names are taken from the sounds folder", () => {

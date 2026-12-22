@@ -13,7 +13,7 @@
 // functions use `lua_pushlstring` and keep every byte.
 
 import type { ByteString } from "../../api/model.ts";
-import type { LuaTable, LuaValue } from "../../api/vm.ts";
+import type { LuaTable, LuaValue, VmHost } from "../../api/vm.ts";
 import type { WorldArg } from "../../api/world.ts";
 import {
   asciiLower,
@@ -23,11 +23,17 @@ import {
 } from "../../core/text.ts";
 import { globalOption } from "../../storage/global-options.ts";
 import { bytes, text } from "../bytes.ts";
+import { isBound } from "../script-host.ts";
 import type { ScriptSession } from "../session.ts";
 import { parseXml, type XmlElement, XmlError } from "../xml/parser.ts";
 import { bool, ctx, done, E, lstr, num, raise, type Registry, str } from "./common.ts";
 import { luaStringToNumber } from "./info.ts";
-import { CALLBACK_NAMES, FUNCTION_ARGUMENTS, INFO_TYPES } from "./utilities-tables.ts";
+import {
+  callbackNames,
+  COMMAND_WRAP_ARGUMENTS,
+  functionArguments,
+  INFO_TYPES,
+} from "./utilities-tables.ts";
 
 // ------------------------------------------------------------------ UTF-8
 
@@ -188,6 +194,11 @@ export function windowsLuaInteger(x: number): number {
   let r = Math.round(x);
   if (r - x === 0.5 && r % 2 !== 0) r -= 1;
   return r >= -2147483648 && r <= 2147483647 ? r : -2147483648;
+}
+
+/** Whether this VM's scripts have the six command-window functions of Fiendish's MUSHclient. */
+function hasCommandWrap(host: VmHost): boolean {
+  return COMMAND_WRAP_ARGUMENTS.every(([n]) => isBound(host, `world.${n}`));
 }
 
 /** C's `%f` of a double, as Windows' C library writes it. */
@@ -594,19 +605,21 @@ export const UTILITY_FUNCTIONS: Registry = {
     return lstr(out);
   }),
   "utils.xmlread": done((_c, a) => xmlRead(bytes(str(a[0])))),
-  "utils.functionlist": done(() => ({
+  "utils.functionlist": done((c) => ({
     kind: "table",
-    array: FUNCTION_ARGUMENTS.map(([n]) => bytes(n)),
+    array: functionArguments(hasCommandWrap(c.host)).map(([n]) => bytes(n)),
     keyed: [],
   })),
-  "utils.functionargs": done(() => ({
+  "utils.functionargs": done((c) => ({
     kind: "table",
     array: [],
-    keyed: FUNCTION_ARGUMENTS.map(([n, args]) => [bytes(n), bytes(args)] as const),
+    keyed: functionArguments(hasCommandWrap(c.host)).map(
+      ([n, args]) => [bytes(n), bytes(args)] as const,
+    ),
   })),
-  "utils.callbackslist": done(() => ({
+  "utils.callbackslist": done((c) => ({
     kind: "table",
-    array: CALLBACK_NAMES.map((n) => bytes(n)),
+    array: callbackNames(hasCommandWrap(c.host)).map((n) => bytes(n)),
     keyed: [],
   })),
   // Keyed by selector number (not a sequence: selectors have gaps).

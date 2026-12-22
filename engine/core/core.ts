@@ -495,6 +495,7 @@ export class CoreImpl implements Core {
   #processingSent = false;
   #inScreendraw = false;
   #inListChanged = false;
+  #inCommandSelectionChanged = false;
   /**
    * The MUD has turned echo off (telnet's WILL ECHO): what is typed is a
    * password, and WebMUSH's rules for a secret line apply.
@@ -1000,6 +1001,7 @@ export class CoreImpl implements Core {
   /**
    * `CMUSHView::OnActivateView` and `CSendView::OnActivateView` (the world's
    * handler, then the plugins), `CSendView::NotifyPluginCommandChanged`,
+   * `CSendView::NotifyPluginCommandSelectionChanged` (not re-entered),
    * `CMUSHView::NotifySelectionChanged` (only while the world has a script
    * engine, which it has while its scripting is enabled) and
    * `CMUSHView::OnSize`.
@@ -1016,6 +1018,15 @@ export class CoreImpl implements Core {
         return;
       case "commandChanged":
         this.#allCallback("OnPluginCommandChanged", []);
+        return;
+      case "commandSelectionChanged":
+        if (this.#inCommandSelectionChanged) return;
+        this.#inCommandSelectionChanged = true;
+        try {
+          this.#allCallback("OnPluginCommandSelectionChanged", []);
+        } finally {
+          this.#inCommandSelectionChanged = false;
+        }
         return;
       case "selectionChanged":
         if (this.#model.options.on("enable_scripts")) {

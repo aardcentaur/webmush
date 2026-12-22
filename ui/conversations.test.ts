@@ -39,6 +39,7 @@ import { choiceAnswer, textAnswer } from "./dialogs.ts";
 import { FakeEnv } from "./fakes.test.ts";
 import { createSharedBlocks } from "./startup.ts";
 import { configFromSetup } from "./client.ts";
+import { charAtByte } from "./scripted.ts";
 import { decodeBytes } from "./text.ts";
 import { infoBarView } from "./infobar.ts";
 import { VERSION_MISMATCH } from "./words.ts";
@@ -240,8 +241,15 @@ function act(p: Played, m: PageToEngine): void {
     case "commandLine": {
       // The player typed (or a script's change landed): the line as the page holds it.
       const text = decodeBytes(m.text, core.view.encoding);
-      p.env.line = { text, start: m.selectionStart, end: m.selectionEnd };
-      core.commandLineChanged();
+      const at = (n: number): number => charAtByte(text, n, core.view.encoding);
+      p.env.line = {
+        text,
+        start: at(m.selectionStart),
+        end: at(m.selectionEnd),
+        ...(m.backward === true ? { backward: true } : {}),
+        ...(m.focused === true ? { focused: true } : {}),
+      };
+      core.commandLineChanged(m.keyed === true);
       p.env.runFrames();
       break;
     }
@@ -666,6 +674,7 @@ const PLAYED: Record<string, () => Promise<void>> = {
       "cursor move",
       "open https://example.org/help opened",
       'line "kill goblin" 11 11',
+      'line "kill goblin" 5 9 backward',
       "select 1:0 1:5",
       "scroll -1 false",
       "menu Pageup",

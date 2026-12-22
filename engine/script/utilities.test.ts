@@ -17,7 +17,19 @@ import {
   utf8ErrorOffset,
   windowsLuaInteger,
 } from "./functions/utilities.ts";
-import { CALLBACK_NAMES, FUNCTION_ARGUMENTS, INFO_TYPES } from "./functions/utilities-tables.ts";
+import {
+  CALLBACK_NAMES,
+  callbackNames,
+  FUNCTION_ARGUMENTS,
+  functionArguments,
+  INFO_TYPES,
+} from "./functions/utilities-tables.ts";
+import { HOST_SIGNATURES } from "./host-table.ts";
+import { b, boundHost, ok, plain } from "./testing.test.ts";
+import { WORLD_SIGNATURES } from "./world-table.ts";
+import { bindWorldFunctions } from "./binding.ts";
+import { REGISTRIES } from "./registries.ts";
+import { loadVmHost } from "../vm-host/host.ts";
 
 const NAMES = [
   "Header text is skipped",
@@ -172,16 +184,83 @@ test("functionlist, functionargs, callbackslist and infotypes", async () => {
        return #f, f [1], a.AddTimer, #c, c [1], i [1], i [52], i [83]`,
     ),
     [
-      FUNCTION_ARGUMENTS.length,
+      functionArguments(true).length,
       "Accelerator",
       "( TimerName , Hour , Minute , Second , ResponseText , Flags , ScriptName )",
-      CALLBACK_NAMES.length,
+      callbackNames(true).length,
       "OnPluginBroadcast",
       "Server name",
       'Last "immediate" script expression',
       INFO_TYPES.find(([n]) => n === 83)?.[1] ?? null,
     ],
   );
+});
+
+/** Where `name` is in a Lua list, from 1, and the entry after it. */
+const placeIn = `local function place (list, name)
+  for i, v in ipairs (list) do if v == name then return i, list [i + 1] end end
+  return 0
+end`;
+
+test("the lists name the six command-window functions and their callback where scripts have them", async () => {
+  const { host } = await boundHost(REGISTRIES);
+  const s = host.createState("world");
+  const r = host.run(
+    s,
+    b(`${placeIn}
+local f, a, c = utils.functionlist (), utils.functionargs (), utils.callbackslist ()
+local g, after = place (f, "GetCommand")
+local cb, cbAfter = place (c, "OnPluginCommand")
+return #f, after, a.GetCommandWindowDesiredHeight, a.SetCommandWindowWidth,
+  a.SetCommandWindowAutoResizeSuppressed, #c, cbAfter, place (f, "BufferedRepaint")`),
+    b("=lists"),
+  );
+  assert.deepEqual(plain(ok(r)), [
+    FUNCTION_ARGUMENTS.length + 6,
+    "GetCommandCursorLine",
+    "( CurrentHeight )",
+    "( Width )",
+    "( Suppressed )",
+    CALLBACK_NAMES.length + 1,
+    "OnPluginCommandSelectionChanged",
+    0,
+  ]);
+});
+
+test("a binding without the six command-window functions lists MUSHclient 5.07's tables", async () => {
+  const six = new Set([
+    "GetCommandCursorPosition",
+    "GetCommandCursorLine",
+    "GetCommandLineStarts",
+    "SetCommandWindowWidth",
+    "GetCommandWindowDesiredHeight",
+    "SetCommandWindowAutoResizeSuppressed",
+  ]);
+  const host = await loadVmHost();
+  bindWorldFunctions(host, {
+    registries: REGISTRIES,
+    signatures: [...WORLD_SIGNATURES, ...HOST_SIGNATURES].filter((g) => !six.has(g.name)),
+    log: () => {},
+  });
+  const s = host.createState("world");
+  const r = host.run(
+    s,
+    b(`${placeIn}
+local f, a, c = utils.functionlist (), utils.functionargs (), utils.callbackslist ()
+return #f, place (f, "GetCommandCursorLine"), a.SetCommandWindowWidth, #c,
+  place (c, "OnPluginCommandSelectionChanged"), type (GetCommandCursorPosition)`),
+    b("=plain"),
+  );
+  assert.deepEqual(plain(ok(r)), [
+    FUNCTION_ARGUMENTS.length,
+    0,
+    null,
+    CALLBACK_NAMES.length,
+    0,
+    "nil",
+  ]);
+  assert.equal(functionArguments(false), FUNCTION_ARGUMENTS);
+  assert.equal(callbackNames(false), CALLBACK_NAMES);
 });
 
 const ROOT = new URL("../../", import.meta.url);

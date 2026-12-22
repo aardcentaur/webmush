@@ -202,3 +202,34 @@ test("the callback table names every callback once, each with a dispatch kind", 
   assert.equal(new Set(names).size, names.length);
   assert.ok(names.includes("OnPluginLineReceived") && names.includes("OnPluginTelnetRequest"));
 });
+
+test("OnPluginCommandSelectionChanged goes to every plugin, is not re-entered, and its value is ignored", () => {
+  let core: { pageEvent(event: "commandSelectionChanged"): void } | null = null;
+  const h = harness({
+    plugins: ["a", "b"].map((id) => ({
+      id,
+      setup: (c: unknown, _p: unknown, s: import("./testing.test.ts").StandInScripts) => {
+        core = c as typeof core;
+        s.define(id, "OnPluginCommandSelectionChanged", () => {
+          // A caret change reported while the callback runs starts no nested call.
+          core?.pageEvent("commandSelectionChanged");
+          return [false];
+        });
+      },
+    })),
+  });
+  h.take();
+  const event = (): void => {
+    h.core.submit({ kind: "page", run: () => h.core.pageEvent("commandSelectionChanged") });
+    h.loop.run();
+  };
+  event();
+  event();
+  const calls = h.take().filter((t) => t.startsWith("call"));
+  assert.deepEqual(calls, [
+    "call a OnPluginCommandSelectionChanged()",
+    "call b OnPluginCommandSelectionChanged()",
+    "call a OnPluginCommandSelectionChanged()",
+    "call b OnPluginCommandSelectionChanged()",
+  ]);
+});

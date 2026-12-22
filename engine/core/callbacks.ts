@@ -44,7 +44,7 @@ export interface CallbackSpec {
   readonly returns: string;
 }
 
-/** Every plugin callback MUSHclient 5.07 calls. */
+/** Every plugin callback MUSHclient 5.07 calls, and `OnPluginCommandSelectionChanged` of Fiendish's MUSHclient. */
 export const PLUGIN_CALLBACKS: readonly CallbackSpec[] = [
   {
     name: "OnPluginInstall",
@@ -199,6 +199,13 @@ export const PLUGIN_CALLBACKS: readonly CallbackSpec[] = [
     kind: "all",
     args: "",
     when: "the command box changed",
+    returns: "ignored",
+  },
+  {
+    name: "OnPluginCommandSelectionChanged",
+    kind: "all",
+    args: "",
+    when: "A key moved the command box's caret or selection while a script's width is set. It is not re-entered. From Fiendish's MUSHclient.",
     returns: "ignored",
   },
   {

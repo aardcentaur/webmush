@@ -12,10 +12,9 @@
 // script reads them without waiting; a function that changes the line
 // changes that record at once and sends the change to the page.
 //
-// Positions on the line count characters as the page shows them. MUSHclient
-// counts the edit control's characters, which in a UTF-8 world are bytes; a
-// script that selects by position in a line of plain ASCII sees no
-// difference.
+// Positions on the line count its bytes, as MUSHclient's edit control
+// counts them. A position a script gives inside a character of a UTF-8 world
+// is that character's start, as the page cannot place the caret inside one.
 //
 // `DoCommand` takes MUSHclient's names for its menu and key commands
 // (`CommandIDs`, accelerators.cpp, matched without regard to case). Those
@@ -36,7 +35,7 @@ import type { ByteString } from "../../api/model.ts";
 import type { Effect, PageMenuCommand } from "../../../protocol/session.ts";
 import { commandEntry } from "../../../protocol/commands.ts";
 import type { ScriptSession } from "../session.ts";
-import { bytes, text } from "../bytes.ts";
+import { bytes } from "../bytes.ts";
 import {
   ctx,
   done,
@@ -49,7 +48,7 @@ import {
   toLong,
   toShort,
 } from "./common.ts";
-import type { PageMirror } from "./page-view.ts";
+import { caretOf, type LineSelection, type PageMirror } from "./page-view.ts";
 
 /** The engine's own commands `DoCommand` carries out, by MUSHclient's name. */
 export const ENGINE_MENU_COMMANDS = [
@@ -110,35 +109,32 @@ function utf8Of(s: ScriptSession): boolean {
   return s.core.model.options.getNumber("utf_8") === 1;
 }
 
-/** The line's bytes as the characters the page shows (one byte each unless UTF-8). */
-function chars(line: ByteString, utf8: boolean): string {
-  if (!utf8) return line;
-  return new TextDecoder("utf-8").decode(bytes(line));
-}
-
-/** Characters back to the world's bytes. */
-function unchars(shown: string, utf8: boolean): ByteString {
-  if (!utf8) return shown;
-  return text(new TextEncoder().encode(shown));
+/** The start of the character holding byte `offset` of a line (each byte is one unless UTF-8). */
+function charStart(line: ByteString, offset: number, utf8: boolean): number {
+  if (!utf8) return offset;
+  let at = offset;
+  while (at > 0 && at < line.length && (line.charCodeAt(at) & 0xc0) === 0x80) at--;
+  return at;
 }
 
 /**
  * Windows' `SetSel (start, end)` on an edit control holding `length`
  * characters: an end of -1 is the end of the text, a start of -1 removes
- * the selection (the caret stays where the selection ended), and both are
- * kept within the text, the lower first.
+ * the selection and leaves the caret where it was, and both are kept within
+ * the text. The caret goes to `end`, so the selection is backward when
+ * `end` is the lower.
  */
 export function editSelection(
   start: number,
   end: number,
   length: number,
   caret: number,
-): { start: number; end: number } {
-  if (start === -1) return { start: caret, end: caret };
+): LineSelection {
+  if (start === -1) return { start: caret, end: caret, backward: false };
   const clamp = (x: number): number => (x < 0 || x > length ? length : x);
   const a = clamp(start);
   const b = clamp(end);
-  return a <= b ? { start: a, end: b } : { start: b, end: a };
+  return a <= b ? { start: a, end: b, backward: false } : { start: b, end: a, backward: true };
 }
 
 /** The input line's functions, made for one session. */
@@ -147,27 +143,20 @@ export function createCommandWindowRegistry(deps: CommandWindowDeps): {
   readonly functions: Registry;
 } {
   const m = deps.mirror;
-  const set = (s: ScriptSession, line: ByteString, start: number, end: number): void => {
+  const set = (line: ByteString, caret: number): void => {
     m.commandText = line;
-    // The page reports how the changed line wraps once it has it.
-    m.commandWrap = null;
-    const length = chars(line, utf8Of(s)).length;
-    m.commandSelection = {
-      start: Math.min(start, length),
-      end: Math.min(end, length),
-    };
+    const at = Math.min(caret, line.length);
+    m.commandSelection = { start: at, end: at, backward: false };
   };
   return {
     owner: "ui",
     functions: {
       "world.GetCommand": done(() => lstr(m.commandText)),
       // Only an empty line is filled; otherwise eCommandNotEmpty.
-      "world.SetCommand": done((c, a) => {
-        const { s } = ctx(c);
+      "world.SetCommand": done((_c, a) => {
         if (m.commandText !== "") return E.CommandNotEmpty;
         const t = str(a[0]);
-        const length = chars(t, utf8Of(s)).length;
-        set(s, t, length, length);
+        set(t, t.length);
         deps.post({ effect: "commandWindow", action: { op: "set", text: bytes(t) } });
         return E.OK;
       }),
@@ -176,43 +165,44 @@ export function createCommandWindowRegistry(deps: CommandWindowDeps): {
         const { s } = ctx(c);
         const start = toLong(num(a[0])) - 1;
         const end = toLong(num(a[1]));
-        const length = chars(m.commandText, utf8Of(s)).length;
-        m.commandSelection = editSelection(start, end, length, m.commandSelection.end);
+        const line = m.commandText;
+        const utf8 = utf8Of(s);
+        const at = (x: number): number => (x < 0 ? x : charStart(line, x, utf8));
+        m.commandSelection = editSelection(
+          at(start),
+          at(end),
+          line.length,
+          caretOf(m.commandSelection),
+        );
         deps.post({ effect: "commandWindow", action: { op: "select", start, end } });
         return E.OK;
       }),
-      "world.SelectCommand": done((c) => {
-        const { s } = ctx(c);
-        m.commandSelection = { start: 0, end: chars(m.commandText, utf8Of(s)).length };
+      "world.SelectCommand": done(() => {
+        m.commandSelection = { start: 0, end: m.commandText.length, backward: false };
         deps.post({ effect: "commandWindow", action: { op: "select", start: 0, end: -1 } });
         return undefined;
       }),
       // The text replaces the selection (or goes in at the caret); the
       // selection that was replaced is returned, "" when there was none.
-      "world.PasteCommand": done((c, a) => {
-        const { s } = ctx(c);
-        const utf8 = utf8Of(s);
-        const shown = chars(m.commandText, utf8);
+      "world.PasteCommand": done((_c, a) => {
+        const line = m.commandText;
         const { start, end } = m.commandSelection;
-        const insert = chars(str(a[0]), utf8);
-        const replaced = end > start ? shown.slice(start, end) : "";
-        const after = shown.slice(0, start) + insert + shown.slice(Math.max(start, end));
-        const caret = start + insert.length;
-        set(s, unchars(after, utf8), caret, caret);
+        const insert = str(a[0]);
+        const replaced = end > start ? line.slice(start, end) : "";
+        set(line.slice(0, start) + insert + line.slice(end), start + insert.length);
         deps.post({
           effect: "commandWindow",
-          action: { op: "replaceSelection", text: bytes(str(a[0])) },
+          action: { op: "replaceSelection", text: bytes(insert) },
         });
-        return lstr(unchars(replaced, utf8));
+        return lstr(replaced);
       }),
       // The line goes into the history (AddToCommandHistory: not when empty
       // or the same as the last; the MUD's no-echo does not stop it here, as
       // PushCommand clears it for the call) and is emptied; it is returned.
-      "world.PushCommand": done((c) => {
-        const { s } = ctx(c);
+      "world.PushCommand": done(() => {
         const line = m.commandText;
         if (line !== "" && line !== m.history[m.history.length - 1]) m.history.push(line);
-        set(s, "", 0, 0);
+        set("", 0);
         deps.post({ effect: "commandWindow", action: { op: "push", text: bytes(line) } });
         return lstr(line);
       }),

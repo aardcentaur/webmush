@@ -42,7 +42,6 @@ import { InputMask } from "./noecho.ts";
 import { clearLine, describeMasked, guardMaskedLine } from "./dom-noecho.ts";
 import { type Keys, type PointerLook, PointerLooks, type WheelMode } from "./surfaces.ts";
 import { asksCompletion, byteCaret, completionEdit, type LineState } from "./tabcomplete.ts";
-import { fontMeasure, wrapStarts } from "./inputwrap.ts";
 import { encodeText, rgbToCss } from "./text.ts";
 import { sessionWarnings } from "./words.ts";
 import { DomKeptSelection } from "./dom-keptselection.ts";
@@ -440,13 +439,10 @@ async function assemble(
   const dark = matchMedia("(prefers-color-scheme: dark)");
   let core: PageCore | null = null;
   const log = (text: string): void => core?.addLog("warning", text);
-  // The input line wrapped as MUSHclient's multi-line command window wraps
-  // it: at the width a script set (`SetCommandWindowWidth`), else at the
-  // width of the line's own text area, as last seen while it was shown.
-  let commandWrapWidth = 0;
+  // The width of the input line's text area, as last seen while it was
+  // shown. The engine wraps the command at it while no script set a width.
   let ownTextWidth = 0;
   let inputOffscreen = false;
-  const wrapCanvas = document.createElement("canvas").getContext("2d");
   const inputTextWidth = (): number => {
     if (!inputOffscreen && !p.form.hidden) {
       const st = getComputedStyle(p.input);
@@ -455,7 +451,7 @@ async function assemble(
         (parseFloat(st.paddingLeft) || 0) -
         (parseFloat(st.paddingRight) || 0);
     }
-    return commandWrapWidth > 0 ? commandWrapWidth : ownTextWidth;
+    return ownTextWidth;
   };
   // Where the input line is: in the layout, out of sight, or, while out of
   // sight and masked for a password, shown over the output (dom-maskline.ts).
@@ -588,10 +584,12 @@ async function assemble(
         text: p.input.value,
         start: p.input.selectionStart ?? p.input.value.length,
         end: p.input.selectionEnd ?? p.input.value.length,
+        backward: p.input.selectionDirection === "backward",
+        focused: document.activeElement === p.input && document.hasFocus(),
       }),
-      setCommandLine: (text, start, end) => {
+      setCommandLine: (text, start, end, backward) => {
         p.input.value = text;
-        p.input.setSelectionRange(start, end);
+        p.input.setSelectionRange(start, end, backward === true ? "backward" : "forward");
       },
       forgetCommandLine: () => {
         clearLine(p.input);
@@ -612,16 +610,6 @@ async function assemble(
         inputTextWidth();
         inputOffscreen = height === 0;
         linePlace.setHeight(height);
-      },
-      commandWidth: (width) => {
-        commandWrapWidth = Math.max(0, width);
-      },
-      commandWrap: () => {
-        if (wrapCanvas === null) return [0];
-        const st = getComputedStyle(p.input);
-        wrapCanvas.font = `${st.fontStyle} ${st.fontWeight} ${st.fontSize} ${st.fontFamily}`;
-        const measure = fontMeasure((t) => wrapCanvas.measureText(t).width);
-        return wrapStarts(p.input.value, inputTextWidth(), measure);
       },
       window: (action) => windowFx.apply(action),
     },
@@ -859,6 +847,7 @@ async function assemble(
       screen: { width: screen.width, height: screen.height },
       frame,
       inputFont: { charWidth: inputProbe.width / 100, lineHeight: inputProbe.height },
+      inputWidth: inputTextWidth(),
       infoBar: infoBar.size(),
       scroll: { top: output.scrollTop, frozen: !output.lock.following, atEnd: output.atEnd },
       facts: pageFacts.read(),
@@ -1381,6 +1370,13 @@ async function assemble(
   p.input.addEventListener("select", () => c.commandLineChanged());
   p.input.addEventListener("keyup", () => c.commandLineChanged());
   p.input.addEventListener("click", () => c.commandLineChanged());
+  // What a key press does to the caret is reported as done by a key.
+  p.input.addEventListener("keydown", () => c.commandLineChanged(true));
+  // Whether the line has the keyboard is reported as it changes.
+  p.input.addEventListener("focus", () => c.commandLineChanged());
+  p.input.addEventListener("blur", () => c.commandLineChanged());
+  addEventListener("focus", () => c.commandLineChanged());
+  addEventListener("blur", () => c.commandLineChanged());
 
   // `DoCommand`'s commands that the page carries out: a menu or toolbar
   // command goes where the menus' own go (and does nothing when it is absent

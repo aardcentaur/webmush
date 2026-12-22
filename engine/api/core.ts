@@ -623,7 +623,12 @@ export type CoreTask =
  * - `outputResized`: the output window changed size (`OnPluginWorldOutputResized`).
  */
 export type PageEvent =
-  "getFocus" | "loseFocus" | "commandChanged" | "selectionChanged" | "outputResized";
+  | "getFocus"
+  | "loseFocus"
+  | "commandChanged"
+  | "commandSelectionChanged"
+  | "selectionChanged"
+  | "outputResized";
 
 /** What the worker's page-facing code calls. */
 export interface CoreForPage {

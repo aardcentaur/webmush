@@ -6,7 +6,8 @@
 // output view from the page's reports and the engine's own record (the
 // `GetInfo` selectors in `FACT_INFO_SELECTORS`, methods_info.cpp), and the
 // plugin callbacks those reports set off: the focus, the command window's
-// text, the output's selection and the output's size, each once per change.
+// text and caret, the output's selection and the output's size, each once
+// per change.
 
 import type { PageState } from "../protocol/startup.ts";
 import type { OutputPoint } from "../protocol/session.ts";
@@ -143,6 +144,11 @@ export class WorldFacts {
     if (text === this.#command) return;
     this.#command = text;
     this.#event("commandChanged");
+  }
+
+  /** A key moved the command window's caret or changed its selection. */
+  commandSelectionChanged(): void {
+    this.#event("commandSelectionChanged");
   }
 
   /** The output's selection as the page reported it. */

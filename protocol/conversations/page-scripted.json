@@ -295,6 +295,50 @@
         "version": 1,
         "kind": "effect",
         "effect": {
+          "effect": "commandWindow",
+          "action": {
+            "op": "select",
+            "start": 9,
+            "end": 5
+          }
+        }
+      },
+      "note": "SetCommandSelection (10, 5): the range with the caret at its start"
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "commandLine",
+        "text": {
+          "$bytes": "kill goblin"
+        },
+        "selectionStart": 5,
+        "selectionEnd": 9,
+        "backward": true
+      }
+    },
+    {
+      "from": "page",
+      "send": {
+        "version": 1,
+        "kind": "commandLine",
+        "text": {
+          "$bytes": "kill goblin"
+        },
+        "selectionStart": 11,
+        "selectionEnd": 11,
+        "focused": true,
+        "keyed": true
+      },
+      "note": "the player clicked in the line and pressed End"
+    },
+    {
+      "from": "engine",
+      "send": {
+        "version": 1,
+        "kind": "effect",
+        "effect": {
           "effect": "outputView",
           "action": {
             "op": "select",

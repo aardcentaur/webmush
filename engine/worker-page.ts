@@ -169,8 +169,8 @@ export function drawArguments(v: ViewFacts): readonly [number, number] | null {
  *   in pixels, as the page measured them;
  * - 214 and 215, the same for the input line's font;
  * - 235, the number of command windows: one, the input line;
- * - 236 and 237, the input line's selection: its first character from 1,
- *   and its end (0 when nothing is selected);
+ * - 236 and 237, the input line's selection in bytes, its first byte from
+ *   1 and its end (0 when nothing is selected);
  * - 239, what started the current script (the core's record);
  * - 240 and 241, the output font's average character width and height
  *   again, as 213 and 212 (MUSHclient answers both pairs from the same

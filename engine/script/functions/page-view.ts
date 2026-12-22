@@ -33,10 +33,17 @@ export interface ViewSelection {
   readonly endColumn: number;
 }
 
-/** A character position range on the input line, from 0 (end exclusive). */
+/** A range of the input line's bytes, from 0 (end exclusive). */
 export interface LineSelection {
   readonly start: number;
   readonly end: number;
+  /** The caret is at the start (true) or at the end. */
+  readonly backward: boolean;
+}
+
+/** The selection's active end, where the caret is. */
+export function caretOf(sel: LineSelection): number {
+  return sel.backward ? sel.start : sel.end;
 }
 
 /**
@@ -61,19 +68,13 @@ export class PageMirror {
   /** The input line's text (the world's bytes). */
   commandText: ByteString = "";
   /** The input line's selection; equal ends are the caret. */
-  commandSelection: LineSelection = { start: 0, end: 0 };
+  commandSelection: LineSelection = { start: 0, end: 0, backward: false };
+  /** The input line has the keyboard. */
+  commandFocused = false;
   /** The input line's history, oldest first. */
   history: ByteString[] = [];
-  /**
-   * The input line wrapped as a multi-line edit control wraps it, in byte
-   * offsets from 0, as the page last reported it; null until it does, and
-   * after a script changed the line (until the page reports again).
-   */
-  commandWrap: {
-    readonly starts: readonly number[];
-    readonly caret: number;
-    readonly caretLine: number;
-  } | null = null;
+  /** The width `SetCommandWindowWidth` set (`m_iCommandWindowWidth`), 0 for none. */
+  commandWidth = 0;
   /** `SetCommandWindowAutoResizeSuppressed`. */
   autoResizeSuppressed = false;
 }

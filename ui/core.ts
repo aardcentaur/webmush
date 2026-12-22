@@ -81,7 +81,14 @@ import { Stats } from "./stats.ts";
 import type { PageThreads } from "./threads.ts";
 import type { Hover, Keys, PointerHover, SurfaceSink } from "./surfaces.ts";
 import { cursorFor, PointerTracker, SurfaceModel } from "./surfaces.ts";
-import { bytesToChars, charsToBytes, editSelection, openable, pasted } from "./scripted.ts";
+import {
+  bytesToChars,
+  charAtByte,
+  charsToBytes,
+  editSelection,
+  openable,
+  pasted,
+} from "./scripted.ts";
 import { asciiBytes, decodeBytes, encodeText } from "./text.ts";
 import type { NoticeInput, ShownNotice } from "./notices.ts";
 import { NoticeBoard, noticeFromEngine } from "./notices.ts";
@@ -157,9 +164,19 @@ export interface PageControls {
     mode: number,
     image: OutputImageFile | null,
   ): void;
-  /** The input line's text and selection. */
-  commandLine(): { readonly text: string; readonly start: number; readonly end: number };
-  setCommandLine(text: string, start: number, end: number): void;
+  /**
+   * The input line's text and selection. `backward` says the caret is at
+   * the selection's start, and `focused` that the line has the keyboard.
+   */
+  commandLine(): {
+    readonly text: string;
+    readonly start: number;
+    readonly end: number;
+    readonly backward?: boolean;
+    readonly focused?: boolean;
+  };
+  /** The line's text and selection, with the caret at the selection's start when `backward`. */
+  setCommandLine(text: string, start: number, end: number, backward?: boolean): void;
   /**
    * The input line held a password the page did not know was one: empty it
    * so that nothing (not the browser's undo either) brings the text back.
@@ -180,17 +197,6 @@ export interface PageControls {
    * its next page state.
    */
   commandHeight(height: number): void;
-  /**
-   * `SetCommandWindowWidth`: the input line wraps at `width` CSS pixels, 0 at
-   * its own width. Absent: the page does not wrap the line.
-   */
-  commandWidth?(width: number): void;
-  /**
-   * Where each wrapped line of the input line starts at the width in force
-   * (character offsets, the first 0), as a multi-line edit control wraps it.
-   * Absent: the page does not wrap the line.
-   */
-  commandWrap?(): readonly number[];
   /**
    * What a script did to MUSHclient's windows (`SetBackgroundColour`,
    * `SetFrameBackgroundColour`, `FlashIcon`, `ActivateClient`, `Activate`,
@@ -1595,8 +1601,10 @@ export class PageCore {
         break;
       }
       case "select": {
-        const sel = editSelection(action.start, action.end, now.text.length, now.end);
-        c.setCommandLine(now.text, sel.start, sel.end);
+        const at = (n: number): number => (n < 0 ? n : charAtByte(now.text, n, enc));
+        const caret = now.backward === true ? now.start : now.end;
+        const sel = editSelection(at(action.start), at(action.end), now.text.length, caret);
+        c.setCommandLine(now.text, sel.start, sel.end, sel.backward);
         break;
       }
       case "push":
@@ -1609,11 +1617,6 @@ export class PageCore {
       case "height":
         c.commandHeight(action.height);
         return;
-      case "width":
-        c.commandWidth?.(action.width);
-        // The line wraps afresh: the engine hears of the new wrap points.
-        this.#wrapSent = "";
-        break;
     }
     this.commandLineChanged();
   }
@@ -1711,7 +1714,16 @@ export class PageCore {
   // --- The input line and the output's selection, reported to the engine ------------
 
   #lineQueued = false;
-  #lineSent: { text: string; start: number; end: number; revision: number } | null = null;
+  #lineKeyed = false;
+  #lineSent: {
+    text: string;
+    start: number;
+    end: number;
+    backward: boolean;
+    focused: boolean;
+    revision: number;
+    shown: boolean;
+  } | null = null;
 
   /**
    * The player's setting, or until the player chooses the client's default:
@@ -1728,80 +1740,67 @@ export class PageCore {
   }
 
   /**
-   * The input line's text, selection or history may have changed: the
-   * engine is told at the next frame, if anything did, with the history only
-   * when it changed.
+   * The input line's text, selection, focus or history may have changed:
+   * the engine is told at the next frame, if anything did, with the history
+   * only when it changed. `keyed` says a key was pressed in the line. The
+   * frame's report is marked keyed if any call before it said so.
    */
-  commandLineChanged(): void {
+  commandLineChanged(keyed = false): void {
+    if (keyed) this.#lineKeyed = true;
     if (this.#lineQueued) return;
     this.#lineQueued = true;
     this.env.frame(() => {
       this.#lineQueued = false;
-      this.#sendCommandLine();
+      const wasKeyed = this.#lineKeyed;
+      this.#lineKeyed = false;
+      this.#sendCommandLine(wasKeyed);
     });
   }
 
-  #sendCommandLine(): void {
+  #sendCommandLine(keyed: boolean): void {
     if (this.view.phase === "idle") return;
     // While the MUD has echo off and the line shows dots, it holds a password
     // the player has chosen to hide: the engine is told of an empty line,
-    // never of what is typed or its length. With the typing shown, the line
-    // is reported as it stands and marked so (`shown`), as MUSHclient's
-    // command window is read by scripts whatever echo is.
-    const { text, start, end } = this.#lineHidden
-      ? { text: "", start: 0, end: 0 }
-      : this.env.controls.commandLine();
+    // never of what is typed, its length or where the caret is. With the
+    // typing shown, the line is reported as it stands and marked so
+    // (`shown`), as MUSHclient's command window is read by scripts whatever
+    // echo is.
+    const hidden = this.#lineHidden;
+    const line = this.env.controls.commandLine();
+    const focused = line.focused === true;
+    const { text, start, end } = hidden ? { text: "", start: 0, end: 0 } : line;
+    const backward = !hidden && line.backward === true && start !== end;
     const revision = this.history.revision;
     const last = this.#lineSent;
     const enc = this.view.encoding;
-    const wrap = this.#commandWrap(text, end, enc);
     const shown = this.view.noEcho && !this.hideTyping;
-    // Whether the line is marked shown is reported again when it changes.
-    const wrapKey = JSON.stringify([wrap ?? null, shown]);
     if (
       last !== null &&
       last.text === text &&
       last.start === start &&
       last.end === end &&
+      last.backward === backward &&
+      last.focused === focused &&
       last.revision === revision &&
-      wrapKey === this.#wrapSent
+      // Whether the line is marked shown is reported again when it changes.
+      last.shown === shown
     )
       return;
-    this.#lineSent = { text, start, end, revision };
-    this.#wrapSent = wrapKey;
+    this.#lineSent = { text, start, end, backward, focused, revision, shown };
     this.#post({
       version: PROTOCOL_VERSION,
       kind: "commandLine",
       text: encodeText(text, enc),
-      selectionStart: start,
-      selectionEnd: end,
+      selectionStart: charsToBytes(text, start, enc),
+      selectionEnd: charsToBytes(text, end, enc),
+      ...(backward ? { backward: true } : {}),
+      ...(focused ? { focused: true } : {}),
+      ...(keyed && !hidden ? { keyed: true } : {}),
       ...(last !== null && last.revision === revision
         ? {}
         : { history: this.history.entries.map((h) => encodeText(h, enc)) }),
-      ...(wrap === undefined ? {} : { wrap }),
       ...(shown ? { shown: true } : {}),
     });
-  }
-
-  #wrapSent = "";
-
-  /**
-   * The input line's wrap for the engine, in bytes of the world's text: where
-   * each wrapped line starts, the caret, and the line the caret is on. While
-   * echo is off the line is reported empty, so this describes the empty line.
-   */
-  #commandWrap(
-    text: string,
-    caret: number,
-    enc: Encoding,
-  ): { starts: number[]; caret: number; caretLine: number } | undefined {
-    const c = this.env.controls;
-    if (c.commandWrap === undefined) return undefined;
-    const chars = this.#lineHidden ? [0] : c.commandWrap();
-    const starts = chars.map((n) => charsToBytes(text, n, enc));
-    let line = 0;
-    for (let i = 0; i < chars.length; i++) if ((chars[i] as number) <= caret) line = i;
-    return { starts, caret: charsToBytes(text, caret, enc), caretLine: line };
   }
 
   #selectionSent = "";

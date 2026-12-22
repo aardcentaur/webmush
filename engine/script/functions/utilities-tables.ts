@@ -7,8 +7,10 @@
 // and utils.functionargs), the GetInfo selectors with their descriptions
 // (methods_info.cpp, read by utils.infotypes), and the plugin callback names
 // in MUSHclient's order (plugins.cpp, read by utils.callbackslist). Copied
-// from MUSHclient 5.07's source; utilities.test.ts compares them with that
-// source when it is present.
+// from MUSHclient 5.07's source. Where scripts have the six command-window
+// functions of Fiendish's MUSHclient, the lists name them and their callback
+// where Fiendish's MUSHclient does (`functionArguments`, `callbackNames`).
+// utilities.test.ts compares the lists with each source when it is present.
 
 /** Every function name and its argument list, in MUSHclient's order. */
 export const FUNCTION_ARGUMENTS: readonly (readonly [string, string])[] = [
@@ -756,3 +758,34 @@ export const CALLBACK_NAMES: readonly string[] = [
   "OnPluginWorldOutputResized",
   "OnPluginWorldSave",
 ];
+
+/**
+ * The six command-window functions of Fiendish's MUSHclient with their
+ * argument lists, each with the entry it follows in that program's list.
+ */
+export const COMMAND_WRAP_ARGUMENTS: readonly (readonly [string, string, string])[] = [
+  ["GetCommandCursorLine", "( )", "GetCommand"],
+  ["GetCommandCursorPosition", "( )", "GetCommandCursorLine"],
+  ["GetCommandLineStarts", "( )", "GetCommandCursorPosition"],
+  ["GetCommandWindowDesiredHeight", "( CurrentHeight )", "GetCommandList"],
+  ["SetCommandWindowAutoResizeSuppressed", "( Suppressed )", "SetCommandSelection"],
+  ["SetCommandWindowWidth", "( Width )", "SetCommandWindowHeight"],
+];
+
+/** The function list, with the six command-window functions when scripts have them. */
+export function functionArguments(commandWrap: boolean): readonly (readonly [string, string])[] {
+  if (!commandWrap) return FUNCTION_ARGUMENTS;
+  const out = [...FUNCTION_ARGUMENTS];
+  for (const [name, args, after] of COMMAND_WRAP_ARGUMENTS) {
+    out.splice(out.findIndex(([n]) => n === after) + 1, 0, [name, args]);
+  }
+  return out;
+}
+
+/** The callback names, with the command-window functions' callback when scripts have them. */
+export function callbackNames(commandWrap: boolean): readonly string[] {
+  if (!commandWrap) return CALLBACK_NAMES;
+  const out = [...CALLBACK_NAMES];
+  out.splice(out.indexOf("OnPluginCommand") + 1, 0, "OnPluginCommandSelectionChanged");
+  return out;
+}

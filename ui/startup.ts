@@ -67,6 +67,8 @@ export interface Measured {
   readonly screen?: { readonly width: number; readonly height: number };
   readonly frame?: { readonly width: number; readonly height: number };
   readonly inputFont?: { readonly charWidth: number; readonly lineHeight: number };
+  /** The input line's text width (see `PageState.inputWidth`). */
+  readonly inputWidth?: number;
   /** The info bar's size (see `PageState.infoBar`). */
   readonly infoBar?: { readonly width: number; readonly height: number };
   readonly scroll?: { readonly top: number; readonly frozen: boolean; readonly atEnd?: boolean };
@@ -110,6 +112,8 @@ export function pageStateFrom(m: Measured): PageState {
       ? {}
       : { frame: { width: Math.round(m.frame.width), height: Math.round(m.frame.height) } }),
     ...(m.inputFont === undefined ? {} : { inputFont: { ...m.inputFont } }),
+    // A part of a pixel holds no text, so the width is rounded down.
+    ...(m.inputWidth === undefined ? {} : { inputWidth: Math.max(0, Math.floor(m.inputWidth)) }),
     ...(m.infoBar === undefined ? {} : { infoBar: wholeSize(m.infoBar) }),
     ...(m.scroll === undefined
       ? {}
@@ -152,6 +156,7 @@ export function samePageState(a: PageState, b: PageState): boolean {
     samePair(a.screen, b.screen, ["width", "height"]) &&
     samePair(a.frame, b.frame, ["width", "height"]) &&
     samePair(a.inputFont, b.inputFont, ["charWidth", "lineHeight"]) &&
+    a.inputWidth === b.inputWidth &&
     samePair(a.infoBar, b.infoBar, ["width", "height"]) &&
     samePair(a.scroll, b.scroll, ["top", "frozen"]) &&
     a.scroll?.atEnd === b.scroll?.atEnd &&

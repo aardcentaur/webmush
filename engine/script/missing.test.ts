@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { b, boundHost, ok, plain, t } from "./testing.test.ts";
 import { WORLD_AARDWOLF_ONLY } from "./world-table.ts";
-import { FUNCTION_ARGUMENTS } from "./functions/utilities-tables.ts";
+import { FUNCTION_ARGUMENTS, functionArguments } from "./functions/utilities-tables.ts";
 
 test("a missing function exists, raises the named error, and is counted", async () => {
   const { host, binding, log } = await boundHost([]);
@@ -84,9 +84,11 @@ return table.concat (found, " "), layout, BufferedRepaint == nil, type (RestoreA
     ),
   );
   assert.deepEqual(plain(r), ["", "floating input bar", true, "function", "function", "function"]);
-  // utils.functionlist and utils.functionargs give MUSHclient 5.07's list, which has none
-  // of the nine
+  // MUSHclient 5.07's function list names none of the nine. Where scripts have the six
+  // command-window functions, utils.functionlist and utils.functionargs name those six too.
   for (const n of names) assert.ok(!FUNCTION_ARGUMENTS.some(([f]) => f === n), n);
+  const listed = names.filter((n) => functionArguments(true).some(([f]) => f === n));
+  assert.deepEqual(listed.sort(), perSession.filter((n) => n !== "RestoreAccelerator").sort());
   // calling one is Lua's own error for calling nil, and is not counted as a missing function
   const call = host.run(s, b(`BufferedRepaint()`), b("=m"));
   assert.equal(call.kind, "error");

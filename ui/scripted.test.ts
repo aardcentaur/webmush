@@ -16,7 +16,14 @@ import { PageCore } from "./core.ts";
 import { channelGains } from "./dom-sound.ts";
 import { FakeEnv } from "./fakes.test.ts";
 import { imageRects } from "./images.ts";
-import { bytesToChars, charsToBytes, editSelection, openable, pasted } from "./scripted.ts";
+import {
+  bytesToChars,
+  charAtByte,
+  charsToBytes,
+  editSelection,
+  openable,
+  pasted,
+} from "./scripted.ts";
 import { pageStateFrom, samePageState } from "./startup.ts";
 import { asciiBytes, encodeText } from "./text.ts";
 
@@ -149,6 +156,82 @@ test("the input line: scripts change it, and the engine hears the line and the h
   assert.deepEqual(cleared.history, []);
 });
 
+/** A started page showing a UTF-8 world. */
+function startedUtf8() {
+  const { env, core } = started();
+  core.receive({
+    version: V,
+    kind: "status",
+    world: { state: "open", file: b("w.mcl"), name: b("W"), encoding: "utf-8" },
+    connection: { state: "disconnected" },
+    lines: 0,
+  });
+  env.take();
+  return { env, core };
+}
+
+test("the input line in a UTF-8 world: the engine hears bytes, and a script's bytes select characters", () => {
+  const { env, core } = startedUtf8();
+  // "héllo wörld" has 11 characters in 13 bytes. é is bytes 1 and 2, ö bytes 8 and 9.
+  const text = "h\u00e9llo w\u00f6rld";
+  env.line = { text, start: 2, end: 9, backward: true, focused: true };
+  core.commandLineChanged();
+  env.runFrames();
+  const [report] = sent(env, "commandLine");
+  assert.ok(report?.kind === "commandLine");
+  assert.deepEqual(
+    [report.selectionStart, report.selectionEnd, report.backward, report.focused],
+    [3, 11, true, true],
+  );
+  // inside a character is its start, and First after Last puts the caret at Last
+  effect(core, { effect: "commandWindow", action: { op: "select", start: 9, end: 2 } });
+  effect(core, { effect: "commandWindow", action: { op: "select", start: 2, end: 9 } });
+  // a start of -1 leaves the caret, which is the active end
+  effect(core, { effect: "commandWindow", action: { op: "select", start: 9, end: 2 } });
+  effect(core, { effect: "commandWindow", action: { op: "select", start: -1, end: 0 } });
+  effect(core, { effect: "commandWindow", action: { op: "select", start: 0, end: -1 } });
+  assert.deepEqual(env.controlled, [
+    `line ${JSON.stringify(text)} 1 7 backward`,
+    `line ${JSON.stringify(text)} 1 7`,
+    `line ${JSON.stringify(text)} 1 7 backward`,
+    `line ${JSON.stringify(text)} 1 1`,
+    `line ${JSON.stringify(text)} 0 11`,
+  ]);
+});
+
+test("a report after a key press is marked keyed, whatever else happened in the frame", () => {
+  const { env, core } = started();
+  const report = () => {
+    env.runFrames();
+    return sent(env, "commandLine").map((m) =>
+      m.kind === "commandLine" ? [m.selectionStart, m.keyed === true, m.focused === true] : [],
+    );
+  };
+  env.line = { text: "look", start: 4, end: 4, focused: true };
+  core.commandLineChanged();
+  assert.deepEqual(report(), [[4, false, true]]);
+  // a click and a key in one frame
+  env.line = { text: "look", start: 1, end: 1, focused: true };
+  core.commandLineChanged();
+  core.commandLineChanged(true);
+  core.commandLineChanged();
+  assert.deepEqual(report(), [[1, true, true]]);
+  // the next frame's click alone is not keyed
+  env.line = { text: "look", start: 2, end: 2, focused: true };
+  core.commandLineChanged();
+  assert.deepEqual(report(), [[2, false, true]]);
+  // a key that changed nothing sends nothing, and its mark does not carry over
+  core.commandLineChanged(true);
+  assert.deepEqual(report(), []);
+  env.line = { text: "look", start: 3, end: 3, focused: true };
+  core.commandLineChanged();
+  assert.deepEqual(report(), [[3, false, true]]);
+  // a change of focus alone is reported
+  env.line = { text: "look", start: 3, end: 3 };
+  core.commandLineChanged();
+  assert.deepEqual(report(), [[3, false, false]]);
+});
+
 test("menu commands: the history's own done here, the rest handed to the edge", () => {
   const { env, core } = started();
   core.sendCommand("look");
@@ -218,7 +301,16 @@ test("positions, pasting, SetSel and which addresses open", () => {
   assert.equal(bytesToChars(encodeText("héllo", "utf-8"), 3, "utf-8"), 2);
   assert.deepEqual(pasted("kill orc", 5, 8, "goblin"), { text: "kill goblin", caret: 11 });
   assert.deepEqual(pasted("ab", 1, 1, "X"), { text: "aXb", caret: 2 });
-  assert.deepEqual(editSelection(-1, 0, 4, 2), { start: 2, end: 2 });
+  assert.deepEqual(editSelection(-1, 0, 4, 2), { start: 2, end: 2, backward: false });
+  assert.deepEqual(editSelection(3, 1, 4, 0), { start: 1, end: 3, backward: true });
+  assert.deepEqual(editSelection(1, -1, 4, 0), { start: 1, end: 4, backward: false });
+  // a byte inside a character is that character, one past the end is the end
+  assert.equal(charAtByte("h\u00e9llo", 2, "utf-8"), 1);
+  assert.equal(charAtByte("h\u00e9llo", 3, "utf-8"), 2);
+  assert.equal(charAtByte("a\u{1f600}b", 3, "utf-8"), 1);
+  assert.equal(charAtByte("a\u{1f600}b", 5, "utf-8"), 3);
+  assert.equal(charAtByte("h\u00e9llo", 2, "windows-1252"), 2);
+  assert.equal(charAtByte("look", 9, "utf-8"), 4);
   assert.ok(openable("HTTP://x") && openable("https://x") && openable("MailTo:a@b"));
   assert.ok(!openable("ftp://x") && !openable("javascript:x") && !openable(" http://x"));
 });
@@ -298,16 +390,22 @@ test("while the MUD has echo off and the player hides typing, the engine hears a
   core.hideTyping = true;
   effect(core, { effect: "noEcho", on: true });
   env.take();
-  env.line = { text: "s3cret", start: 6, end: 6 };
+  env.line = { text: "s3cret", start: 6, end: 6, focused: true };
   core.commandLineChanged();
+  env.runFrames();
+  // Nothing is told of a key that moves the caret backwards over a selection.
+  env.line = { text: "s3cret", start: 2, end: 5, backward: true, focused: true };
+  core.commandLineChanged(true);
   env.runFrames();
   const reports = sent(env, "commandLine");
   assert.equal(reports.length, 1);
   assert.deepEqual(
     reports.map((m) =>
-      m.kind === "commandLine" ? [m.text, m.selectionStart, m.selectionEnd] : [],
+      m.kind === "commandLine"
+        ? [m.text, m.selectionStart, m.selectionEnd, m.backward, m.keyed, m.focused]
+        : [],
     ),
-    [[b(""), 0, 0]],
+    [[b(""), 0, 0, undefined, undefined, true]],
   );
   effect(core, { effect: "noEcho", on: false });
   env.line = { text: "look", start: 4, end: 4 };

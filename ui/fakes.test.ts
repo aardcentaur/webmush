@@ -140,7 +140,13 @@ export class FakeEnv implements PageEnv {
   };
   /** What scripts did to the page, in order; the input line as the fake holds it. */
   readonly controlled: string[] = [];
-  line = { text: "", start: 0, end: 0 };
+  line: {
+    text: string;
+    start: number;
+    end: number;
+    backward?: boolean;
+    focused?: boolean;
+  } = { text: "", start: 0, end: 0 };
   /** Whether the fake browser opens a tab now (a recent click), as `OpenBrowser` needs. */
   mayOpen = true;
   readonly controls: PageControls = {
@@ -156,9 +162,15 @@ export class FakeEnv implements PageEnv {
         }`,
       ),
     commandLine: () => this.line,
-    setCommandLine: (text, start, end) => {
-      this.line = { text, start, end };
-      this.controlled.push(`line ${JSON.stringify(text)} ${start} ${end}`);
+    setCommandLine: (text, start, end, backward) => {
+      const focused = this.line.focused === true ? { focused: true } : {};
+      this.line =
+        backward === true
+          ? { text, start, end, backward, ...focused }
+          : { text, start, end, ...focused };
+      this.controlled.push(
+        `line ${JSON.stringify(text)} ${start} ${end}${backward === true ? " backward" : ""}`,
+      );
     },
     scrollOutput: (position, visible) => this.controlled.push(`scroll ${position} ${visible}`),
     pauseOutput: (paused) => this.controlled.push(`pause ${paused}`),

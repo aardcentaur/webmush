@@ -89,7 +89,7 @@ import type {
 import type { VmDeathReport, VmHost, VmHostOptions, VmState } from "./api/vm.ts";
 import type { WorldBindingSpec, WorldRegistry } from "./api/world.ts";
 import type { Wire, WireClose, WireConnector } from "./api/wire.ts";
-import { E as MiniwinError } from "./miniwin/engine.ts";
+import { E as MiniwinError, type Miniwindows } from "./miniwin/engine.ts";
 import { MiniwinSession } from "./miniwin/session.ts";
 import { bytes, text } from "./script/bytes.ts";
 import type { ReplacementModules } from "./script/preload.ts";
@@ -111,7 +111,12 @@ import {
   outputImages,
   watchOutputImages,
 } from "./script/functions/output-images.ts";
-import { createPageViewRegistry, PageMirror, physicalPoint } from "./script/functions/page-view.ts";
+import {
+  caretOf,
+  createPageViewRegistry,
+  PageMirror,
+  physicalPoint,
+} from "./script/functions/page-view.ts";
 import {
   createInfoBarRegistry,
   INFO_BAR_SELECTORS,
@@ -1337,7 +1342,7 @@ export class EngineWorker {
             watchAddFont(miniwin.registry, storage, (path) => extras.fonts.added(path)),
             createStorageRegistry({ storage }),
             databases.registry,
-            ...this.#pageRegistries(extras),
+            ...this.#pageRegistries(extras, miniwin.engine),
           ];
         },
         log: (entry) => {
@@ -1425,7 +1430,7 @@ export class EngineWorker {
    * The world functions whose effect is the page's: `SetClipboard`, the
    * accelerators, the output view, the input line and sound.
    */
-  #pageRegistries(extras: WorldExtras): WorldRegistry[] {
+  #pageRegistries(extras: WorldExtras, miniwin: Miniwindows): WorldRegistry[] {
     const effect = (e: Effect): void => this.#post({ version: V, kind: "effect", effect: e });
     const windows = createWindowRegistry({
       facts: extras.facts,
@@ -1459,11 +1464,9 @@ export class EngineWorker {
       }),
       createCommandWrapRegistry({
         mirror: extras.mirror,
-        post: effect,
-        inputFontHeight: () => {
-          const h = this.#page?.inputFont?.lineHeight;
-          return h === undefined ? null : Math.round(h);
-        },
+        inputFont: () => this.#inputFontPixels(),
+        boxWidth: () => this.#page?.inputWidth ?? null,
+        miniwin,
       }),
       createInfoBarRegistry({
         bar: this.#infoBar,
@@ -1553,27 +1556,43 @@ export class EngineWorker {
     const world = this.#world;
     const mirror = world?.extras.mirror;
     if (world === null || mirror === undefined) return;
+    const text = mirror.commandText;
+    const sel = mirror.commandSelection;
+    mirror.commandFocused = m.focused === true;
     if (world.engine.core.facts.noEcho && m.shown !== true) {
       // Echo is off and the page hides the typing: the line holds a password,
       // which is kept nowhere. A line the player sees (`shown`) is read as
       // any line is, as MUSHclient's command window is.
       mirror.commandText = "";
-      mirror.commandSelection = { start: 0, end: 0 };
-      mirror.commandWrap = { starts: [0], caret: 0, caretLine: 0 };
+      mirror.commandSelection = { start: 0, end: 0, backward: false };
     } else {
       mirror.commandText = byteString(m.text);
-      mirror.commandSelection = { start: m.selectionStart, end: m.selectionEnd };
-      mirror.commandWrap =
-        m.wrap === undefined
-          ? null
-          : {
-              starts: [...m.wrap.starts],
-              caret: m.wrap.caret,
-              caretLine: m.wrap.caretLine,
-            };
+      mirror.commandSelection = {
+        start: m.selectionStart,
+        end: m.selectionEnd,
+        backward: m.backward === true && m.selectionStart !== m.selectionEnd,
+      };
     }
     if (m.history !== undefined) mirror.history = m.history.map(byteString);
     world.extras.facts.commandLine(mirror.commandText);
+    // A key moved the caret or changed the selection and left the text as it
+    // was, while a script's width is in force (`CSendView::WindowProc`).
+    const now = mirror.commandSelection;
+    if (
+      m.keyed === true &&
+      mirror.commandWidth > 0 &&
+      mirror.commandText === text &&
+      (now.start !== sel.start || now.end !== sel.end || caretOf(now) !== caretOf(sel))
+    ) {
+      world.extras.facts.commandSelectionChanged();
+    }
+  }
+
+  /** The input line's font in whole pixels, as the page measured it. Null before it has. */
+  #inputFontPixels(): { lineHeight: number; charWidth: number } | null {
+    const f = this.#page?.inputFont;
+    if (f === undefined) return null;
+    return { lineHeight: Math.round(f.lineHeight), charWidth: Math.round(f.charWidth) };
   }
 
   #selection(selection: SelectionMessage["selection"]): void {
@@ -2184,8 +2203,7 @@ export class EngineWorker {
     const mirror = this.#extras?.mirror;
     if (mirror !== undefined) {
       mirror.commandText = "";
-      mirror.commandSelection = { start: 0, end: 0 };
-      mirror.commandWrap = { starts: [0], caret: 0, caretLine: 0 };
+      mirror.commandSelection = { start: 0, end: 0, backward: false };
     }
     this.#postNoEcho();
   }
