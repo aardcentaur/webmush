@@ -172,6 +172,7 @@ import {
   pageInfo,
   scrollPosition,
   storeFonts,
+  storeLocalFonts,
   type ViewFacts,
 } from "./worker-page.ts";
 import { NO_TEXT_RECTANGLE } from "./miniwin/placement.ts";
@@ -1259,6 +1260,10 @@ export class EngineWorker {
             },
             write: (p, data) => storage.writeFile(p, data) === undefined,
             installFolder: storage.installFolder,
+            fullPath: (p) => {
+              const full = storage.fullPath(p);
+              return typeof full === "string" ? full : null;
+            },
           };
           const glyphs = this.edge.glyphs();
           const scripts = parts.miniwinScripts;
@@ -1277,6 +1282,8 @@ export class EngineWorker {
                 ),
             },
             fonts: storeFonts(storage),
+            localFonts: storeLocalFonts(storage),
+            localFontFailed: (p) => this.log("warning", `Unable to load local font: ${p}`),
             ...(asker === null
               ? {}
               : {
@@ -2430,7 +2437,8 @@ export class EngineWorker {
       case "listWorlds":
         return ok("listWorlds", { worlds: listWorlds(storage) });
       case "fontFamilies": {
-        // The store's font folder, and with a world open the files its scripts added.
+        // The store's font folder and the install folder's font files, and
+        // with a world open the files its scripts added.
         const fonts = this.#world?.extras.fonts ?? new WorldFonts();
         return ok("fontFamilies", { families: fontFamilies(fonts.sources(storage)) });
       }

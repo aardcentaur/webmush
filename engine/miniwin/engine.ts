@@ -29,7 +29,7 @@ import type { ScaledBlend } from "../api/vm.ts";
 import { dibFromBitmap, dibFromSurface, dibToSurface } from "./dib.ts";
 import { drawEdge } from "./edge.ts";
 import { isSfnt } from "./fontfile.ts";
-import { ansiUnits, type Font, FontLibrary, STAND_IN_FAMILY, utf8Units } from "./fonts.ts";
+import { ansiUnits, type Font, FontLibrary, FALLBACK_FAMILY, utf8Units } from "./fonts.ts";
 import { type Brush, Gdi, newDeviceContext, type Pen, type ShapeKind } from "./gdi.ts";
 import {
   type Bitmap,
@@ -267,6 +267,11 @@ function parsePoints(points: string): { count: number; pts: Point[] | null } {
   return { count: items.length, pts };
 }
 
+/** A path with A to Z lower-cased, as MUSHclient's set of added font names compares. */
+function lowerAscii(p: string): string {
+  return p.replace(/[A-Z]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 32));
+}
+
 /** The engine. See MiniwinEngine for the interface. */
 export class Miniwindows implements MiniwinEngine {
   readonly #windows = new Map<string, Window>();
@@ -274,6 +279,8 @@ export class Miniwindows implements MiniwinEngine {
   readonly #fonts = new FontLibrary();
   /** AddFont's paths that added a font: lower-cased, to the path as first given. */
   readonly #addedFonts = new Map<string, string>();
+  /** The full paths of the font files loaded when the world opened, lower-cased. */
+  readonly #localFonts = new Set<string>();
   readonly #decodeImage: ImageDecoder | null;
   readonly #blendScaled: ((blend: ScaledBlend) => boolean) | null;
   readonly #glyphs: GlyphSource | null;
@@ -309,22 +316,42 @@ export class Miniwindows implements MiniwinEngine {
   }
 
   /**
+   * Loads a font file of the install folder when the world opens, as AddFont
+   * loads a file, and remembers its full path so that a later AddFont of it
+   * adds nothing more. False when the bytes hold no font this engine reads.
+   */
+  loadLocalFont(path: string, bytes: Uint8Array): boolean {
+    try {
+      if (!this.addFont(bytes).length) return false;
+    } catch {
+      return false;
+    }
+    this.#localFonts.add(lowerAscii(path));
+    return true;
+  }
+
+  /**
    * AddFont (methods_output.cpp CMUSHclientDoc::AddFont, doc.cpp
    * AddSpecialFont): an empty path is eBadParameter; a path added before
    * (case ignored, as MUSHclient's set of added names compares) is eOK at
    * once; otherwise the file is read from the store by the path as given
    * and added. Windows answers eFileNotFound when AddFontResourceEx adds no
    * font, which is the answer here for a missing file and for one this
-   * engine cannot read (not a font; a 32-bit or vector bitmap font). Only a
-   * success is remembered.
+   * engine cannot read (not a font; a 32-bit or vector bitmap font). A file
+   * loaded when the world opened is eOK without adding its faces again. Only
+   * a success is remembered.
    */
   AddFont(path: ByteText): number {
     const p = textOf(path);
     if (p.length === 0) return E.eBadParameter;
-    const k = p.replace(/[A-Z]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 32));
+    const k = lowerAscii(p);
     if (this.#addedFonts.has(k)) return E.eOK;
     const bytes = this.#files?.read(p) ?? null;
     if (!bytes) return E.eFileNotFound;
+    if (this.#localFonts.has(lowerAscii(this.#files?.fullPath?.(p) ?? p))) {
+      this.#addedFonts.set(k, p);
+      return E.eOK;
+    }
     try {
       if (!this.addFont(bytes).length) return E.eFileNotFound;
     } catch {
@@ -346,10 +373,10 @@ export class Miniwindows implements MiniwinEngine {
 
   /** The families the engine can measure and draw (utils.getfontfamilies):
    * every family of a font file it holds, in the order added; with no font
-   * file at all, the built-in stand-in's name. */
+   * file at all, the built-in fallback font's name. */
   fontFamilies(): string[] {
     const list = this.#fonts.families();
-    return list.length ? list : [STAND_IN_FAMILY];
+    return list.length ? list : [FALLBACK_FAMILY];
   }
 
   /**
@@ -357,7 +384,7 @@ export class Miniwindows implements MiniwinEngine {
    * font a request for `face` gets (a substitute when the engine has no such
    * family, as Windows' font mapper substitutes), or 0 when that font has no
    * glyph for it, as GetGlyphIndicesW marks a missing one. Bitmap fonts and
-   * the built-in stand-in have no glyph table to look in: 0.
+   * the built-in fallback font have no glyph table to look in: 0.
    */
   glyphIndex(face: string, unit: number): number {
     const font = this.#fonts.create({

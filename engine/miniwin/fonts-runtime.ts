@@ -6,8 +6,10 @@
 // - The fonts the engine starts with are font files in the store, read
 //   through a `MiniwinFontStore` the start-up gives (fontFolderStore makes
 //   one over a folder). Each file serves as the proportional or the
-//   fixed-pitch default for fonts the engine lacks. A plugin adds more with
-//   AddFont.
+//   fixed-pitch default for fonts the engine lacks. The font files in the
+//   install folder are loaded next, as AddFont loads a file, as Fiendish's
+//   MUSHclient loads the font files beside itself when it starts. They serve
+//   as no default. A plugin adds more with AddFont.
 // - A plugin asking for a font the engine lacks gets a substitute by the
 //   rule at the top of fonts.ts, and is told the substitute's name and
 //   numbers.
@@ -16,7 +18,7 @@
 //   from its bytes; anywhere else (Node), the outline source draws them from
 //   the font file. Bitmap fonts are drawn from their own bitmaps everywhere.
 
-import type { GlyphSource, MiniwinFontStore } from "../api/miniwin.ts";
+import type { GlyphSource, MiniwinFontStore, MiniwinLocalFonts } from "../api/miniwin.ts";
 import { CanvasGlyphSource, type CanvasScope } from "./canvas-glyphs.ts";
 import type { Miniwindows } from "./engine.ts";
 import { isSfnt } from "./fontfile.ts";
@@ -52,6 +54,23 @@ export function loadShippedFonts(engine: Miniwindows, store: MiniwinFontStore): 
   return all;
 }
 
+/**
+ * Loads every font file of `files` into the engine as AddFont loads a file,
+ * in their order, after the shipped fonts. They do not become substitution
+ * defaults. `failed` is told the path of each file that cannot be read or
+ * holds no font this engine reads, which is left out.
+ */
+export function loadLocalFonts(
+  engine: Miniwindows,
+  files: MiniwinLocalFonts,
+  failed: (path: string) => void,
+): void {
+  for (const path of files.list()) {
+    const bytes = files.read(path);
+    if (!bytes || !engine.loadLocalFont(path, bytes)) failed(path);
+  }
+}
+
 /** What a worker's global scope may offer for drawing glyphs. */
 export interface GlyphScope {
   readonly fonts?: CanvasScope["fonts"];
@@ -79,6 +98,33 @@ export function glyphSourceFor(scope: GlyphScope, files: readonly Uint8Array[]):
 /** The file names that are font files, by extension. */
 const FONT_FILE = /\.(ttf|otf|ttc|fon|fnt)$/i;
 
+/** The file names in the install folder that are loaded as fonts, by extension. */
+const LOCAL_FONT_FILE = /\.(fon|fnt|ttf|ttc|otf|otc|fot)$/i;
+
+/** Compares two file names in name order, case ignored. */
+function byName(a: string, b: string): number {
+  const x = a.toLowerCase(),
+    y = b.toLowerCase();
+  return x < y ? -1 : x > y ? 1 : 0;
+}
+
+/** A file name joined to a folder with one backslash between. */
+function inFolder(folder: string, name: string): string {
+  return folder === "" || /[\\/]$/.test(folder) ? folder + name : `${folder}\\${name}`;
+}
+
+/**
+ * The full paths of the install folder's font files, in name order. They are
+ * the names of `names` (the folder's file names, not its subfolders) whose
+ * extension is .fon, .fnt, .ttf, .ttc, .otf, .otc or .fot, case ignored.
+ */
+export function localFontPaths(folder: string, names: readonly string[]): string[] {
+  return names
+    .filter((n) => LOCAL_FONT_FILE.test(n))
+    .sort(byName)
+    .map((n) => inFolder(folder, n));
+}
+
 /**
  * A font store over one folder of the world's store: every font file in it,
  * in name order (case ignored), so that the same files give the same
@@ -92,8 +138,6 @@ export function fontFolderStore(
   names: () => readonly string[],
   read: (path: string) => Uint8Array | null,
 ): MiniwinFontStore {
-  const join = (n: string): string =>
-    folder === "" || /[\\/]$/.test(folder) ? folder + n : `${folder}\\${n}`;
   const cache = new Map<string, Uint8Array | null>();
   const readOnce = (p: string): Uint8Array | null => {
     if (!cache.has(p)) cache.set(p, read(p));
@@ -102,13 +146,9 @@ export function fontFolderStore(
   return {
     list: () => {
       const files = names().filter((n) => FONT_FILE.test(n));
-      files.sort((a, b) => {
-        const x = a.toLowerCase(),
-          y = b.toLowerCase();
-        return x < y ? -1 : x > y ? 1 : 0;
-      });
+      files.sort(byName);
       return files.map((n) => {
-        const path = join(n);
+        const path = inFolder(folder, n);
         const bytes = readOnce(path);
         return { path, role: bytes && isFixedPitchFile(bytes) ? "fixed" : "proportional" } as const;
       });

@@ -41,6 +41,10 @@ export interface MiniwinFiles {
    * (`readImageFile` in engine/miniwin/images.ts). Without it there is no
    * search. */
   readonly installFolder?: ByteString;
+  /** The full path a path names, as the store resolves it, or null if it
+   * cannot. AddFont compares it with the font files loaded when the world
+   * opened. Without it the path is compared as given. */
+  fullPath?(path: ByteString): ByteString | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -569,6 +573,14 @@ export interface MiniwinFontStore {
   /** The shipped font files: their paths in the store and which default
    * each family serves when a plugin asks for a font that is not there. */
   list(): readonly { readonly path: ByteString; readonly role: "proportional" | "fixed" }[];
+  /** The file's bytes, or null if it cannot be read. */
+  read(path: ByteString): Uint8Array | null;
+}
+
+/** The font files in the install folder, loaded when a world opens as AddFont loads a file. */
+export interface MiniwinLocalFonts {
+  /** Their full paths, in the order they are loaded. */
+  list(): readonly ByteString[];
   /** The file's bytes, or null if it cannot be read. */
   read(path: ByteString): Uint8Array | null;
 }

@@ -331,7 +331,7 @@ export function createMiniwinRegistry(session: MiniwinSession): WorldRegistry {
   // the font families and whose values are true. Windows enumerates its
   // installed families; here they are the families the engine can measure
   // and draw: every font file it was given (shipped, or added with AddFont),
-  // or, with none, the built-in stand-in's name
+  // or, with none, the built-in fallback font's name
   functions["utils.getfontfamilies"] = {
     status: "done",
     implementation: () => ({

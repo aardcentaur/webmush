@@ -47,6 +47,7 @@ import { SELFTEST_MODULES } from "./worker-selftest.ts";
 import { PRODUCTION_MODULES } from "./modules/index.ts";
 import type { ReplacementModules } from "./script/preload.ts";
 import { tinyFixedFon } from "./miniwin/fon-build.test.ts";
+import { buildTtf } from "./ttf-build.test.ts";
 import { encodeBmp } from "./miniwin/images.ts";
 
 const V = PROTOCOL_VERSION;
@@ -2751,6 +2752,93 @@ test("the store's font folder: a font file put in C:\\Windows\\Fonts is found wh
     ),
     ["0 Tiny Fixed"],
   );
+});
+
+/** An invented plugin that uses a font when it installs, without AddFont. */
+const FONT_PLUGIN = `<?xml version="1.0" encoding="iso-8859-1"?>
+<!DOCTYPE muclient>
+<muclient>
+<plugin name="Font_User" author="t" id="${PLUGIN_ID}" language="Lua" purpose="t" save_state="n"
+ date_written="2026-12-01 10:00:00" requires="4.00" version="1.0" sequence="5000">
+</plugin>
+<script><![CDATA[
+function families ()
+  local names = {}
+  for name in pairs (utils.getfontfamilies ()) do table.insert (names, name) end
+  table.sort (names)
+  return table.concat (names, ",")
+end
+function OnPluginInstall ()
+  WindowCreate ("w", 0, 0, 40, 20, 12, 0, 0)
+  Note ("install: " .. families () .. " " .. WindowFont ("w", "f", "Tiny Fixed", 6) .. " " ..
+    WindowFontInfo ("w", "f", 21))
+end
+]]></script>
+</muclient>
+`;
+
+test("the install folder's font files: loaded when the world opens, before its plugins install", async () => {
+  const r = await scripted({
+    files: {
+      "worlds\\plugins\\p.xml": FONT_PLUGIN,
+      "tiny.fon": latin1(tinyFixedFon()),
+      "broken.ttf": "not a font at all",
+      "worlds\\deeper.ttf": latin1(buildTtf({ family: "Deeper" })),
+    },
+  });
+  assert.ok(r.lines().includes("install: Tiny Fixed 0 Tiny Fixed"), r.lines().join("\n"));
+  // The file that is not a font is reported once in the page's log.
+  const reported = r.posted.filter(
+    (m) => m.kind === "log" && m.text.startsWith("Unable to load local font"),
+  );
+  assert.deepEqual(
+    reported.map((m) => (m.kind === "log" ? [m.level, m.text] : null)),
+    [["warning", "Unable to load local font: C:\\MUSHclient\\broken.ttf"]],
+  );
+  const numbers = `table.concat ({ WindowFontInfo ("w", "f", 1), WindowFontInfo ("w", "f", 6),
+    WindowFontInfo ("w", "f", 7), WindowFontInfo ("w", "f", 21) }, " ")`;
+  const before = await lua(r, `Note (${numbers})`);
+  assert.deepEqual(before, ["8 5 5 Tiny Fixed"]);
+  // GetInfo (76) reports the file only once a script has added it.
+  assert.deepEqual(await lua(r, `Note ("[" .. GetInfo (76) .. "]")`), ["[]"]);
+  assert.deepEqual(
+    await lua(r, `Note (AddFont ("C:\\\\MUSHclient\\\\tiny.fon") .. " " .. GetInfo (76))`),
+    ["0 C:\\MUSHclient\\tiny.fon"],
+  );
+  assert.deepEqual(
+    await lua(r, `local n = 0 for k in pairs (utils.getfontfamilies ()) do n = n + 1 end Note (n)`),
+    ["1"],
+  );
+  assert.deepEqual(
+    await lua(r, `WindowFont ("w", "f", "Tiny Fixed", 6) Note (${numbers})`),
+    before,
+  );
+  // The Options font list names it once, and not the subfolder's file.
+  assert.deepEqual((await ask(r, { op: "fontFamilies" }))["result"], {
+    families: [{ name: "Tiny Fixed", fixedPitch: true }],
+  });
+});
+
+test("the install folder's font files: the page is sent one for the output font it lacks", async () => {
+  const r = await scripted({ files: { "mine.ttf": latin1(buildTtf({ family: "Mine" })) } });
+  await ask(r, {
+    op: "setOptions",
+    owner: null,
+    options: { output_font_name: enc.encode("Mine") },
+  });
+  r.send({
+    version: V,
+    kind: "fontWanted",
+    family: enc.encode("Mine"),
+    bold: false,
+    italic: false,
+  });
+  await r.settle();
+  const sent = r.posted.filter((m) => m.kind === "fontFile");
+  assert.equal(sent.length, 1);
+  const answer = sent[0]!.kind === "fontFile" ? sent[0]!.answer : null;
+  assert.equal(answer?.kind, "file");
+  assert.equal(answer?.kind === "file" ? latin1(answer.path) : "", "C:\\MUSHclient\\mine.ttf");
 });
 
 test("fontFamilies: the store's font folder with each family's pitch, with or without a world", async () => {

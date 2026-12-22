@@ -12,16 +12,16 @@
 // `SetOutputFont`'s font in the options).
 //
 // The files: on Windows, MUSHclient draws the output in any font Windows
-// has, which is its installed fonts and those a script added with `AddFont`
-// (`AddFontResourceEx` with FR_PRIVATE, so for MUSHclient alone).
-// MUSHclient loads no font of its own at start: the Dina font it installs
-// beside itself reaches only the plugins that add it. Here the installed
-// fonts are the store's `C:\Windows\Fonts\` and the added ones the files
-// `AddFont` succeeded with. When the page finds the browser lacks the output
-// font it asks for it (`fontWanted`); the engine looks through those files
-// for one whose own family name (the name table's family, or a bitmap
-// font's face name) is the font's name with case ignored, as Windows
-// matches a face name, and sends the closest to the style asked for, once.
+// has, which is its installed fonts and those it added with
+// `AddFontResourceEx` (FR_PRIVATE, so for MUSHclient alone). Here the
+// installed fonts are the store's `C:\Windows\Fonts\`, and the added ones
+// are the font files directly in the install folder, which the world loads
+// when it opens, and the files `AddFont` succeeded with. When the page finds
+// the browser lacks the output font it asks for it (`fontWanted`); the
+// engine looks through those files for one whose own family name (the name
+// table's family, or a bitmap font's face name) is the font's name with case
+// ignored, as Windows matches a face name, and sends the closest to the style
+// asked for, once.
 
 import type { ByteString, Storage } from "./api/storage.ts";
 import type { WorldRegistry } from "./api/world.ts";
@@ -33,6 +33,7 @@ import { FontFile, isSfnt } from "./miniwin/fontfile.ts";
 import { ansiUnits } from "./miniwin/fonts.ts";
 import { OUTPUT_FONT_OPTIONS, type ScriptOutputFont } from "./script/functions/output-font.ts";
 import { argText, bytes, text } from "./script/bytes.ts";
+import { installFontPaths } from "./worker-page.ts";
 
 /** The store's folder of installed fonts. */
 export const INSTALLED_FONTS = "C:\\Windows\\Fonts\\";
@@ -263,7 +264,11 @@ export class WorldFonts {
     if (!this.#added.some((p) => p.toLowerCase() === path.toLowerCase())) this.#added.push(path);
   }
 
-  /** The files the world can use: the installed ones (in name order), then those added. */
+  /**
+   * The files the world can use, each once: the installed ones (in name
+   * order), then the install folder's font files (in name order), then those
+   * added.
+   */
   sources(storage: Storage): FontSource[] {
     const read = (path: ByteString) => (): Uint8Array | null => {
       const f = storage.readFile(path);
@@ -280,7 +285,7 @@ export class WorldFonts {
           .map((n) => `${INSTALLED_FONTS}${n}`)
       : [];
     const all = [...installed];
-    for (const p of this.#added) {
+    for (const p of [...installFontPaths(storage), ...this.#added]) {
       if (!all.some((q) => q.toLowerCase() === p.toLowerCase())) all.push(p);
     }
     return all.map((path) => ({ path, read: read(path) }));

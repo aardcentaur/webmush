@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 // How the engine wraps the command. With no font file the miniwindow engine
-// draws in its built-in stand-in, whose characters are all half an em wide,
+// draws in its built-in fallback font, whose characters are all half an em wide,
 // so a 12-point input font gives 8 pixels a character. A property test then
 // checks the wrap against `WindowTextWidth` in a real font of this machine.
 
@@ -32,7 +32,7 @@ function options(
   };
 }
 
-/** The wrap in the stand-in font, 8 pixels a character. */
+/** The wrap in the fallback font, 8 pixels a character. */
 function wrap(text: string, width: number, utf8 = false): number[] {
   const o = options("No Such Font", { utf_8: utf8 ? 1 : 0 });
   return wrapStarts(text, width, inputFontMeasure(new Miniwindows(), o), utf8);
@@ -41,7 +41,7 @@ function wrap(text: string, width: number, utf8 = false): number[] {
 /** A text's UTF-8 bytes, one character of a byte string each. */
 const utf8Bytes = (s: string): string => String.fromCharCode(...new TextEncoder().encode(s));
 
-test("The stand-in font is 8 pixels a character at 12 points.", () => {
+test("The fallback font is 8 pixels a character at 12 points.", () => {
   const measure = inputFontMeasure(new Miniwindows(), options("No Such Font"));
   assert.equal(measure("abcde"), 40);
 });

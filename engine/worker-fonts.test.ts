@@ -192,6 +192,39 @@ test("the files a world can use: the installed fonts folder, then what AddFont a
   assert.deepEqual(fonts.answer(s, "Mine", "Mine", true, false), { kind: "none" });
 });
 
+test("the files a world can use: the install folder's font files after the installed ones, each once", async () => {
+  const s = await store({
+    "C:\\Windows\\Fonts\\b.ttf": buildTtf({ family: "WebMUSH Wide" }),
+    "C:\\MUSHclient\\Tiny.fon": tinyFixedFon(),
+    "C:\\MUSHclient\\a.TTF": buildTtf({ family: "Mine" }),
+    "C:\\MUSHclient\\notes.txt": bytes("x"),
+    "C:\\MUSHclient\\fonts\\deeper.ttf": buildTtf({ family: "Deeper" }),
+    "C:\\MUSHclient\\worlds\\plugins\\added.ttf": buildTtf({ family: "Added" }),
+  });
+  const fonts = new WorldFonts();
+  // AddFont of a file loaded when the world opened is recorded as any other.
+  fonts.added("c:\\mushclient\\TINY.FON");
+  fonts.added("C:\\MUSHclient\\worlds\\plugins\\added.ttf");
+  assert.deepEqual(
+    fonts.sources(s).map((x) => x.path),
+    [
+      "C:\\Windows\\Fonts\\b.ttf",
+      "C:\\MUSHclient\\a.TTF",
+      "C:\\MUSHclient\\Tiny.fon",
+      "C:\\MUSHclient\\worlds\\plugins\\added.ttf",
+    ],
+  );
+  // The Options font list names each family once.
+  assert.deepEqual(
+    fontFamilies(fonts.sources(s)).map((f) => f.name),
+    ["Added", "Mine", "Tiny Fixed", "WebMUSH Wide"],
+  );
+  // The page's request for the output font finds a file of the install folder.
+  const mine = fonts.answer(s, "Mine", "Mine", false, false);
+  assert.equal(mine?.kind, "file");
+  assert.equal(mine?.kind === "file" ? text(mine.path) : "", "C:\\MUSHclient\\a.TTF");
+});
+
 test("SetOutputFont: drawn in place of the options until an output font option is set", () => {
   const options = new Map<string, string | number>([
     ["output_font_name", "Courier New"],

@@ -31,7 +31,7 @@ function storeOf(families: Record<string, "proportional" | "fixed">) {
   };
 }
 
-test("no shipped fonts: a request still gets a font (the built-in stand-in)", () => {
+test("no shipped fonts: a request still gets a font (the built-in fallback font)", () => {
   const m = new Miniwindows();
   assert.deepEqual(loadShippedFonts(m, { list: () => [], read: () => null }), []);
   m.WindowCreate("w", 0, 0, 10, 10, 12, 0, 0);

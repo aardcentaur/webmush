@@ -20,6 +20,9 @@
 //                // with (fontFolderStore in fonts-runtime.ts makes one over
 //                // a folder of the store); plugins add more with AddFont,
 //                // read through `files`
+//     localFonts, // MiniwinLocalFonts: the install folder's font files,
+//                // loaded next as AddFont loads a file
+//     localFontFailed, // told the path of each of those that does not load
 //     glyphs,    // glyphSourceFor(self, []) from fonts-runtime.ts
 //     worldOwner // the label the world's own Lua state was created with
 //   });
@@ -35,6 +38,7 @@ import type {
   MiniwinAsker,
   MiniwinFiles,
   MiniwinFontStore,
+  MiniwinLocalFonts,
   MiniwinOptions,
   MiniwinPage,
   MiniwinScripts,
@@ -42,7 +46,7 @@ import type {
 } from "../api/miniwin.ts";
 import type { WorldRegistry } from "../api/world.ts";
 import { Miniwindows } from "./engine.ts";
-import { loadShippedFonts } from "./fonts-runtime.ts";
+import { loadLocalFonts, loadShippedFonts } from "./fonts-runtime.ts";
 import { MiniwinMouse } from "./mouse.ts";
 import { createMiniwinRegistry } from "./registry.ts";
 import { type OutputArea, SurfacePublisher } from "./surfaces.ts";
@@ -56,6 +60,10 @@ export interface MiniwinSessionOptions {
   readonly decodeImage?: MiniwinOptions["decodeImage"];
   readonly blendScaled?: MiniwinOptions["blendScaled"];
   readonly fonts?: MiniwinFontStore;
+  /** The install folder's font files, loaded after `fonts`, before any script runs. */
+  readonly localFonts?: MiniwinLocalFonts;
+  /** Told the full path of each of `localFonts` that cannot be read as a font. */
+  readonly localFontFailed?: (path: string) => void;
   readonly glyphs?: GlyphSource;
   /** The owner label of the world's own Lua state (`VmState.owner`);
    * every other owner is a plugin's ID. Default "world". */
@@ -77,8 +85,9 @@ export class MiniwinSession {
   readonly mouse: MiniwinMouse;
   readonly registry: WorldRegistry;
   readonly asker: MiniwinAsker | null;
-  /** The families of the store's font files that loaded at start (AddFont
-   * adds more: `engine.fontFamilies()` lists them all). */
+  /** The families of the `fonts` files that loaded at start. The install
+   * folder's files and AddFont add more, and `engine.fontFamilies()` lists
+   * them all. */
   readonly fontFamilies: readonly string[];
   readonly #worldOwner: string;
   readonly #onTextRectangle: (() => void) | null;
@@ -96,6 +105,10 @@ export class MiniwinSession {
       currentPlugin: () => this.#current,
     });
     this.fontFamilies = options.fonts ? loadShippedFonts(this.engine, options.fonts) : [];
+    if (options.localFonts) {
+      const failed = options.localFontFailed;
+      loadLocalFonts(this.engine, options.localFonts, (path) => failed?.(path));
+    }
     this.asker = options.asker ?? null;
     this.surfaces = new SurfacePublisher(this.engine, options.page, options.tasks);
     this.mouse = new MiniwinMouse(this.engine, options.scripts, this.surfaces);

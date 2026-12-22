@@ -23,11 +23,16 @@
 // the browser's generic family meanwhile, as does a file the browser
 // refuses.
 //
+// The built-in fallback font, used when the engine has no font file at all, is
+// drawn in the browser's generic monospace. Its size is scaled so that a
+// digit's advance in that font fills the fallback font's half-em cell.
+//
 // NOT REACHED BY ANY NODE TEST except through stand-ins for OffscreenCanvas
 // and FontFace: what each browser engine does with these calls is
 // unverified until a browser test page runs it.
 
 import type { GlyphFont, GlyphImage, GlyphSource } from "../api/miniwin.ts";
+import { fallbackAdvance } from "./fonts.ts";
 import { OutlineGlyphSource } from "./glyphs.ts";
 
 /** The parts of the worker's global scope this source uses. */
@@ -50,6 +55,8 @@ export class CanvasGlyphSource implements GlyphSource {
   #count = 0;
   #canvas: OffscreenCanvas | null = null;
   #ctx: OffscreenCanvasRenderingContext2D | null = null;
+  /** The fallback font's size in pixels, by pixels per em. */
+  readonly #fallbackSizes = new Map<number, number>();
 
   constructor(scope: CanvasScope) {
     this.#scope = scope;
@@ -114,12 +121,18 @@ export class CanvasGlyphSource implements GlyphSource {
     const ctx = this.#ctx;
     if (!ctx) return null;
     ctx.clearRect(0, 0, width, height);
-    const family = reg && reg.state === "loaded" ? `"${reg.name}"` : "sans-serif";
+    const fallback = font.file === null;
+    const family = fallback
+      ? "monospace"
+      : reg && reg.state === "loaded"
+        ? `"${reg.name}"`
+        : "sans-serif";
+    const size = fallback ? this.#fallbackSize(ctx, font.ppem) : font.ppem;
     // the file's own style is drawn as it is; only a synthesised style is
     // asked of the browser
     const bold = reg && reg.state === "loaded" ? font.syntheticBold : font.bold;
     const italic = reg && reg.state === "loaded" ? font.syntheticItalic : font.italic;
-    ctx.font = `${italic ? "italic " : ""}${bold ? "bold " : ""}${font.ppem}px ${family}`;
+    ctx.font = `${italic ? "italic " : ""}${bold ? "bold " : ""}${size}px ${family}`;
     ctx.textBaseline = "alphabetic";
     ctx.fillStyle = "#000";
     ctx.fillText(String.fromCharCode(unit), pad, pad + font.ascent);
@@ -132,5 +145,27 @@ export class CanvasGlyphSource implements GlyphSource {
       if (a) any = true;
     }
     return any ? { left: -pad, top: -pad, width, height, alpha } : null;
+  }
+
+  /**
+   * The font size the fallback font is drawn at in the browser's monospace, so
+   * that a digit advances the fallback font's cell width. A digit is measured at
+   * `ppem` pixels and the size scaled by the cell width over that advance.
+   * When the measurement gives nothing usable the size is `ppem`.
+   */
+  #fallbackSize(ctx: OffscreenCanvasRenderingContext2D, ppem: number): number {
+    const known = this.#fallbackSizes.get(ppem);
+    if (known !== undefined) return known;
+    let advance = Number.NaN;
+    try {
+      ctx.font = `${ppem}px monospace`;
+      if (typeof ctx.measureText === "function") advance = ctx.measureText("0").width;
+    } catch {
+      advance = Number.NaN;
+    }
+    const size =
+      Number.isFinite(advance) && advance > 0 ? (ppem * fallbackAdvance(ppem)) / advance : ppem;
+    this.#fallbackSizes.set(ppem, size);
+    return size;
   }
 }

@@ -6,8 +6,8 @@
 // then listed by utils.getfontfamilies and used by WindowFont,
 // WindowFontInfo, WindowTextWidth and WindowText. Also: the substitution
 // rule for families the engine lacks, the browser glyph source against
-// stand-ins for OffscreenCanvas and FontFace, and a folder of the store as
-// a font store.
+// stand-ins for OffscreenCanvas and FontFace, a folder of the store as a
+// font store, and the install folder's font files loaded when a world opens.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -18,8 +18,8 @@ import { CanvasGlyphSource, type CanvasScope } from "./canvas-glyphs.ts";
 import { E, Miniwindows } from "./engine.ts";
 import { buildFnt, buildFon, tinyFixedFon, tinyPixel } from "./fon-build.test.ts";
 import { FontFile } from "./fontfile.ts";
-import { ansiUnits, FontLibrary, STAND_IN_FAMILY } from "./fonts.ts";
-import { fontFolderStore, loadShippedFonts } from "./fonts-runtime.ts";
+import { ansiUnits, FontLibrary, FALLBACK_FAMILY } from "./fonts.ts";
+import { fontFolderStore, loadShippedFonts, localFontPaths } from "./fonts-runtime.ts";
 import { OutlineGlyphSource } from "./glyphs.ts";
 import { fontFilesOf, fs } from "./node-support.test.ts";
 import { MiniwinSession } from "./session.ts";
@@ -44,11 +44,11 @@ const info = (m: Miniwindows, id: string, n: number) => m.WindowFontInfo("w", id
 test("AddFont: a bitmap font from the store, measured and drawn pixel for pixel", () => {
   const files = store({ "C:\\MUSHclient\\Tiny.fon": tinyFixedFon() });
   const m = new Miniwindows({ files, glyphs: new OutlineGlyphSource() });
-  assert.deepEqual(m.fontFamilies(), [STAND_IN_FAMILY]);
+  assert.deepEqual(m.fontFamilies(), [FALLBACK_FAMILY]);
   m.WindowCreate("w", 0, 0, 40, 20, 12, 0, 0);
-  // before: no font file at all, so the built-in stand-in, by its own name
+  // before: no font file at all, so the built-in fallback font, by its own name
   assert.equal(m.WindowFont("w", "f", "Tiny Fixed", 4), E.eOK);
-  assert.equal(info(m, "f", 21), STAND_IN_FAMILY);
+  assert.equal(info(m, "f", 21), FALLBACK_FAMILY);
 
   assert.equal(m.AddFont("C:\\MUSHclient\\Tiny.fon"), E.eOK);
   assert.deepEqual(m.fontFamilies(), ["Tiny Fixed"]);
@@ -200,7 +200,7 @@ test("utils.getfontfamilies and AddFont from the registry", () => {
     assert.deepEqual(v.array, []);
     return v.keyed.map(([k, x]) => [new TextDecoder().decode(k as Uint8Array), x]);
   };
-  assert.deepEqual(families(), [[STAND_IN_FAMILY, true]]);
+  assert.deepEqual(families(), [[FALLBACK_FAMILY, true]]);
   const add = session.registry.functions["world.AddFont"]!;
   assert.equal(add.status, "done");
   const path = new TextEncoder().encode("C:\\MUSHclient\\Tiny.fon");
@@ -275,7 +275,7 @@ test("WindowFontInfo(21) and utils.getfontfamilies agree: the face is always one
   m.WindowCreate("w", 0, 0, 10, 10, 12, 0, 0);
   for (const name of ["", "Courier", "Dina", "Tiny Sans"]) {
     m.WindowFont("w", "f", name, 9);
-    assert.ok(m.fontFamilies().includes(info(m, "f", 21) as string), `${name}: stand-in`);
+    assert.ok(m.fontFamilies().includes(info(m, "f", 21) as string), `${name}: fallback font`);
   }
   m.AddFont("C:\\a.fon");
   for (const name of ["", "Courier", "Dina", "tiny sans"]) {
@@ -288,10 +288,16 @@ test("WindowFontInfo(21) and utils.getfontfamilies agree: the face is always one
 // ------------------------------------------------------------ the browser's glyph source
 
 /** Stand-ins for the worker's OffscreenCanvas and FontFace, recording what
- * the source asks of them. `status` is what a new FontFace reports at once. */
-function fakeScope(status: "loaded" | "loading") {
+ * the source asks of them. `status` is what a new FontFace reports at once.
+ * `measure` gives the width `measureText` answers for the canvas's font
+ * (0.6 of its pixel size by default), and null leaves `measureText` out. */
+function fakeScope(
+  status: "loaded" | "loading",
+  measure: ((font: string) => number) | null = (font) => 0.6 * parseFloat(font),
+) {
   const added: string[] = [];
   const fontsSet: string[] = [];
+  const measured: string[] = [];
   let resolve: () => void = () => undefined;
   class FakeFontFace {
     status: string = status;
@@ -329,6 +335,14 @@ function fakeScope(status: "loaded" | "loading") {
           data[3] = 200; // one covered pixel
           return { data };
         },
+        ...(measure === null
+          ? {}
+          : {
+              measureText(this: { font: string }, _text: string) {
+                measured.push(this.font);
+                return { width: measure(this.font) };
+              },
+            }),
       };
     }
   }
@@ -337,7 +351,7 @@ function fakeScope(status: "loaded" | "loading") {
     FontFace: FakeFontFace,
     OffscreenCanvas: FakeCanvas,
   } as unknown as CanvasScope;
-  return { scope, added, fontsSet, finishLoading: () => resolve() };
+  return { scope, added, fontsSet, measured, finishLoading: () => resolve() };
 }
 
 const verdanaFiles = fontFilesOf("Verdana");
@@ -400,6 +414,51 @@ test("the engine gives an added TrueType file to the glyph source ahead of drawi
   assert.equal(s.added.length, 1);
 });
 
+/** The built-in fallback font as the engine gives it to a glyph source: no file. */
+const fallbackFont = (ppem: number): GlyphFont => ({
+  family: FALLBACK_FAMILY,
+  file: null,
+  faceIndex: 0,
+  bold: false,
+  italic: false,
+  syntheticBold: false,
+  syntheticItalic: false,
+  ppem,
+  ascent: Math.round(ppem * 0.9),
+  descent: Math.round(ppem * 0.3),
+});
+
+test("browser glyphs (stand-ins): the built-in fallback font in monospace, scaled to its cell", () => {
+  // A digit 9 px wide at 15 px. The fallback font's cell at 15 px is 8 px (half
+  // an em, rounded), so it is drawn at 15 * 8 / 9 px.
+  const s = fakeScope("loaded", () => 9);
+  const src = new CanvasGlyphSource(s.scope);
+  assert.ok(src.draw(fallbackFont(15), 0x41));
+  assert.ok(src.draw({ ...fallbackFont(15), bold: true, italic: true }, 0x42));
+  const size = (15 * 8) / 9;
+  assert.deepEqual(s.fontsSet, [`${size}px monospace`, `italic bold ${size}px monospace`]);
+  // At that size the digit advances exactly the cell.
+  assert.ok(Math.abs((9 * size) / 15 - 8) < 1e-9);
+  // Each size is measured once and the answer kept.
+  assert.deepEqual(s.measured, ["15px monospace"]);
+  assert.ok(src.draw(fallbackFont(20), 0x41));
+  assert.deepEqual(s.measured, ["15px monospace", "20px monospace"]);
+  assert.equal(s.fontsSet[2], `${(20 * 10) / 9}px monospace`);
+  // With a digit of 0.6 em, 20 px with a 10 px cell is drawn at 50 / 3 px.
+  const usual = fakeScope("loaded");
+  new CanvasGlyphSource(usual.scope).draw(fallbackFont(20), 0x41);
+  assert.equal(parseFloat(usual.fontsSet[0]!), (20 * 10) / 12);
+});
+
+test("browser glyphs (stand-ins): the fallback font at its own size when monospace cannot be measured", () => {
+  for (const measure of [null, () => 0, () => Number.NaN, () => -3]) {
+    const s = fakeScope("loaded", measure);
+    const src = new CanvasGlyphSource(s.scope);
+    assert.ok(src.draw(fallbackFont(20), 0x41));
+    assert.deepEqual(s.fontsSet, ["20px monospace"]);
+  }
+});
+
 // ------------------------------------------------------------ a folder as the font store
 
 test("a folder of the store as the font store: font files only, in name order, by pitch", () => {
@@ -422,4 +481,135 @@ test("a folder of the store as the font store: font files only, in name order, b
   m.WindowCreate("w", 0, 0, 10, 10, 12, 0, 0);
   m.WindowFont("w", "f", "Courier New", 9);
   assert.equal(info(m, "f", 21), "Tiny Fixed");
+});
+
+// ------------------------------------------------------------ the install folder's font files
+
+/** A proportional bitmap family of this name. */
+const sansNamed = (family: string) =>
+  buildFon([
+    buildFnt({
+      family,
+      height: 7,
+      ascent: 6,
+      internalLeading: 1,
+      fixed: false,
+      width: (c) => 2 + (c % 3),
+      pixel: (c, x, y) => (c + x + y) % 2 === 0,
+    }),
+  ]);
+
+test("the install folder's font files: chosen by extension with case ignored, in name order", () => {
+  const names = [
+    "g.fot",
+    "b.TTF",
+    "readme.txt",
+    "A.fon",
+    "c.Fnt",
+    "MUSHclient.exe",
+    "e.OTF",
+    "d.otc",
+    "f.ttc",
+    "old.fon.bak",
+    "fon",
+    "h.otf",
+  ];
+  assert.deepEqual(localFontPaths("C:\\MUSHclient\\", names), [
+    "C:\\MUSHclient\\A.fon",
+    "C:\\MUSHclient\\b.TTF",
+    "C:\\MUSHclient\\c.Fnt",
+    "C:\\MUSHclient\\d.otc",
+    "C:\\MUSHclient\\e.OTF",
+    "C:\\MUSHclient\\f.ttc",
+    "C:\\MUSHclient\\g.fot",
+    "C:\\MUSHclient\\h.otf",
+  ]);
+  assert.deepEqual(localFontPaths("C:\\MUSHclient", ["b.fon", "C.fon", "a.FON"]), [
+    "C:\\MUSHclient\\a.FON",
+    "C:\\MUSHclient\\b.fon",
+    "C:\\MUSHclient\\C.fon",
+  ]);
+});
+
+/** A world's miniwindows whose install folder holds these files, with what was reported. */
+function openedWith(installed: Record<string, Uint8Array>, local: Record<string, Uint8Array>) {
+  // Relative paths start at the install folder.
+  const fullPath = (p: string) => (/^[a-z]:/i.test(p) ? p : `C:\\MUSHclient\\${p}`);
+  const base = store({ ...installed, ...local });
+  const files = { ...base, read: (p: string) => base.read(fullPath(p)), fullPath };
+  const failed: string[] = [];
+  const session = new MiniwinSession({
+    page: { surface: () => undefined, effect: () => undefined },
+    scripts: {} as MiniwinScripts,
+    files,
+    fonts: {
+      list: () => Object.keys(installed).map((path) => ({ path, role: "fixed" as const })),
+      read: (p) => files.read(p),
+    },
+    localFonts: { list: () => Object.keys(local), read: (p) => files.read(p) },
+    localFontFailed: (p) => failed.push(p),
+  });
+  return { m: session.engine, files, failed };
+}
+
+test("the install folder's font files: loaded when the world opens, after the installed fonts, as no default", () => {
+  const junk = Uint8Array.from([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+  const { m, failed } = openedWith(
+    { "C:\\Windows\\Fonts\\tiny.fon": tinyFixedFon() },
+    {
+      "C:\\MUSHclient\\a.fon": sansNamed("Zz Sans"),
+      "C:\\MUSHclient\\b.ttf": junk,
+      "C:\\MUSHclient\\c.fon": sansNamed("Aa Sans"),
+    },
+  );
+  assert.deepEqual(m.fontFamilies(), ["Tiny Fixed", "Zz Sans", "Aa Sans"]);
+  // The file that is not a font is left out and reported once.
+  assert.deepEqual(failed, ["C:\\MUSHclient\\b.ttf"]);
+  m.WindowCreate("w", 0, 0, 40, 20, 12, 0, 0);
+  assert.equal(m.WindowFont("w", "z", "Zz Sans", 5), E.eOK);
+  assert.equal(info(m, "z", 21), "Zz Sans");
+  // Neither is a proportional default: a missing proportional font gets the
+  // first proportional family by name, not the first file loaded.
+  assert.equal(m.WindowFont("w", "p", "No Such Font", 5), E.eOK);
+  assert.equal(info(m, "p", 21), "Aa Sans");
+  // The installed font is still the fixed-pitch default.
+  assert.equal(m.WindowFont("w", "f", "Courier New", 5), E.eOK);
+  assert.equal(info(m, "f", 21), "Tiny Fixed");
+});
+
+test("the install folder's font files: a later AddFont of one is eOK and adds nothing more", () => {
+  const { m, files } = openedWith({}, { "C:\\MUSHclient\\Tiny.fon": tinyFixedFon() });
+  m.WindowCreate("w", 0, 0, 40, 20, 12, 0, 0);
+  const numbers = (id: string) => Array.from({ length: 21 }, (_, n) => info(m, id, n + 1));
+  assert.equal(m.WindowFont("w", "f", "Tiny Fixed", 4), E.eOK);
+  const before = numbers("f");
+  assert.equal(before[20], "Tiny Fixed");
+  let adds = 0;
+  const addFont = m.addFont.bind(m);
+  m.addFont = (bytes) => (adds++, addFont(bytes));
+  // GetInfo (76) does not report a file only loaded when the world opened.
+  assert.equal(m.firstAddedFont(), "");
+  assert.equal(m.AddFont("c:\\mushclient\\TINY.FON"), E.eOK);
+  assert.equal(adds, 0);
+  assert.equal(m.firstAddedFont(), "c:\\mushclient\\TINY.FON");
+  // A relative path to the same file is the same.
+  assert.equal(m.AddFont("Tiny.fon"), E.eOK);
+  assert.equal(adds, 0);
+  assert.deepEqual(m.fontFamilies(), ["Tiny Fixed"]);
+  assert.equal(m.WindowFont("w", "g", "Tiny Fixed", 4), E.eOK);
+  assert.deepEqual(numbers("g"), before);
+  // Any other file is added and its faces loaded.
+  files.set("C:\\MUSHclient\\fonts\\sans.fon", tinySans());
+  assert.equal(m.AddFont("C:\\MUSHclient\\fonts\\sans.fon"), E.eOK);
+  assert.equal(adds, 1);
+  assert.deepEqual(m.fontFamilies(), ["Tiny Fixed", "Tiny Sans"]);
+});
+
+test("the install folder's font files: one that did not load is added by AddFont as any other", () => {
+  const { m, files, failed } = openedWith({}, { "C:\\MUSHclient\\Late.fon": new Uint8Array(4) });
+  assert.deepEqual(failed, ["C:\\MUSHclient\\Late.fon"]);
+  assert.equal(m.AddFont("C:\\MUSHclient\\Late.fon"), E.eFileNotFound);
+  files.set("C:\\MUSHclient\\Late.fon", tinyFixedFon());
+  assert.equal(m.AddFont("C:\\MUSHclient\\Late.fon"), E.eOK);
+  assert.deepEqual(m.fontFamilies(), ["Tiny Fixed"]);
 });

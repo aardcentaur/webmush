@@ -33,7 +33,7 @@ test("text: Windows-1252 for ANSI; MUSHclient's UTF-8 check", () => {
   assert.equal(utf8Units(Uint8Array.from([0xe2, 0x94])), null); // cut short
 });
 
-test("a library with no files still makes a font (built-in stand-in)", () => {
+test("a library with no files still makes a font (built-in fallback font)", () => {
   const f = new FontLibrary().create({
     name: "Nothing",
     size: 10,

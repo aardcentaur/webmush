@@ -20,7 +20,7 @@
 //  3. the defaults of that kind, in the order set (the shipped fonts);
 //  4. any family present of that kind (TrueType before bitmap, then by
 //     name, case ignored), then any family present at all, in the same order;
-//  5. the built-in stand-in, when no font file at all is present.
+//  5. the built-in fallback font, when no font file at all is present.
 // A request asks for fixed pitch when its pitch and family say so, or when
 // it names a family that is fixed pitch on Windows (FIXED_PITCH_FAMILIES).
 // The plugin is told the substitute's name (WindowFontInfo 21) and numbers.
@@ -127,9 +127,9 @@ export const FIXED_PITCH_FAMILIES: readonly string[] = [
   "dina",
 ];
 
-/** The name the built-in stand-in goes by (WindowFontInfo 21, and
+/** The name the built-in fallback font goes by (WindowFontInfo 21, and
  * utils.getfontfamilies when the engine has no font file at all). */
-export const STAND_IN_FAMILY = "WebMUSH Stand-in";
+export const FALLBACK_FAMILY = "Browser Monospace";
 
 /**
  * MUSHclient's rule (miniwindow.cpp CMiniWindow::Font):
@@ -220,7 +220,7 @@ export interface Font {
   /** GDI slants (italic asked, the file is not italic): no width change. */
   readonly syntheticItalic: boolean;
   /** The TrueType file, or null for a bitmap font and for the built-in
-   * stand-in. */
+   * fallback font. */
   readonly file: FontFile | null;
   /** For a bitmap font: a character's pixels, exactly as GDI draws them
    * (scaled, emboldened and slanted as GDI synthesises them). The glyph
@@ -307,6 +307,11 @@ function fileFont(file: FontFile, req: FontRequest, face: string, substitute: bo
   };
 }
 
+/** The built-in fallback font's advance for every character at a size, half an em. */
+export function fallbackAdvance(ppem: number): number {
+  return Math.max(1, Math.round(ppem / 2));
+}
+
 /** When no font file exists at all, a font must still be made (WindowFont
  * never fails for a missing name on Windows). These numbers are not
  * Windows': a box of em x 1.2 with half-em advances. */
@@ -315,9 +320,9 @@ function builtInFont(req: FontRequest): Font {
   const ppem = lf < 0 ? -lf : lf === 0 ? 20 : Math.max(1, Math.round(lf / 1.2));
   const ascent = Math.round(ppem * 0.9),
     descent = Math.round(ppem * 0.3);
-  const w = Math.max(1, Math.round(ppem / 2));
+  const w = fallbackAdvance(ppem);
   return {
-    face: STAND_IN_FAMILY,
+    face: FALLBACK_FAMILY,
     substitute: true,
     ppem,
     metrics: {
