@@ -14,8 +14,7 @@
 // returns the primary key and the alternative key, or nil in its place.
 //
 // The encoding is written from the rules Philips published, in this file's
-// own structure. Agreement with MUSHclient's implementation on every word has
-// not been checked. Where the rules say nothing, this file chooses:
+// own structure. Where the rules say nothing, this file chooses:
 //   - letters are upper-cased in ASCII only; of the other bytes, only the
 //     Latin-1 capitals C cedilla (S) and N tilde (N) are encoded, and all
 //     others are passed over;

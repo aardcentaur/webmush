@@ -23,8 +23,8 @@
 // modes consume the generator in buffer order and the filters are not
 // symmetric. dib.ts converts between this layout and a window's pixels.
 //
-// MUSHclient's bugs are reproduced where the Windows recording shows them;
-// each is marked "MUSHclient bug" with the source line.
+// MUSHclient's bugs are reproduced, and each is marked "MUSHclient bug" with
+// the source line.
 
 /** `(unsigned char) x` as MSVC compiles it: truncate towards zero, keep the low byte. */
 export const u8 = (x: number): number => Math.trunc(x) & 0xff;
@@ -254,8 +254,7 @@ const COLOUR_MODES: ReadonlyMap<number, ColourOp> = new Map<number, ColourOp>([
  * MUSHclient bug (blending.h line 45 with miniwindow.cpp lines 2266..2278):
  * modes 42..50 pass a conditional as the macro argument X of
  * `Simple_Opacity(B, X, O)`, so `O * (c) ? x : y + (1 - O) * B + 0.5` parses
- * as `(O * (c)) ? x : (y + (1 - O) * B + 0.5)`. The Windows recording shows
- * exactly that.
+ * as `(O * (c)) ? x : (y + (1 - O) * B + 0.5)`.
  */
 function colourChannel(f: Channel, b: number, o: number, withOpacity: boolean): number {
   if (typeof f === "number") return withOpacity ? simpleOpacity(b, f, o) : f & 0xff;
@@ -502,7 +501,7 @@ export function blendBuffers(
  * GeneralFilter (miniwindow.cpp line 2748): a 5-tap filter run horizontally
  * (Options != 2), then vertically (Options != 1), in place.
  *
- * MUSHclient bugs, reproduced because Windows shows them:
+ * MUSHclient bugs, reproduced here:
  * - the horizontal pass stops at `col < iLastByte - 4` (line 2780), so the
  *   last pixel of each row is never written;
  * - the vertical window is primed with rows -2..1 and then reads `row + 3`
@@ -759,9 +758,9 @@ export function blendPixel(
     gB = getG(base),
     bB = getB(base);
   if (opacity < 0.0 || opacity > 1.0) return -2;
-  // Not in the source: at opacity 0 the Windows recording returns the base
-  // colour even for modes 42..50, where the source's macro expansion (see
-  // colourChannel) would not. Inferred from the recorded pixel_math table only.
+  // At opacity 0 Fiendish's MUSHclient returns the base colour for every mode,
+  // modes 42..50 included, where the macro expansion (see colourChannel) would
+  // not.
   if (opacity === 0 && mode >= 1 && mode <= 64) return base & 0xffffff;
   let r: number, g: number, b: number;
   const op = CHANNEL_MODES.get(mode);

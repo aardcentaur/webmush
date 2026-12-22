@@ -65,7 +65,7 @@ test("without the page's facts the output view's selectors are not answered", as
   }
 });
 
-test("GetInfo 265 to 268: the Windows version the Aardwolf build was told on Windows 10", async () => {
+test("GetInfo 265 to 268: the Windows version Windows 10 tells MUSHclient", async () => {
   const w = await testWorld();
   assert.deepEqual(
     w.lua(null, `return GetInfo (265), GetInfo (266), GetInfo (267), GetInfo (268)`),
@@ -95,7 +95,7 @@ test("GetSystemMetrics: the screen from the page's facts, 0 for anything else", 
 
 test("GetDeviceCaps: fixed display facts, the screen from the page's facts, 0 otherwise", async () => {
   const { w } = await worldWithPage(PAGE);
-  // as recorded on Windows for a 3840 by 2160 screen at 150 per cent
+  // as Windows answers for a 3840 by 2160 screen at 150 per cent
   assert.deepEqual(
     w.lua(
       null,

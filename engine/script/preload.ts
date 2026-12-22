@@ -122,10 +122,10 @@ export const DEFAULT_PROGRAM_FOLDER = "C:\\MUSHclient\\";
  * The module search paths a MUSHclient state starts with. MUSHclient opens
  * Lua's libraries with `luaL_openlibs` and never sets `package.path` itself,
  * so a state has the Lua build's Windows default, in which `!` stands for
- * the program's folder (without its trailing backslash). The build the
- * Aardwolf package ships, recorded on Windows, has `.\?.lua;!\lua\?.lua;
- * !\lua\?\init.lua;` and `.\?.dll;!\?.dll;!\loadall.dll`; WebMUSH follows that
- * build. No `LUA_PATH` or `LUA_CPATH` environment variable exists in a page.
+ * the program's folder (without its trailing backslash). LuaJIT's defaults
+ * on Windows are `.\?.lua;!\lua\?.lua;!\lua\?\init.lua;` and
+ * `.\?.dll;!\?.dll;!\loadall.dll`, and WebMUSH uses those. No
+ * `LUA_PATH` or `LUA_CPATH` environment variable exists in a page.
  */
 export function packagePaths(program: string): { path: string; cpath: string } {
   const exe = program.endsWith("\\") || program.endsWith("/") ? program.slice(0, -1) : program;

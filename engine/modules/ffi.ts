@@ -9,8 +9,8 @@
 // given at run time) and pointers to them, with the integer conversions
 // LuaJIT applies when a value is stored, pointer arithmetic, and a pointer
 // made from a Lua string that reads its bytes as little-endian values (the
-// answers are those of a 32-bit little-endian Windows build, the build the
-// recorded MUSHclient is). Structures, declarations, calls into native
+// answers are those of a 32-bit little-endian Windows build, which MUSHclient
+// is). Structures, declarations, calls into native
 // libraries, callbacks, metatypes and 64-bit types raise the named error a
 // missing function raises, so a plugin that needs them is counted.
 //

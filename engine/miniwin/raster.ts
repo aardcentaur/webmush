@@ -3,10 +3,9 @@
 // Portions ported from MUSHclient, Copyright Nick Gammon.
 
 // The software rasteriser: pixels, and the shapes Windows GDI draws without
-// antialiasing, written to rules worked out from 199 scenes
-// recorded in MUSHclient on Windows.
+// antialiasing.
 //
-// Conventions (each found in the recorded pixels):
+// Conventions, which are GDI's:
 //  * pixel (x, y) is the integer point (x, y); rectangles exclude their right
 //    and bottom edges;
 //  * cosmetic (one-pixel) pens step along the major axis, leave out each
@@ -30,7 +29,7 @@ const SYSTEM_PALETTE: readonly number[] = [
  * A COLORREF as GDI interprets it on a 24-bit surface: 0x00bbggrr and
  * 0x02bbggrr (PALETTERGB) are the colour; 0x01iiiiii (PALETTEINDEX) picks an
  * entry of the default palette (beyond it, black); anything else, such as -1
- * (CLR_INVALID), comes out black in the recording.
+ * (CLR_INVALID), comes out black.
  */
 export function colorref(c: number): Colorref {
   if (!Number.isFinite(c)) return 0;
@@ -87,8 +86,7 @@ export type Point = readonly [x: number, y: number];
 // --------------------------------------------------------------------------
 
 /** Hatch brush cells (one byte per row, most significant bit on the left).
- * On Windows 10 the horizontal line is on row 3 and the vertical on column 4
- * (recorded: polygon_hatched, circle_brush_styles_a/b). */
+ * On Windows 10 the horizontal line is on row 3 and the vertical on column 4. */
 export const HATCH_ROWS: ReadonlyMap<number, readonly number[]> = new Map([
   [2, [0x00, 0x00, 0x00, 0xff, 0x00, 0x00, 0x00, 0x00]], // HS_HORIZONTAL
   [3, [0x08, 0x08, 0x08, 0x08, 0x08, 0x08, 0x08, 0x08]], // HS_VERTICAL
@@ -169,8 +167,7 @@ function stepsInside(start: number, step: number, size: number): [number, number
   return step > 0 ? [-start, size - start] : [start - size + 1, start + 1];
 }
 
-/** Dash patterns of cosmetic pens, in pixels on and off (recorded:
- * line_styles, circle_pen_styles). */
+/** Dash patterns of cosmetic pens, in pixels on and off. */
 export const DASHES: ReadonlyMap<number, readonly number[]> = new Map([
   [1, [18, 6]], // PS_DASH
   [2, [3, 3]], // PS_DOT
@@ -360,11 +357,9 @@ export type Join = "round" | "bevel" | "miter";
  * A geometric (wide) pen's stroke of a polyline, added to a mask: one
  * rectangle per segment, plus caps and joins.
  *
- * Inexact: Windows' round caps for small widths are
- * smaller than a circle and even widths sit half a pixel off; this fills the
- * exact geometric outline by pixel centres (scenes line_widths,
- * polygon_thick_joins, circle_pen_geometric, circle_inside_frame: within one
- * pixel, not exact).
+ * This approximates what GDI draws. It fills the exact geometric outline by
+ * pixel centres, where GDI's round caps for small widths are smaller than a
+ * circle and its even widths sit half a pixel off.
  */
 export function wideStroke(
   mask: Mask,
@@ -459,9 +454,9 @@ export function wideStroke(
  * gap one width longer. On a closed figure, a dash that ends the outline
  * joins the dash that began it.
  *
- * As inexact as wideStroke. Dashes are cut at their exact length, where
- * Windows cuts at whole pixels. Stretches too far from the mask to mark it
- * are skipped a whole pattern at a time.
+ * This approximates GDI as wideStroke does. Dashes are cut at their exact
+ * length, where Windows cuts at whole pixels. Stretches too far from the mask
+ * to mark it are skipped a whole pattern at a time.
  */
 export function dashedWideStroke(
   mask: Mask,
@@ -584,9 +579,8 @@ export function dashedWideStroke(
  * an integer midpoint walk in the style of Alois Zingl's published
  * rasterising algorithm.
  *
- * Inexact: Windows' outline differs from this one by
- * single pixels at some steps between runs (32 of 520 outline pixels on a
- * 26x20 ellipse; 18x26 matches exactly).
+ * This approximates the outline GDI draws, which can differ from it by single
+ * pixels at some steps between runs.
  */
 export function ellipseQuadrant(width: number, height: number): Point[] {
   const a = width - 1,
@@ -620,9 +614,7 @@ export function ellipseQuadrant(width: number, height: number): Point[] {
  * Cubic Bezier runs flattened into integer points (every third point after
  * the first ends a run).
  *
- * Inexact: Windows flattens differently (scenes
- * bezier_basic and bezier_invalid are within one pixel, up to 70 pixels not
- * exact).
+ * This approximates GDI, which flattens a curve differently.
  */
 export function bezierPoints(pts: readonly Point[]): Point[] {
   const out: Point[] = [[pts[0]![0], pts[0]![1]]];

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 // A missing function exists, raises a Lua error that
-// names it, and is counted; a stub returns its recorded value and is logged
+// names it, and is counted; a stub returns its fixed value and is logged
 // the first time.
 
 import assert from "node:assert/strict";
@@ -41,7 +41,7 @@ test("a missing function exists, raises the named error, and is counted", async 
   assert.equal(binding.status("world.WindowShow"), "missing");
 });
 
-test("a function only the Aardwolf build has is absent unless built, and never counted", async () => {
+test("a function only Fiendish's MUSHclient has is absent unless built, and never counted", async () => {
   // With no registries, the two that only the static registry builds read as nil in every
   // place a script can look. RestoreAccelerator and the six command-window functions are
   // built per session, so they are present, and they raise here with no session registry.
@@ -70,7 +70,7 @@ for _, n in ipairs(${list}) do
     found[#found + 1] = n
   end
 end
--- an existence test as a plugin written for both builds writes it
+-- an existence test as a plugin written for both clients writes it
 local on = true
 for _, n in ipairs { "GetCommandWindowDesiredHeight", "SetCommandWindowWidth",
   "SetCommandWindowAutoResizeSuppressed", "GetCommandCursorPosition",
@@ -141,7 +141,7 @@ return table.concat (found, " "), layout, BufferedRepaint == nil, type (RestoreA
   assert.equal(withOne.binding.absent.has("world.SetBufferedRepaintPaused"), false);
 });
 
-test("a stub returns its recorded value and is logged the first time", async () => {
+test("a stub returns its fixed value and is logged the first time", async () => {
   const { host, binding, log } = await boundHost();
   const s = host.createState("world");
   assert.deepEqual(

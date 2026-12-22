@@ -182,7 +182,7 @@ test("MtSrand and MtRand: MUSHclient's Mersenne Twister", async () => {
     null,
     `MtSrand (42); local t = {}; for i = 1, 5 do t[i] = MtRand () end; return unpack (t)`,
   );
-  // the sequence MUSHclient gave on Windows for seed 42
+  // MUSHclient's sequence for seed 42
   assert.deepEqual(
     vals,
     [

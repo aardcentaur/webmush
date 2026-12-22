@@ -50,7 +50,7 @@ export function dibSection(
 }
 
 /** A device-dependent 32-bit bitmap, as WindowImageFromWindow makes
- * (WindowImageInfo(4) is width x 4, recorded in image_from_window). */
+ * (WindowImageInfo(4) is width x 4). */
 export function deviceBitmap(width: number, height: number, rgb: Uint32Array): Bitmap {
   return { width, height, bpp: 32, rgb, alpha: null, bits: null, widthBytes: width * 4 };
 }
@@ -58,9 +58,9 @@ export function deviceBitmap(width: number, height: number, rgb: Uint32Array): B
 /**
  * WindowCreateImage's 8x8 one-bit image. MUSHclient builds
  * `WORD wBits[8] = { Row8, ..., Row1 }` (miniwindow.cpp line 1974) and
- * CreateBitmap reads rows top-down, so Row8 is the TOP row (the recording
- * agrees, image_create_mono), whatever MUSHclient's comment says. Each row's
- * low byte is used, most significant bit on the left.
+ * CreateBitmap reads rows top-down, so Row8 is the TOP row, whatever
+ * MUSHclient's comment says. Each row's low byte is used, most significant
+ * bit on the left.
  */
 export function monoImage(rowsTopDown: readonly number[]): Bitmap {
   const bits = new Uint8Array(64);

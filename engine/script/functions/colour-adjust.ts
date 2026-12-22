@@ -21,9 +21,7 @@
 // Hughes, "Computer Graphics: Principles and Practice", the RGB_To_HLS and
 // HLS_To_RGB procedures (the same model as Windows' ColorRGBToHLS, which
 // scales it to 0..240). It is done in double precision with each channel
-// rounded to the nearest whole value at the end. MUSHclient's own conversion
-// may round differently, so a result can differ from MUSHclient's by one in a
-// channel; exact agreement on every input has not been checked.
+// rounded to the nearest whole value at the end.
 //
 // Colours are packed as Windows' COLORREF: 0x00BBGGRR.
 

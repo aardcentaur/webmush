@@ -4,7 +4,7 @@
 // The miniwindow world functions from Lua: the real module, the real
 // world-function binding (engine/script) with the miniwindow registry
 // (engine/miniwin/registry.ts), every function called at least once with
-// its return code; argument errors as recorded on Windows; the calling
+// its return code; argument errors as MUSHclient gives them; the calling
 // plugin recorded; a hotspot callback run in the plugin's own state;
 // WindowMenu's request and answers; Repaint sending at once.
 //
@@ -113,7 +113,7 @@ test("every miniwindow function the registry names has a signature", () => {
   );
 });
 
-test('WindowCreate("x") reports argument 8, as recorded on Windows', async () => {
+test('WindowCreate("x") reports argument 8, as MUSHclient does', async () => {
   const w = await world();
   const r = w.run("world", `WindowCreate("x")`);
   assert.equal(r.kind, "error");

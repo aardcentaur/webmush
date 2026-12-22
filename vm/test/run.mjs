@@ -11,7 +11,7 @@
 //   smoke    a smoke test per library
 //   hashes   utils.md5 and utils.sha256 against the standards' test vectors
 //            and digests of this machine's md5 and shasum
-//   bc       the bc library: its functions, recorded cases, the digits
+//   bc       the bc library: its functions, MUSHclient's results, the digits
 //            setting shared by states, math.random untouched by bc, running
 //            out of memory, the bc objects in the module's linker map
 //   random   math.random: seeded from the clock once per instance,

@@ -516,10 +516,10 @@ export interface VmHost {
   /**
    * Decodes a BMP, PNG or TGA image with the module's copy of Fiendish's
    * MUSHclient image loader, as its LoadImageMemory does. The image format is
-   * determined by its first few bytes, whereas MUSHclient goes by the file
-   * extension and reads only PNG from memory. `swapAlpha` moves the fourth
-   * byte of each 32-bit pixel to the front, as WindowLoadImageMemory's fourth
-   * argument does.
+   * determined by its first few bytes, whereas Nick Gammon's MUSHclient goes
+   * by the file extension and reads only PNG from memory. `swapAlpha` moves the
+   * fourth byte of each 32-bit pixel to the front, as WindowLoadImageMemory's
+   * fourth argument does.
    */
   decodeImage(image: Uint8Array, swapAlpha: boolean): ImageResult;
 

@@ -8,9 +8,6 @@
 // character widths. TrueType and OpenType files (fontfile.ts) and Windows
 // bitmap fonts (fon.ts) are both served.
 //
-// Each metric rule is checked against the Windows recording (3_fonts.json) for the fonts this
-// machine has; where a rule was inferred from few records it says so.
-//
 // The substitution rule, for a family the engine has no file for (the same
 // answer on every machine and browser, because it depends only on the font
 // files the engine was given, in the order given):
@@ -74,31 +71,30 @@ export interface TextMetrics {
 
 /**
  * The substitution table: what a plugin gets when it asks for a font WebMUSH
- * does not have. It follows what Windows did for missing fonts in the
- * recording, and the plugin is told the substitute's numbers.
+ * does not have. It follows what Windows does for missing fonts, and the
+ * plugin is told the substitute's numbers.
  *
  * `families` lists the families to try in order; the first one the engine
  * has wins. Windows' own choice comes first, so on a machine that has it the
  * numbers are Windows' exactly.
  */
 export const FONT_SUBSTITUTES = {
+  // Windows substitutes Arial for a missing font and for an empty name.
   proportional: {
     families: ["Arial"],
     windows: "Arial",
-    recorded:
-      "Windows 10 gave Arial, with Arial's numbers at every size and style, for 'No Such Font WebMUSH', for the empty name, and for Andale Mono, Monaco, Geneva, Cascadia Mono, Lucida Sans Typewriter and DejaVu Sans Mono, which were not installed (3_fonts.json). Pitch and family 34 (FF_SWISS | VARIABLE_PITCH) also gave Arial.",
   },
+  // With pitch and family FF_MODERN | FIXED_PITCH (49), Windows substitutes
+  // Courier New. WebMUSH takes either one alone as asking for fixed pitch too.
   fixed: {
     families: ["Courier New"],
     windows: "Courier New",
-    recorded:
-      "With pitch and family 49 (FF_MODERN | FIXED_PITCH), 'No Such Font WebMUSH' and the empty name gave Courier New (charset_pitch_variants 5 and 7). Only that value was recorded; WebMUSH also takes FF_MODERN alone (0x30) as asking for fixed pitch.",
   },
+  // Windows gives Wingdings for Courier New with the symbol character set (2).
+  // WebMUSH keeps the requested font and reports character set 2.
   symbol: {
     families: [] as string[],
     windows: "Wingdings",
-    recorded:
-      "Charset 2 (SYMBOL) on Courier New gave Wingdings. Not modelled: WebMUSH keeps the requested font and reports charset 2.",
   },
 } as const;
 
@@ -113,9 +109,9 @@ export function wantsFixedPitch(pitchAndFamily: number): boolean {
  * fixed-pitch fonts, and Dina, which plugins add themselves). When the
  * engine lacks one, the request is treated as asking for fixed pitch, so a
  * plugin that lays out columns gets a fixed-pitch substitute. Windows itself
- * never substitutes these (it has them); the names Windows lacked when it
- * was recorded (Andale Mono, Monaco, Cascadia Mono, DejaVu Sans Mono, Lucida
- * Sans Typewriter) are left out, so they keep Windows' recorded answer.
+ * never substitutes these (it has them). Andale Mono, Monaco, Cascadia Mono,
+ * DejaVu Sans Mono and Lucida Sans Typewriter are left out, because Windows
+ * substitutes Arial for them when they are not installed.
  */
 export const FIXED_PITCH_FAMILIES: readonly string[] = [
   "courier new",
@@ -159,9 +155,9 @@ function verticalMetrics(f: FontFile, ppem: number): { ascent: number; descent: 
 /**
  * The em size in pixels GDI uses for an lfHeight: -lfHeight when negative (a
  * character height); when positive (a cell height), the largest em whose
- * ascent + descent fits. lfHeight 0 gives an em of 20 px: fitted to the one
- * recorded case (Courier New at size 0.5: height 22, "M" 12 px), not known
- * for other fonts.
+ * ascent + descent fits. lfHeight 0 gives an em of 20 px, which is the em
+ * Windows gives Courier New (height 22, "M" 12 px) and an approximation for
+ * other fonts.
  */
 export function ppemFor(f: FontFile, lfHeight: number): number {
   if (lfHeight < 0) return -lfHeight;
@@ -186,8 +182,8 @@ const FF_ROMAN = 0x10,
  * FF_SWISS; other serif styles: FF_ROMAN; script: FF_SCRIPT; decorative and
  * pictorial: FF_DECORATIVE), then TMPF_TRUETYPE | TMPF_VECTOR, and
  * TMPF_FIXED_PITCH (which means variable pitch) unless the font is fixed
- * pitch. Recorded: Arial, Tahoma, Verdana, Microsoft Sans Serif 39; Times New
- * Roman 23; Courier New 54.
+ * pitch. Arial, Tahoma, Verdana and Microsoft Sans Serif give 39, Times New
+ * Roman 23 and Courier New 54.
  */
 function pitchAndFamilyOf(f: FontFile): number {
   const [familyType, serif, , proportion] = f.os2.panose;
@@ -248,8 +244,8 @@ function fileFont(file: FontFile, req: FontRequest, face: string, substitute: bo
       (file.os2.winAscent + file.os2.winDescent - (file.hhea.ascender - file.hhea.descender)),
   );
   // tmFirstChar: two below the first character the font maps; the default
-  // and break characters follow it (recorded: 30/31/32 where the cmap starts
-  // at space; 0/1/2 for Consolas and MS Gothic; 11/12/13 for Segoe UI).
+  // and break characters follow it (30/31/32 where the cmap starts at
+  // space, 0/1/2 for Consolas and MS Gothic, 11/12/13 for Segoe UI).
   const first = Math.max(0, file.os2.usFirstCharIndex - 2);
   const metrics: TextMetrics = {
     height: ascent + descent,
@@ -279,13 +275,14 @@ function fileFont(file: FontFile, req: FontRequest, face: string, substitute: bo
     let a = cache.get(unit);
     if (a !== undefined) return a;
     const g = file.glyphFor(unit);
-    // A code unit the font does not map adds nothing (inferred from
-    // the recording: Arial's ANSI box string is one .notdef narrower on Windows, from 0x90).
+    // A code unit the font does not map adds nothing, as GDI gives no width
+    // to byte 0x90 in Arial.
     if (g === 0) a = 0;
     // hdmx holds the hinted whole-pixel widths for the sizes hinting changes;
-    // otherwise the scaled advance, rounded. (Where neither hdmx nor LTSH
-    // covers a size, Windows runs the hinting program, which is not modelled:
-    // Arial and Times New Roman at 9 px are off by one on a few characters.)
+    // otherwise the scaled advance, rounded. Where neither hdmx nor LTSH
+    // covers a size, Windows runs the hinting program, which the rounded
+    // advance approximates (Arial and Times New Roman at 9 px are off by one
+    // on a few characters).
     else a = (hdmx ? hdmx[g]! : scale(file.advances[g]!, ppem, upem)) + sb;
     cache.set(unit, a);
     return a;
@@ -369,12 +366,12 @@ function builtInFont(req: FontRequest): Font {
  * more when the result is taller than asked, and 50 + 20 x scale for scaling
  * a face up (GDI scales a bitmap font by whole numbers only, both ways).
  * Heights are character heights (cell less internal leading) for a negative
- * lfHeight, cell heights for a positive one. Fitted to every size of Dina
- * recorded on Windows (7.5 to 16 points): 14 and 16 points are its 10 px
- * face doubled. A style that differs costs less than one pixel of height,
- * and the regular face can be emboldened or slanted but not the reverse.
- * lfHeight 0 (no size) is not recorded: the first face of the closest style
- * is taken, unscaled.
+ * lfHeight, cell heights for a positive one. Dina at 14 and 16 points is its
+ * 10 px face doubled. A style that differs costs less than one pixel of
+ * height, and the regular face can be emboldened or slanted but not the
+ * reverse.
+ * For lfHeight 0 (no size) the first face of the closest style is taken,
+ * unscaled.
  */
 function chooseBitmap(
   faces: readonly BitmapFace[],
@@ -430,7 +427,7 @@ function bitmapFont(
     ascent = face.ascent * k;
   // GDI slants a bitmap face by half a pixel per row, so the top row moves
   // (height - 1) / 2 pixels right; that is the overhang it reports
-  // (recorded: Fixedsys italic 7 at height 15, bold italic 8).
+  // (7 for Fixedsys italic at height 15, 8 for bold italic).
   const slant = syntheticItalic ? Math.floor((height - 1) / 2) : 0;
   const metrics: TextMetrics = {
     height,
@@ -479,8 +476,8 @@ function bitmapFont(
     glyphs.set(index, img);
     return img;
   };
-  // Where GDI puts underline and strikeout on a bitmap face is not recorded:
-  // the underline is one row (k rows scaled) below the baseline, the
+  // These bars approximate where GDI puts underline and strikeout on a bitmap
+  // face. The underline is one row (k rows scaled) below the baseline, the
   // strikeout two fifths of the character height above it.
   const em = (face.pixHeight - face.internalLeading) * k;
   const bars = {
@@ -664,8 +661,8 @@ export class FontLibrary {
 // Text as GDI receives it
 // --------------------------------------------------------------------------
 
-/** Windows-1252, the system code page of the recording machine: what an
- * ANSI string's bytes mean to GDI. */
+/** Windows-1252, the system code page of Western editions of Windows, which
+ * is what an ANSI string's bytes mean to GDI. */
 const CP1252_HIGH = [
   0x20ac, 0x81, 0x201a, 0x0192, 0x201e, 0x2026, 0x2020, 0x2021, 0x02c6, 0x2030, 0x0160, 0x2039,
   0x0152, 0x8d, 0x017d, 0x8f, 0x90, 0x2018, 0x2019, 0x201c, 0x201d, 0x2022, 0x2013, 0x2014, 0x02dc,

@@ -5,10 +5,8 @@
 // without "b".
 //
 // On write every LF becomes CR LF; a CR is written as it is. On read CR LF
-// becomes LF, a CR not followed by LF stays, and Ctrl-Z (0x1A) ends the file
-// (recorded: text_mode_write, text_mode_read and ctrl_z rows of
-// windows-oracle/analysis/compare-files.json). Positions are always byte
-// offsets in the file.
+// becomes LF, a CR not followed by LF stays, and Ctrl-Z (0x1A) ends the
+// file. Positions are always byte offsets in the file.
 
 export const CR = 0x0d;
 export const LF = 0x0a;

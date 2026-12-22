@@ -206,8 +206,8 @@ mkdir -p "$OBJ" "$BUILD/probe" "$DIST"
 # original (legacy) encoding for setjmp/longjmp, which work in every browser
 # engine and keep nesting depth about twice that of JavaScript emulation.
 CFLAGS=(-O2 -w -fwasm-exceptions -sSUPPORT_LONGJMP=wasm -sWASM_LEGACY_EXCEPTIONS=1)
-# Build setting: C++ files are compiled as C++14 which appears to be the
-# effective default in Fiendish's MUSHclient fork.
+# Build setting: C++ files are compiled as C++14. MUSHclient's project sets no
+# language standard, and C++14 is its compiler's default.
 CXX="-std=c++14"
 MS="-fms-extensions"   # MUSHclient's C files: backslash includes, __int64
 PCREF="-DHAVE_CONFIG_H -I$M/pcre"

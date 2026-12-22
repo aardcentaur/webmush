@@ -3,11 +3,10 @@
 
 // Argument errors. For each kind of mistake the text
 // equals stock Lua 5.1's for the same mistake (a stock library function with
-// the same kind of check), and the three cases recorded on Windows
-// (windows-oracle/results/results-2026-12-07/6_lua.json, test
-// error_messages) come out of the real routine with the argument number and
-// text recorded there. No registry is needed: the checks run in C before
-// TypeScript is entered (all three functions are missing).
+// the same kind of check), and three calls give the argument number and text
+// that `my_argerror` in MUSHclient's lua_methods.cpp gives. No registry
+// is needed: the checks run in C before TypeScript is entered (all three
+// functions are missing).
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -32,11 +31,9 @@ async function state() {
   return { host, binding, err, viaPcall };
 }
 
-test("the three argument errors recorded on Windows, from the real routine", async () => {
+test("three argument errors as MUSHclient words them, from the real routine", async () => {
   const { viaPcall, binding } = await state();
-  // the kit called them as pcall (f, ...): no position, and the name is '?'
-  // (windows-oracle/kit/oracle_lua.lua, world_arg_missing, world_arg_type,
-  // world_note_nothing); the recorded messages, byte for byte:
+  // called as pcall (f, ...) there is no position, and the name is '?'
   assert.equal(
     viaPcall(`pcall(WindowCreate, "x")`),
     "bad argument #8 to '?' (number expected, got no value)",
@@ -49,7 +46,7 @@ test("the three argument errors recorded on Windows, from the real routine", asy
     viaPcall(`pcall(world.ColourNameToRGB)`),
     "bad argument #1 to '?' (string expected, got no value)",
   );
-  // and Windows took GetInfo("72") as a number: it reaches the (missing) function
+  // GetInfo("72") is taken as a number, so it reaches the (missing) function
   assert.match(viaPcall(`pcall(GetInfo, "72")`), /GetInfo is not implemented in WebMUSH yet/);
   // the checks ran in C: only that last call entered TypeScript
   assert.deepEqual([...binding.missingCalls()], [["GetInfo", 1]]);

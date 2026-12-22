@@ -28,9 +28,8 @@ function call(reg: WorldRegistry, name: string, ...args: WorldArg[]): WorldRetur
   return e.implementation(CTX, args);
 }
 
-/** The names and values a fresh install of MUSHclient (the Aardwolf build)
- * reported on Windows, where it reported the value itself (text values that
- * the recording kept only as a length are checked by length). */
+/** The names and values a fresh install of the Aardwolf package reports. A
+ * text value given as a length is checked by its length. */
 const RECORDED: Record<string, number | string | { len: number }> = {
   ActivityButtonBarStyle: 0,
   ActivityWindowRefreshInterval: 15,
@@ -112,7 +111,7 @@ const RECORDED: Record<string, number | string | { len: number }> = {
 /** Where WebMUSH answers differently from that install, on purpose. */
 const DIFFERS = new Set(["AllowLoadingDlls", "WorldList"]);
 
-test("GetGlobalOptionList: the 75 names Windows listed, numeric ones first in MUSHclient's order", () => {
+test("GetGlobalOptionList: the 75 names MUSHclient lists, numeric ones first in MUSHclient's order", () => {
   const names = globalOptionNames();
   assert.equal(names.length, 75);
   assert.deepEqual([...names].sort(), Object.keys(RECORDED).sort());
@@ -127,7 +126,7 @@ test("GetGlobalOptionList: the 75 names Windows listed, numeric ones first in MU
   );
 });
 
-test("GetGlobalOption: each value as Windows reported it, except the two WebMUSH answers itself", () => {
+test("GetGlobalOption: each value as MUSHclient reports it, except the two WebMUSH answers itself", () => {
   for (const o of GLOBAL_OPTIONS) {
     const want = RECORDED[o.name]!;
     const got = call(STORAGE_REGISTRY, "GetGlobalOption", bytes(o.name));

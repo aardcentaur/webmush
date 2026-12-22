@@ -516,7 +516,11 @@ test("start, connect, disconnect and close run their callbacks in order, with st
   ]);
 });
 
-/** The dialog scenario recorded on Windows, run on the core with a fake clock. */
+/**
+ * A plugin's script opens dialogs while the plugin has a timer, run on the core
+ * with a fake clock. MUSHclient's CheckTimers fires no timer while a plugin's
+ * script runs.
+ */
 function dialogScenario(dialogs: readonly { openForSeconds: number }[], observeAfter: number) {
   const events: { kind: "timer" | "trigger"; n: number; t: number }[] = [];
   const closes: number[] = [];
@@ -572,7 +576,7 @@ function dialogScenario(dialogs: readonly { openForSeconds: number }[], observeA
   return { events, closes };
 }
 
-test("dialog facts recorded on Windows: no timer during the wait, one just after, no burst", () => {
+test("dialogs opened by a plugin's script: no timer during the wait, one just after, no burst", () => {
   const dialogs = [{ openForSeconds: 12.09 }, { openForSeconds: 11.41 }];
   const { events, closes } = dialogScenario(dialogs, 3.2);
   const lastClose = closes[closes.length - 1] ?? 0;

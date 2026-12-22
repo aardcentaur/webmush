@@ -5,8 +5,8 @@
 // the store reports uses them.
 //
 // Numbers and texts are those of the Microsoft C runtime (errno.h and
-// strerror), which the Windows recording shows Lua returning: 2 "No such file
-// or directory", 13 "Permission denied", 17 "File exists", 22 "Invalid
+// strerror), which Lua returns on Windows: 2 "No such file or
+// directory", 13 "Permission denied", 17 "File exists", 22 "Invalid
 // argument", 9 "Bad file descriptor".
 
 import type { BackendReader, Errno, StorageError } from "../api/storage.ts";

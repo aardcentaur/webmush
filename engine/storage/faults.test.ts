@@ -2,8 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 // Corner cases where the C library on Windows does something a simple store
-// gets wrong, one test each, with the value Windows recorded
-// (windows-oracle/analysis/compare-files.json).
+// gets wrong, one test each, with the value Windows gives.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";

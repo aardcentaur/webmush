@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 // Each drawing class on small cases checked by hand, and DrawEdge against
-// the pixels Windows recorded.
+// the pixels Windows draws.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";

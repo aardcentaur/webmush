@@ -4,8 +4,8 @@
 /*
  * image_decode.cpp -- BMP, PNG and TGA decoding for the host, through the
  * export vm_image_decode (vm.c). The image format is determined by its first
- * few bytes, whereas MUSHclient goes by the file extension and reads only PNG
- * from memory.
+ * few bytes, whereas Nick Gammon's MUSHclient goes by the file extension and
+ * reads only PNG from memory.
  *
  * The decoding is LoadImageMemory (image_loaders.cpp, from Fiendish's
  * MUSHclient), compiled unchanged against compat/windows/windows.h.

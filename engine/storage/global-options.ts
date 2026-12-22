@@ -6,9 +6,10 @@
 // report them (globalregistryoptions.cpp). MUSHclient keeps them in a
 // preferences database beside the program and edits them in its Global
 // Preferences dialog; WebMUSH has neither, so each answer below is a fixed
-// value: the one a fresh MUSHclient install reports where that is also true
-// of WebMUSH, and WebMUSH's own where it differs (a browser loads no DLLs,
-// checks no spelling, and opens no world or plugin list of its own at start).
+// value: the one a fresh install of the Aardwolf package reports where that
+// is also true of WebMUSH, and WebMUSH's own where it differs (a browser
+// loads no DLLs, checks no spelling, and opens no world or plugin list of its
+// own at start).
 //
 // The names and their order are MUSHclient's: the numeric options, then the
 // text options, each in its table's order. One name really ends in a space

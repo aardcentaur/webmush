@@ -41,7 +41,7 @@ function nineBuilt(reg: ReturnType<typeof assembleRegistries>): number {
   return WORLD_AARDWOLF_ONLY.filter((n) => reg.has(n as WorldQualifiedName)).length;
 }
 
-test("every function only the Aardwolf build has has a signature", () => {
+test("every function that only Fiendish's MUSHclient has is given a signature", () => {
   assert.equal(WORLD_AARDWOLF_ONLY.length, 9);
   for (const qualified of WORLD_AARDWOLF_ONLY) {
     assert.ok(

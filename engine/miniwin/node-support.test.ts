@@ -34,7 +34,7 @@ const FONT_DIRS = (): string[] => {
   return dirs;
 };
 
-/** Windows' short file names for the families the recording asks for. */
+/** The file names Windows gives the fonts of these families. */
 const ALIASES: Record<string, string[]> = {
   "courier new": ["cour", "courbd", "couri", "courbi"],
   arial: ["arial", "arialbd", "ariali", "arialbi"],

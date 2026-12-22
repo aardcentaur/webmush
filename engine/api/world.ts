@@ -113,7 +113,7 @@ export type WorldImplementation = (context: WorldContext, args: readonly WorldAr
 
 /**
  * One entry of a registry. "done" is implemented; "stubbed" is a deliberate,
- * permanent stand-in for something a browser cannot do, returning a recorded
+ * permanent stand-in for something a browser cannot do, returning a fixed
  * value. A name with no entry in any registry is **missing**: it still exists
  * as a function, calling it raises a Lua error that names it, and the call is
  * counted.
@@ -122,7 +122,7 @@ export type WorldEntry =
   | { readonly status: "done"; readonly implementation: WorldImplementation }
   | {
       readonly status: "stubbed";
-      /** The recorded value the stub returns. */
+      /** The fixed value the stub returns. */
       readonly returns: Exclude<WorldReturn, WorldRaise>;
       /** Why it is a stub (what a browser cannot do). */
       readonly reason: string;

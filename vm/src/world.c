@@ -11,7 +11,7 @@
  * A call: Lua calls one of the registered C functions (wf_000 ... wf_3ff, one
  * per table index, so that no upvalue or name lookup is needed and the
  * functions look like MUSHclient's: plain C functions with no upvalues). The
- * routine checks the arguments in the function's recorded check order with
+ * routine checks the arguments in the function's own check order with
  * ports of MUSHclient's helpers (my_checkstring and friends) or of Lua's
  * (luaL_checkstring and friends, which word an error in a method call
  * differently), writes them into one shared buffer, and calls the one host
@@ -52,8 +52,8 @@
  *                                       (positions within the group, 1..G,
  *                                       in check order)
  *   3 repeat (ANSI, utils.utf8encode)   u8 from (= N + 1), one kind byte
- *   4 pass-through (CallPlugin and the  u8 from (arguments from there on are
- *     Aardwolf-only functions)          passed as "any", unchecked)
+ *   4 pass-through (CallPlugin)         u8 from (arguments from there on are
+ *                                       passed as "any", unchecked)
  * A kind byte: K_ and F_ below. Every checked declared argument must be in
  * the order exactly once; a malformed table is refused whole.
  *
@@ -482,7 +482,7 @@ static int world_call(lua_State *L, int index) {
   f = &wfuncs[index];
   memset(slots, 0, sizeof(Slot) * f->nargs);
 
-  /* 1. the checks, in the recorded order */
+  /* 1. the checks, in the signature's order */
   for (j = 0; j < f->norder; j++) {
     unsigned o = f->order[j];
     if (o > 0) { check_arg(L, (int)o, top, f->args[o - 1], &slots[o - 1]); continue; }

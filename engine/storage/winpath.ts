@@ -4,29 +4,26 @@
 // Windows path rules, applied in one place.
 //
 // Every path that reaches the store goes through `parsePath` first; nothing
-// below it sees a separator, a drive letter, "." or "..". The rules, with the
-// Windows recording (windows-oracle/analysis/compare-files.json) where it
-// settles them:
+// below it sees a separator, a drive letter, "." or "..". The rules:
 //
 // - `\` and `/` both separate; runs of separators collapse. A drive letter is
-//   accepted and every letter names the one drive (other letters were never
-//   recorded). `X:\...` and `\...` start at the drive's root; `X:name` and
-//   `name` start at the current folder, the install folder.
+//   accepted and every letter names the one drive. `X:\...` and `\...` start
+//   at the drive's root; `X:name` and `name` start at the current folder, the
+//   install folder.
 // - "." is dropped; ".." goes up and stops at the root.
 // - A name ending in a single "." loses it; the last name, when the path does
 //   not end in a separator, loses all trailing dots and spaces (Win32 path
-//   normalisation; recorded: "dots.txt. . " is "dots.txt").
-// - `< > " | ? *` and control characters give "Invalid argument" (recorded).
-// - `name:stream` as the last name is an NTFS alternate data stream (recorded:
-//   "a:b.txt" creates an empty file "a"); `name::$DATA` is the file itself.
+//   normalisation: "dots.txt. . " is "dots.txt").
+// - `< > " | ? *` and control characters give "Invalid argument".
+// - `name:stream` as the last name is an NTFS alternate data stream
+//   ("a:b.txt" creates an empty file "a"); `name::$DATA` is the file itself.
 //   A name that is "." or ".." once the stream is taken off (`..:`) gives
-//   "Invalid argument" (not recorded), so no stored name is ever "." or "..".
+//   "Invalid argument", so no stored name is ever "." or "..".
 // - A name longer than 255 characters, or a full path of 260 characters or
-//   more (Windows' MAX_PATH), gives "No such file or directory" (recorded for
-//   a 300-character name: the C library maps ERROR_FILENAME_EXCED_RANGE to
-//   ENOENT).
+//   more (Windows' MAX_PATH), gives "No such file or directory" (the
+//   C library maps ERROR_FILENAME_EXCED_RANGE to ENOENT).
 // - CON, PRN, AUX, NUL, COM1-9 and LPT1-9, with any extension and in any
-//   folder, are devices (Windows 10, recorded for NUL and nul.txt).
+//   folder, are devices, as on Windows 10.
 // - UNC paths (`\\server\share`, `\\?\`, `\\.\`) are not supported: ENOENT.
 // - Names compare without regard to the case of ASCII letters (`fold`).
 // - Names are bytes: one UTF-16 code unit per byte; a code unit above 0xFF
@@ -170,7 +167,7 @@ export function parsePath(
       p = p.slice(0, colon);
       // The rules for "." and ".." ran before the stream was taken off, so
       // `.:` or `..:` would leave a name that means a folder, not a file.
-      // No Windows recording covers these; they are refused as invalid names.
+      // They are refused as invalid names.
       if (p.length === 0 || p === "." || p === ".." || st.includes(":")) {
         return fail(EINVAL, `invalid stream name in ${JSON.stringify(path)}`);
       }
@@ -199,7 +196,7 @@ export function parsePath(
 // layer of FindFirstFile, as ReactOS and .NET document it): `?` becomes
 // DOS_QM, a `.` followed by `?`, `*` or the end becomes DOS_DOT, a `*`
 // followed by `.` becomes DOS_STAR; "*" and "*.*" match everything.
-// Recorded: "*." lists ".", ".." and names without a dot; "x.*" matches "x".
+// "*." lists ".", ".." and names without a dot, and "x.*" matches "x".
 // Windows also matches 8.3 short names; this store has none.
 const STAR = -1;
 const DOS_STAR = -2; // any characters up to the name's last dot

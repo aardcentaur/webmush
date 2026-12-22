@@ -21,9 +21,8 @@
 //       --shapes a,b,...             default: all (SHAPES below)
 //       --where a,b,...              top | coroutine | deep (default all three)
 //       --mode exact|packed          exact (default): results come back through
-//            pcall(lpeg.match, ...), exactly as windows-oracle's lpeg probe and
-//            kit do. packed: results are packed into a table inside the
-//            pcall'd function. Use packed on the API-check build
+//            pcall(lpeg.match, ...). packed: results are packed into a table
+//            inside the pcall'd function. Use packed on the API-check build
 //            (`vm/build.sh --apicheck`, --module apicheck): stock Lua 5.1.4's
 //            luaB_pcall pushes its status one slot past its API limit whenever
 //            the callee returns about 20 or more values (any C function, not
@@ -65,7 +64,7 @@ export const WHERES = ['top', 'coroutine', 'deep'];
 const LUA = String.raw`
 local n, shape, where, mode, limited = N, SHAPE, WHERE, MODE, LIMITED
 local MESSAGE = "subcapture nesting too deep"
-ORACLE = {}  -- the kit's globals check looks for it
+ORACLE = {}  -- lpeg_captures checks that this global is intact
 local P, C, Cmt = lpeg.P, lpeg.C, lpeg.Cmt
 local function pack(...) return { n = select("#", ...), ... } end
 local function nestC(k) local p = P"x"; for _ = 1, k do p = C(p) end; return p end
@@ -98,7 +97,7 @@ local SHAPES = {
   strcap   = function () local p = C"x"; for _ = 1, n do p = p / "%1" end; return p, one("x") end,
 }
 
--- the two Windows-kit shapes, as in windows-oracle/kit/oracle_risky.lua
+-- the shapes kit_C and kit_Cmt
 local function lpeg_captures(n, kind)
   if not lpeg then return "lpeg absent" end
   local p = lpeg.P("x")

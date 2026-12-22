@@ -18,7 +18,7 @@ import { b, boundHost, ok, plain, t } from "./testing.test.ts";
 test("every world and utils name but the absent ones is a function in a new state", async () => {
   const { host, binding } = await boundHost([]);
   const s = host.createState("world");
-  // of the nine of the Aardwolf build only, those no registry of WebMUSH's builds or stubs
+  // of the nine that only Fiendish's MUSHclient has, those no registry builds or stubs
   // are absent (not names at all); the rest, and every stock name, are present
   const absent = [...binding.absent].map((n) => n.replace("world.", ""));
   assert.equal(WORLD_AARDWOLF_ONLY.length, 9);

@@ -3,9 +3,9 @@
 
 // WindowLoadImage and WindowLoadImageMemory with the module's copy of
 // Fiendish's MUSHclient image loader. The image format (BMP, PNG or TGA) is
-// determined by the file's first few bytes, whereas MUSHclient uses the file
-// extension. Each case reads the loaded image back through WindowImageInfo,
-// WindowDrawImage and WindowGetImageAlpha.
+// determined by the file's first few bytes, whereas Nick Gammon's MUSHclient uses
+// the file extension. Each case reads the loaded image back through
+// WindowImageInfo, WindowDrawImage and WindowGetImageAlpha.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";

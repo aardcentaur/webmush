@@ -4,29 +4,28 @@
 
 // The mouse over miniwindows: pointer events from the page, the hotspot they
 // hit, and the plugin callbacks they run. A port of MUSHclient's output view
-// (mushview.cpp, MUSHclient 5.07):
+// (mushview.cpp):
 //
-// - Mouse_Over_Miniwindow (line 6633): the windows from front to back
+// - Mouse_Over_Miniwindow: the windows from front to back
 //   (drawing order reversed); a window that is not shown, or is drawn
 //   underneath, or ignores the mouse, is passed over; the first whose last
 //   drawn rectangle holds the point is the one, and in it the first hotspot
 //   in id order (the hotspot map's order) that holds the point.
-// - Mouse_Move_MiniWindow (6690), Mouse_Down_MiniWindow (6940),
-//   Mouse_Up_MiniWindow (7077) and Mouse_Wheel_MiniWindow (7708): which of
-//   mouse-over, cancel-mouse-over, mouse-down, cancel-mouse-down, mouse-up,
-//   the drag move and release callbacks and the wheel callback run, in what
-//   order, with which flags; once a button goes down in a window the mouse
-//   is captured: moves go to the drag callback of the hotspot it went down
+// - Mouse_Move_MiniWindow, Mouse_Down_MiniWindow, Mouse_Up_MiniWindow and
+//   Mouse_Wheel_MiniWindow: which of mouse-over, cancel-mouse-over,
+//   mouse-down, cancel-mouse-down, mouse-up, the drag move and release
+//   callbacks and the wheel callback run, in what order, with which flags;
+//   once a button goes down in a window the mouse is captured: moves go to the drag callback of the hotspot it went down
 //   in, and the release ends it, wherever the pointer is.
-// - Send_Mouse_Event_To_Plugin (6540): a callback is called with the flags
+// - Send_Mouse_Event_To_Plugin: a callback is called with the flags
 //   (shift 1, ctrl 2, alt 4 added from the keys held) and the hotspot id;
 //   nothing happens for an empty name, a plugin that is gone or disabled, or
 //   a function the plugin does not have. For the world's own script the
 //   function is looked up once, when the hotspot or handler is added
 //   (CMiniWindow::AddHotspot, DragHandler, ScrollwheelHandler); a function
 //   defined later is not called.
-// - WM_MOUSELEAVE (line 7684): leaving the output area is a move to (-1, -1).
-// - OnMouseWheel (line 5196) and Mouse_Wheel_MiniWindow: the page's
+// - WM_MOUSELEAVE: leaving the output area is a move to (-1, -1).
+// - OnMouseWheel and Mouse_Wheel_MiniWindow: the page's
 //   `wheel` is Windows' zDelta (120 a notch, negative when turned towards
 //   the player); the wheel callback's flags are 0x100 when it is negative,
 //   and its absolute value (several notches in one message are one call)
@@ -186,9 +185,9 @@ export class MiniwinMouse {
     }
   }
 
-  /** After WindowAddHotspot (methods_miniwindows.cpp line 584): if the mouse
-   * is not captured and was last seen inside the new hotspot, the view
-   * handles a move at the last mouse position at once. */
+  /** After WindowAddHotspot: if the mouse is not captured and was last seen
+   * inside the new hotspot, the view handles a move at the last mouse position
+   * at once. */
   hotspotAdded(window: ByteString, hotspotId: ByteString): void {
     if (this.#captured) return;
     const w = this.#engine.mouse(window);

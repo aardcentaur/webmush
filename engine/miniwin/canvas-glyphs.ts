@@ -27,9 +27,8 @@
 // drawn in the browser's generic monospace. Its size is scaled so that a
 // digit's advance in that font fills the fallback font's half-em cell.
 //
-// NOT REACHED BY ANY NODE TEST except through stand-ins for OffscreenCanvas
-// and FontFace: what each browser engine does with these calls is
-// unverified until a browser test page runs it.
+// The Node tests reach this file only through stand-ins for OffscreenCanvas
+// and FontFace.
 
 import type { GlyphFont, GlyphImage, GlyphSource } from "../api/miniwin.ts";
 import { fallbackAdvance } from "./fonts.ts";

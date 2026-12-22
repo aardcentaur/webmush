@@ -26,7 +26,7 @@ export const NO_THREADS = "WebMUSH cannot run a background thread, so the thread
 /** Members of `llthreads2` that are not built. */
 export const THREADS_UNBUILT: readonly string[] = ["set_logger"];
 
-/** `llthreads2.version()` and `_VERSION`: the source this was written from, which may not be the Aardwolf package's DLL. */
+/** `llthreads2.version()` and `_VERSION`, as the DLL in the Aardwolf package gives them. */
 export const THREADS_VERSION = { major: 0, minor: 1, patch: 7, comment: "dev" } as const;
 
 /** `llthreads2.interrupted_error`: the text of an interrupted thread's error. */

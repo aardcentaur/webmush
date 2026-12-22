@@ -9,8 +9,8 @@
 // io.open while SQLite has it open; SQLite's default journal and sync, and
 // write-ahead logging on request (more in sqlite-wal.test.ts); the
 // nine corner cases where Windows' C library differs from a simple store,
-// each with the value Windows recorded (the kit's files group); and files
-// left open by a script or by a dead module being closed.
+// each with the value Windows gives; and files left open by a script or by a
+// dead module being closed.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -167,7 +167,7 @@ test("SQLite keeps its defaults: a rollback journal during a write, a full sync;
   await s.shutdown();
 });
 
-// ---- the nine corner cases, from Lua, with the values Windows recorded ----
+// ---- the nine corner cases, from Lua, with the values Windows gives ----
 
 const SCRATCH = "C:\\\\MUSHclient\\\\worlds\\\\plugins\\\\scratch\\\\";
 

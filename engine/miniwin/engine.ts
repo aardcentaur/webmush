@@ -7,9 +7,9 @@
 //
 // Structure, validation order, return codes and argument defaults follow
 // MUSHclient (external/mushclient): miniwindow.cpp,
-// scripting/methods/methods_miniwindows.cpp and scripting/lua_methods.cpp,
-// checked against 199 scenes recorded from MUSHclient on Windows. It draws by itself (gdi.ts, edge.ts,
-// pixelops.ts) and sends nothing anywhere: listeners hear "changed".
+// scripting/methods/methods_miniwindows.cpp and scripting/lua_methods.cpp.
+// It draws by itself (gdi.ts, edge.ts, pixelops.ts) and sends nothing
+// anywhere: listeners hear "changed".
 
 import type {
   ByteString,
@@ -252,8 +252,8 @@ function makeBrush(style: number, penColour: number, brushColour: number): Brush
 }
 
 /** StringToVector(Points, ",") with trimming, then each item must be
- * IsStringNumber(item, true): an optional sign and digits (recorded:
- * polygon_invalid, bezier_invalid). Null for a bad point. */
+ * IsStringNumber(item, true): an optional sign and digits. Null for a bad
+ * point. */
 function parsePoints(points: string): { count: number; pts: Point[] | null } {
   const t = points.trim();
   const items = t ? t.split(",").map((x) => x.trim()) : [];
@@ -663,7 +663,7 @@ export class Miniwindows implements MiniwinEngine {
     return E.eOK;
   }
 
-  /** -2 for no window, -1 outside it (recorded: pixels_set_get). */
+  /** -2 for no window, -1 outside it. */
   WindowGetPixel(name: string, x: number, y: number): number {
     const w = this.#win(name);
     if (!w) return -2;
@@ -1086,7 +1086,7 @@ export class Miniwindows implements MiniwinEngine {
   }
 
   /** WindowText returns min(text width, FixRight(Right) - Left), so it can
-   * be negative (recorded: text_clip); -1 no window, -2 no font, -3 bad UTF-8. */
+   * be negative. No window gives -1, no font -2 and bad UTF-8 -3. */
   WindowText(
     name: string,
     fontId: string,
@@ -1229,13 +1229,12 @@ export class Miniwindows implements MiniwinEngine {
   }
 
   /**
-   * WindowLoadImage. Recorded in MUSHclient 5.07-pre, and different from the
-   * reference source (which checks the name's length and extension first).
-   * A missing file is eFileNotFound whatever its name, and an empty name
-   * deletes the image and returns 0 (image_load_errors). The file is found
-   * and decoded as Fiendish's MUSHclient does it. A relative ".bmp" name is
-   * also looked for in the install folder (`readImageFile`). The image
-   * format is determined by the file's first few bytes, whereas MUSHclient
+   * WindowLoadImage. The file is found and decoded as Fiendish's MUSHclient
+   * does it. A missing file is eFileNotFound whatever its name, where Nick
+   * Gammon's MUSHclient checks the name's length and extension first. An empty
+   * name deletes the image and returns 0. A relative ".bmp" name is also
+   * looked for in the install folder (`readImageFile`). The image format is
+   * determined by the file's first few bytes, whereas Nick Gammon's MUSHclient
    * uses the file extension. Anything but BMP, PNG or TGA is
    * eUnableToLoadImage. A load that fails leaves the old image in place.
    */
@@ -1261,9 +1260,9 @@ export class Miniwindows implements MiniwinEngine {
   /**
    * WindowLoadImageMemory, as Fiendish's MUSHclient decodes the bytes. As in
    * WindowLoadImage, the image format is determined by the first few bytes,
-   * so BMP and TGA load too, whereas MUSHclient reads only PNG from memory.
-   * `alpha` moves the fourth byte of each 32-bit pixel to the front. A load
-   * that fails leaves the old image in place.
+   * so BMP and TGA load too, whereas Nick Gammon's MUSHclient reads only PNG
+   * from memory. `alpha` moves the fourth byte of each 32-bit pixel to the
+   * front. A load that fails leaves the old image in place.
    */
   WindowLoadImageMemory(name: string, imageId: string, buffer: ByteText, alpha = false): number {
     const w = this.#win(name);
@@ -1394,7 +1393,7 @@ export class Miniwindows implements MiniwinEngine {
   }
 
   /** ImageOp: the image as a pattern brush; the DC's colours are set before
-   * the pen is checked (recorded: imageop_errors). */
+   * the pen is checked. */
   WindowImageOp(
     name: string,
     action: number,
@@ -1797,7 +1796,7 @@ export class Miniwindows implements MiniwinEngine {
   }
 
   /** GetImageAlpha: draws a 32-bit image's alpha as grey. The window's
-   * pixels are not read first (recorded: image_png32_getalpha). */
+   * pixels are not read first. */
   WindowGetImageAlpha(
     name: string,
     imageId: string,
@@ -1963,9 +1962,8 @@ export class Miniwindows implements MiniwinEngine {
     return E.eOK;
   }
 
-  /** CMiniWindow::DragHandler (miniwindow.cpp line 3771): the callbacks
-   * checked as labels, the plugin as for WindowAddHotspot (but not
-   * recorded), then the hotspot. */
+  /** CMiniWindow::DragHandler: the callbacks checked as labels, the plugin as
+   * for WindowAddHotspot, then the hotspot. */
   WindowDragHandler(
     name: string,
     hotspotId: string,

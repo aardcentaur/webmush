@@ -9,7 +9,7 @@
 //                    MUSHclient's has, and nothing else, and it is the
 //                    metatable of every bc number
 //   bc.cases         the cases in bc-cases.json (below): every result and
-//                    error exactly as recorded
+//                    error exactly as listed
 //   bc.zero-negative-power   a zero base raised to a negative power raises
 //                    "(bc) divide by zero in raise"
 //   bc.negative-digits       a negative digit count counts as zero, for
@@ -40,7 +40,7 @@
 // ("#n" and the values, B: a bc number, N: a Lua number with 17 significant
 // digits, S: a string, T/F, nil; or "E:" and the error). Each case runs as
 // its own chunk named "=c", so an error's position is "c:1:". The results
-// were recorded from MUSHclient's own bc library; the cases marked `settled`
+// are those of MUSHclient's own bc library. The cases marked `settled`
 // are those where MUSHclient's result is undefined (a zero base raised to a
 // negative power) and hold this library's defined result.
 import { existsSync, readFileSync } from 'node:fs';
@@ -165,7 +165,7 @@ assert(getmetatable(bc.number(1)) == bc and getmetatable(bc.number(1) + 1) == bc
     }
     h.inst.close(h.L);
     rows.push(pass('bc.cases', bad.length === 0 && n > 10000,
-      `${n - bad.length} of ${n} cases as recorded (${fns.size} functions and metamethods; ${settled} settled)`,
+      `${n - bad.length} of ${n} cases as expected (${fns.size} functions and metamethods; ${settled} settled)`,
       bad.slice(0, 20).join('\n') + (bad.length > 20 ? `\n... and ${bad.length - 20} more` : '')));
   }
   {

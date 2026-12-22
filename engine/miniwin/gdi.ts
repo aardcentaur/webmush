@@ -4,10 +4,7 @@
 
 // The GDI calls MUSHclient's miniwindow.cpp makes, done in software on a
 // window's pixels (raster.ts), with the device context state that carries
-// over from one call to the next.
-//
-// The rules were worked out from 199 scenes recorded from MUSHclient on
-// Windows. DrawEdge is in edge.ts.
+// over from one call to the next. DrawEdge is in edge.ts.
 
 import type { Bitmap } from "./images.ts";
 import {
@@ -34,9 +31,9 @@ import {
 } from "./raster.ts";
 
 /** The device context state that drawing calls leave behind and later calls
- * see (recorded: WindowCreate, WindowResize and RectOp 4 set the background
- * colour; CircleOp and Polygon set the background mode and colours from the
- * brush; ImageOp sets them even when it then rejects the pen). */
+ * see. WindowCreate, WindowResize and RectOp 4 set the background colour.
+ * CircleOp and Polygon set the background mode and colours from the brush.
+ * ImageOp sets them even when it then rejects the pen. */
 export interface DeviceContext {
   textColour: Colorref;
   bkColour: Colorref;
@@ -75,8 +72,7 @@ const order = (l: number, t: number, r: number, b: number): [number, number, num
 ];
 
 /** The colour of a bitmap's pixel as a blit draws it: a one-bit image draws
- * 0 bits in the text colour and 1 bits in the background colour (recorded:
- * image_create_mono). */
+ * 0 bits in the text colour and 1 bits in the background colour. */
 export function bitmapColour(bm: Bitmap, x: number, y: number, dc: DeviceContext): Colorref {
   if (bm.bits) return bm.bits[y * bm.width + x] ? dc.bkColour : dc.textColour;
   return bm.rgb[y * bm.width + x]!;
@@ -101,7 +97,7 @@ export class Gdi {
     this.s.fill(l, t, r, b, c);
   }
 
-  /** FillRect normalises an inverted rectangle (recorded: rect_fill). */
+  /** FillRect normalises an inverted rectangle. */
   fillRect(l: number, t: number, r: number, b: number, c: Colorref): void {
     const [L, T, R, B] = order(l, t, r, b);
     this.s.fill(L, T, R, B, c);
@@ -109,7 +105,7 @@ export class Gdi {
 
   /** FrameRect: four PatBlts; one with no extent draws nothing, so a
    * zero-width rectangle still draws its two side strips and an inverted one
-   * draws nothing (recorded: rect_frame). */
+   * draws nothing. */
   frameRect(l: number, t: number, r: number, b: number, c: Colorref): void {
     const pb = (x: number, y: number, w: number, h: number): void => {
       if (w > 0 && h > 0) this.s.fill(x, y, x + w, y + h, c);
@@ -313,8 +309,8 @@ export class Gdi {
       kind === "rectangle" ||
       (kind === "roundrect" && (Math.min(r - l, e0) <= 2 || Math.min(b - t, e1) <= 2))
     ) {
-      // the path starts at (right-1, top) and goes left (recorded: dash
-      // patterns run on around a rectangle from there)
+      // the path starts at (right-1, top) and goes left, and dash
+      // patterns run on around the rectangle from there
       const R = r - 1,
         B = b - 1;
       this.stroke(
@@ -356,10 +352,8 @@ export class Gdi {
       if (pen.style === 5 && (kind === "ellipse" || kind === "roundrect")) {
         // No outline: GDI fills the figure one pixel smaller on the right and
         // bottom, the smaller figure's outline included.
-        // Inexact: for an ellipse filled with a pattern
-        // brush Windows' region is narrower at the top and bottom rows
-        // (scene imageop_pattern_colour: 3 pixels wide at the end rows where
-        // this gives 9).
+        // For an ellipse filled with a pattern brush this approximates GDI,
+        // whose figure is narrower at the top and bottom rows.
         const small =
           kind === "ellipse"
             ? Gdi.roundRectPoints(l, t, r - 1, b - 1, r - 1 - l, b - 1 - t)
@@ -422,9 +416,8 @@ export class Gdi {
   /**
    * GradientFill, horizontal (mode 1) or vertical (2): 16-bit channels
    * (colour << 8), a 16.16 fixed-point step floor(delta * 65536 / n), value
-   * start + floor(i * step / 65536), then >> 8. Fitted to every
-   * gradient pixel of the recording (plain division was off on one pixel in
-   * four).
+   * start + floor(i * step / 65536), then >> 8. This gives
+   * GDI's pixels, where plain division gives some that differ.
    */
   gradient(
     l: number,
@@ -488,11 +481,11 @@ export class Gdi {
    * StretchBlt in HALFTONE mode. Per axis: enlarging repeats source pixels
    * (each destination pixel's centre mapped back, ties rounded down);
    * shrinking in one axis while enlarging the other picks the nearest source
-   * pixel (ties rounded up). Both exact against the recording.
+   * pixel (ties rounded up). Both give GDI's pixels.
    *
-   * Inexact: shrinking in both axes. Windows' HALFTONE
-   * filter is not a box average; this is (scene image_png24_stretch, up to 28
-   * per channel off on 40 pixels).
+   * Shrinking in both axes averages the source pixels that each destination
+   * pixel covers. This approximates Windows' HALFTONE filter, which is not a
+   * box average.
    */
   stretchblt(
     bm: Bitmap,
@@ -560,8 +553,8 @@ export class Gdi {
    * BitBlt under a world transform (WindowTransformImage): each destination
    * pixel's integer point is mapped back and floored, with a small bias
    * towards smaller source coordinates when the transform is not all
-   * integers. Both fitted to the six recorded transform scenes
-   * (transform_rotate30 is within one pixel, one pixel not exact).
+   * integers. This gives GDI's pixels, apart from an occasional pixel of a
+   * rotated image.
    * m = [eM11, eM12, eM21, eM22, eDx, eDy]: x' = m0 x + m2 y + m4, y' = m1 x + m3 y + m5.
    */
   transformBlt(

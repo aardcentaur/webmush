@@ -93,7 +93,7 @@ export async function run(ctx) {
       if (!r.ok || r.out !== want || !after.ok || after.out !== '1\t2\t1\t2\t1\t2\n') bad.push(`${per}/${reps}: ${r.died ? r.error : JSON.stringify(r.out)}`);
     }
     rows.push(pass('patch12.dyncap', bad.length === 0, `${DYNCAP.length - bad.length}/${DYNCAP.length} runs as expected`,
-      'match-time captures returning 1 to 7,000 values, 1 to 1,000 times, plain and in Ct (the capture array grows while new values are added): results and errors as recorded, state usable after. ' +
+      'match-time captures returning 1 to 7,000 values, 1 to 1,000 times, plain and in Ct (the capture array grows while new values are added): results and errors as expected, state usable after. ' +
       'The read past the old array that patch 12 removes does not show on a release build (it reads memory that is overwritten at once), so this is a check that nothing changed, not a detector; the read was found with AddressSanitizer on a native build' +
       (bad.length ? '\n' + bad.join('\n') : '')));
   }

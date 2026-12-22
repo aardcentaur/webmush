@@ -4,7 +4,7 @@
 // The world-function binding, the TypeScript side that engine/script owns:
 // the registries of implementations, the context each receives, and the three
 // states of a function: done (implemented), stubbed (a permanent stand-in
-// that returns a recorded value) and missing (not built yet: calling it
+// that returns a fixed value) and missing (not built yet: calling it
 // raises a Lua error naming it). The module's routine and the
 // argument buffer are engine/vm-host's (world.ts there).
 //
@@ -62,7 +62,7 @@ export interface WorldBinding {
   /** Names converted from bytes so far (each distinct name is converted once
    * per state and remembered). */
   readonly nameConversions: number;
-  /** The functions of the Aardwolf build only that no registry of WebMUSH's builds or
+  /** The functions of Fiendish's MUSHclient only that no registry builds or
    * stubs: no script state has them (see `bindWorldFunctions`), so calls to them are
    * never in `missingCalls`. */
   readonly absent: ReadonlySet<WorldQualifiedName>;
@@ -143,18 +143,18 @@ function constantGlobals(): [string, LuaValue][] {
 export function bindWorldFunctions(host: VmHost, options: WorldBindingOptions): WorldBinding {
   const everySignature = options.signatures ?? BOUND_SIGNATURES;
   const registry = assembleRegistries(options.registries, everySignature);
-  // A function that exists only in the Aardwolf build of MUSHclient and is not
-  // built is absent: plugins written for both builds test whether it exists
+  // A function that exists only in Fiendish's MUSHclient and that no registry
+  // builds is absent: plugins written for both clients test whether it exists
   // (`if SomeFunction then`, `type (SomeFunction) == "function"`) and take a safe
   // path when it does not, as they do on stock MUSHclient. A name that is
   // present and raises would pass that test and then fail the plugin. It is
   // left out of what the module is given, so it is neither in any state's
   // `world` table nor a global (globals reach the world functions through that
   // table). `utils.functionlist` and `utils.functionargs` give MUSHclient
-  // 5.07's own list, with the six command-window functions and
-  // `RestoreAccelerator` where scripts have them, and `GetInternalCommandsList`
-  // lists menu commands, not functions. Calling one is Lua's own error for
-  // calling nil, so it cannot be counted as a missing function called.
+  // 5.07's own list, with the functions of Fiendish's MUSHclient that scripts
+  // have, and `GetInternalCommandsList` lists menu commands, not functions.
+  // Calling one is Lua's own error for calling nil, so it cannot be counted as
+  // a missing function called.
   // One that a per-session registry builds (`RestoreAccelerator`) counts as
   // built even in a binding made without that registry, so that whether a
   // name exists never depends on which registries a harness passes: there it

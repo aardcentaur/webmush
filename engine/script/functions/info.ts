@@ -336,8 +336,8 @@ function getInfo(s: ScriptSession, owner: string | null, n: number): WorldReturn
     case 57:
       return lstr(RELATIVE_DIRECTORIES.worlds);
     // The program's folder and the files and folders MUSHclient finds from
-    // it, as a MUSHclient installed there answers (recorded on Windows: full
-    // paths, a folder with a trailing backslash except 59).
+    // it, as a MUSHclient installed there answers: full paths, a
+    // folder with a trailing backslash except 59.
     case 56: // `m_strMUSHclientFileName`: ExtractDirectory of the program's path
     case 66:
       return lstr(s.dirs.program);
@@ -375,10 +375,9 @@ function getInfo(s: ScriptSession, owner: string | null, n: number): WorldReturn
       return outputImages(s).foreground.mode;
     case 270:
       return outputImages(s).background.mode;
-    // The Windows version (`os_version` from GetVersionEx): what the
-    // MUSHclient build the Aardwolf package ships was told on Windows 10
-    // (recorded): 6.2, build 9200, on the NT platform (2), which every Windows
-    // MUSHclient runs on today is.
+    // The Windows version (`os_version` from GetVersionEx). MUSHclient's
+    // executable has no manifest naming newer Windows versions, so Windows
+    // tells it 6.2, build 9200, on the NT platform (2).
     case 265:
       return 6;
     case 266:
