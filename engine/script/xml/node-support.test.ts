@@ -15,9 +15,6 @@ import { fileURLToPath } from "node:url";
 
 export { fs, path };
 
-/** The process environment. */
-export const env = process.env;
-
 /** The repository root. */
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 
@@ -55,13 +52,4 @@ export function findCaseless(base: string, relative: string): string | null {
     cur = path.join(cur, hit.name);
   }
   return cur;
-}
-
-/** One byte per character, as the loader's paths and texts are. */
-export function byteString(bytes: Uint8Array): string {
-  let s = "";
-  for (let i = 0; i < bytes.length; i += 0x8000) {
-    s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  }
-  return s;
 }

@@ -556,6 +556,22 @@ test("the Shift+Tab menu: world functions with arguments, a new state's Lua name
       args: "( XML )",
     },
   );
+  for (const [name, args] of [
+    ["BufferedRepaint", "( [ MinInterval ] )"],
+    ["GetCommandCursorLine", "( )"],
+    ["GetCommandCursorPosition", "( )"],
+    ["GetCommandLineStarts", "( )"],
+    ["GetCommandWindowDesiredHeight", "( CurrentHeight )"],
+    ["RestoreAccelerator", "( Key )"],
+    ["SetBufferedRepaintPaused", "( Paused )"],
+    ["SetCommandWindowAutoResizeSuppressed", "( Suppressed )"],
+    ["SetCommandWindowWidth", "( Width )"],
+  ] as const) {
+    assert.deepEqual(
+      first.functions.find((f) => f.name === name),
+      { name, args },
+    );
+  }
   assert.ok(first.lua !== null);
   for (const n of ["print", "pairs", "string.format", "table.insert", "math.floor"]) {
     assert.ok(first.lua.functions.includes(n), n);
@@ -581,7 +597,7 @@ test("the Shift+Tab menu: world functions with arguments, a new state's Lua name
   );
   await r.lua(`ShiftTabCompleteItem ("<functions>") ShiftTabCompleteItem ("<clear>")`);
   const back = await menu();
-  assert.ok(back.functions.length > 400);
+  assert.equal(back.functions.length, 427);
   assert.deepEqual(back.extra, []);
 });
 

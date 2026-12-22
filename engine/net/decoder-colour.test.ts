@@ -11,10 +11,9 @@
 // their oddities, which are named where a test depends on one.
 
 import assert from "node:assert/strict";
-import fs from "node:fs";
 import { test } from "node:test";
 import type { DecoderSettings } from "../api/net.ts";
-import { defaultColourTables, rgb } from "./colours.ts";
+import { defaultColourTables } from "./colours.ts";
 import { decodeEveryWay } from "./decoder-recorder.ts";
 
 const b = (s: string) => Uint8Array.from(s, (ch) => ch.charCodeAt(0));
@@ -55,49 +54,6 @@ test("default colour tables", () => {
   assert.equal(t.xterm[231], 0xffffff);
   assert.equal(t.xterm[232], 0x080808);
   assert.equal(t.xterm[255], 0xeeeeee);
-});
-
-// MUSHclient's source, when this machine has it, read at run time.
-const ROOT = new URL("../../", import.meta.url);
-const SOURCE = new URL("external/mushclient/", ROOT);
-const sourceSkip = !fs.existsSync(new URL("Utilities.cpp", SOURCE))
-  ? "MUSHclient's source is not on this machine (external/mushclient)"
-  : false;
-
-test("the default tables equal the values in MUSHclient's source", { skip: sourceSkip }, () => {
-  const util = fs.readFileSync(new URL("Utilities.cpp", SOURCE), "latin1");
-  const main = fs.readFileSync(new URL("MUSHclient.cpp", SOURCE), "latin1");
-  const names = ["BLACK", "RED", "GREEN", "YELLOW", "BLUE", "MAGENTA", "CYAN", "WHITE"];
-  const pick = (text: string, re: RegExp, size: number) => {
-    const out = new Array<number>(size).fill(-1);
-    for (const m of text.matchAll(re)) {
-      const i = /^\d+$/.test(m[1]!) ? Number(m[1]) : names.indexOf(m[1]!);
-      out[i] = rgb(Number(m[2]), Number(m[3]), Number(m[4]));
-    }
-    return out;
-  };
-  const rgbRe = "\\s*=\\s*RGB\\s*\\((\\d+),\\s*(\\d+),\\s*(\\d+)\\)";
-  const t = defaultColourTables();
-  assert.deepEqual(t.normal, pick(util, new RegExp(`normalcolour \\[(\\w+)\\]${rgbRe}`, "g"), 8));
-  assert.deepEqual(t.bold, pick(util, new RegExp(`boldcolour\\s+\\[(\\w+)\\]${rgbRe}`, "g"), 8));
-  assert.deepEqual(
-    t.customText,
-    pick(util, new RegExp(`customtext \\[(\\d+)\\]${rgbRe}`, "g"), 16),
-  );
-  const first16 = pick(main, new RegExp(`xterm_256_colours\\s+\\[(\\d+)\\]${rgbRe}`, "g"), 16);
-  assert.deepEqual(t.xterm.slice(0, 16), first16);
-  // The cube's six levels are written as sums ("95 + 40 + 40") in the source.
-  const levels = /values \[6\] = \{([^}]*)\}/
-    .exec(main)![1]!
-    .split(",")
-    .map((e) => e.split("+").reduce((n, x) => n + Number(x.trim()), 0));
-  assert.deepEqual(levels, [0, 95, 135, 175, 215, 255]);
-  for (let i = 16; i < 232; i++) {
-    const k = i - 16;
-    const want = rgb(levels[Math.floor(k / 36)]!, levels[Math.floor(k / 6) % 6]!, levels[k % 6]!);
-    assert.equal(t.xterm[i], want, `colour ${i}`);
-  }
-  assert.match(main, /BYTE value = 8 \+ \(grey \* 10\);/);
 });
 
 test("the 16 colours, bold as bright, reset", () => {

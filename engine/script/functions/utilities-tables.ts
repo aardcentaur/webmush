@@ -7,14 +7,8 @@
 // and utils.functionargs), the GetInfo selectors with their descriptions
 // (methods_info.cpp, read by utils.infotypes), and the plugin callback names
 // in MUSHclient's order (plugins.cpp, read by utils.callbackslist). Copied
-// from MUSHclient 5.07's source. Where scripts have the six command-window
-// functions of Fiendish's MUSHclient, the lists name them and its two
-// callbacks where Fiendish's MUSHclient does (`functionArguments`,
-// `callbackNames`).
-// Where scripts have its `RestoreAccelerator`, `BufferedRepaint` and
-// `SetBufferedRepaintPaused`, the function list names those too.
-// utilities.test.ts compares MUSHclient 5.07's lists with its source when that
-// is present.
+// from MUSHclient 5.07's source. The function and callback lists include the
+// functions and callbacks of Fiendish's MUSHclient, in the order of its lists.
 
 /** Every function name and its argument list, in MUSHclient's order. */
 export const FUNCTION_ARGUMENTS: readonly (readonly [string, string])[] = [
@@ -66,6 +60,7 @@ export const FUNCTION_ARGUMENTS: readonly (readonly [string, string])[] = [
   ["Bookmark", "( LineNumber , Set )"],
   ["BoldColour", "( WhichColour , NewValue )"],
   ["BroadcastPlugin", "( Message , Text )"],
+  ["BufferedRepaint", "( [ MinInterval ] )"],
   ["CallPlugin", "( PluginID , Routine , Argument )"],
   ["ChangeDir", "( Path )"],
   ["ChatAcceptCalls", "( Port )"],
@@ -176,7 +171,11 @@ export const FUNCTION_ARGUMENTS: readonly (readonly [string, string])[] = [
   ["GetChatOption", "( ID , OptionName )"],
   ["GetClipboard", "( )"],
   ["GetCommand", "( )"],
+  ["GetCommandCursorLine", "( )"],
+  ["GetCommandCursorPosition", "( )"],
+  ["GetCommandLineStarts", "( )"],
   ["GetCommandList", "( Count )"],
+  ["GetCommandWindowDesiredHeight", "( CurrentHeight )"],
   ["GetConnectDuration", "( )"],
   ["GetCurrentValue", "( OptionName )"],
   ["GetCustomColourName", "( WhichColour )"],
@@ -328,6 +327,7 @@ export const FUNCTION_ARGUMENTS: readonly (readonly [string, string])[] = [
   ["ResetStatusTime", "( )"],
   ["ResetTimer", "( TimerName )"],
   ["ResetTimers", "( )"],
+  ["RestoreAccelerator", "( Key )"],
   ["ReverseSpeedwalk", "( SpeedWalkString )"],
   ["RGBColourToName", "( Colour )"],
   ["Save", "( Name )"],
@@ -345,12 +345,15 @@ export const FUNCTION_ARGUMENTS: readonly (readonly [string, string])[] = [
   ["SetAlphaOption", "( OptionName , Value )"],
   ["SetBackgroundColour", "( Colour )"],
   ["SetBackgroundImage", "( FileName , Mode )"],
+  ["SetBufferedRepaintPaused", "( Paused )"],
   ["SetChanged", "( ChangedFlag )"],
   ["SetChatOption", "( ID , OptionName , Value )"],
   ["SetClipboard", "( Text )"],
   ["SetCommand", "( Message )"],
   ["SetCommandSelection", "( First , Last )"],
+  ["SetCommandWindowAutoResizeSuppressed", "( Suppressed )"],
   ["SetCommandWindowHeight", "( Height )"],
+  ["SetCommandWindowWidth", "( Width )"],
   ["SetCursor", "( Cursor )"],
   ["SetCustomColourName", "( WhichColour , Name )"],
   ["SetEntity", "( Name , Contents )"],
@@ -723,6 +726,7 @@ export const CALLBACK_NAMES: readonly string[] = [
   "OnPluginChatUserDisconnect",
   "OnPluginClose",
   "OnPluginCommand",
+  "OnPluginCommandSelectionChanged",
   "OnPluginCommandChanged",
   "OnPluginCommandEntered",
   "OnPluginConnect",
@@ -761,59 +765,5 @@ export const CALLBACK_NAMES: readonly string[] = [
   "OnPluginPacketDebug",
   "OnPluginWorldOutputResized",
   "OnPluginWorldSave",
+  "OnPluginWorldSettingsChanged",
 ];
-
-/**
- * The six command-window functions of Fiendish's MUSHclient with their
- * argument lists, each with the entry it follows in that program's list.
- */
-export const COMMAND_WRAP_ARGUMENTS: readonly (readonly [string, string, string])[] = [
-  ["GetCommandCursorLine", "( )", "GetCommand"],
-  ["GetCommandCursorPosition", "( )", "GetCommandCursorLine"],
-  ["GetCommandLineStarts", "( )", "GetCommandCursorPosition"],
-  ["GetCommandWindowDesiredHeight", "( CurrentHeight )", "GetCommandList"],
-  ["SetCommandWindowAutoResizeSuppressed", "( Suppressed )", "SetCommandSelection"],
-  ["SetCommandWindowWidth", "( Width )", "SetCommandWindowHeight"],
-];
-
-/**
- * The other functions of Fiendish's MUSHclient that its list names, each with
- * its argument list and the entry it follows in that program's list.
- */
-const OTHER_ARGUMENTS: readonly (readonly [string, string, string])[] = [
-  ["RestoreAccelerator", "( Key )", "ResetTimers"],
-  ["BufferedRepaint", "( [ MinInterval ] )", "BroadcastPlugin"],
-  ["SetBufferedRepaintPaused", "( Paused )", "SetBackgroundImage"],
-];
-
-/**
- * The function list, with the functions of Fiendish's MUSHclient that
- * scripts have. `has` tells whether scripts have a function of that name.
- * The six command-window functions are listed only when scripts have all six.
- */
-export function functionArguments(
-  has: (name: string) => boolean,
-): readonly (readonly [string, string])[] {
-  const added = [
-    ...(COMMAND_WRAP_ARGUMENTS.every(([n]) => has(n)) ? COMMAND_WRAP_ARGUMENTS : []),
-    ...OTHER_ARGUMENTS.filter(([n]) => has(n)),
-  ];
-  if (added.length === 0) return FUNCTION_ARGUMENTS;
-  const out = [...FUNCTION_ARGUMENTS];
-  for (const [name, args, after] of added) {
-    out.splice(out.findIndex(([n]) => n === after) + 1, 0, [name, args]);
-  }
-  return out;
-}
-
-/**
- * The callback names. Where scripts have the command-window functions, the
- * two callbacks of Fiendish's MUSHclient are listed in its places.
- */
-export function callbackNames(commandWrap: boolean): readonly string[] {
-  if (!commandWrap) return CALLBACK_NAMES;
-  const out = [...CALLBACK_NAMES];
-  out.splice(out.indexOf("OnPluginCommand") + 1, 0, "OnPluginCommandSelectionChanged");
-  out.push("OnPluginWorldSettingsChanged");
-  return out;
-}

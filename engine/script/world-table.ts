@@ -4,7 +4,7 @@
 // Every world and utils function's signature, in index order (the index the
 // module's routine calls with), and the constant tables every state gets.
 // Read from MUSHclient 5.07's source (Copyright Nick Gammon), with the nine
-// functions only Fiendish's MUSHclient has.
+// functions of Fiendish's MUSHclient.
 
 import type { WorldSignature } from "../api/world.ts";
 
@@ -3470,22 +3470,6 @@ export const WORLD_IN_MODULE: readonly string[] = [
   "utils.sha256",
   "utils.split",
   "utils.tohex",
-];
-
-/**
- * The functions only Fiendish's MUSHclient has. One that no registry builds
- * is left out of what scripts see (see binding.ts), not bound as a missing one.
- */
-export const WORLD_AARDWOLF_ONLY: readonly string[] = [
-  "world.BufferedRepaint",
-  "world.GetCommandCursorLine",
-  "world.GetCommandCursorPosition",
-  "world.GetCommandLineStarts",
-  "world.GetCommandWindowDesiredHeight",
-  "world.RestoreAccelerator",
-  "world.SetBufferedRepaintPaused",
-  "world.SetCommandWindowAutoResizeSuppressed",
-  "world.SetCommandWindowWidth",
 ];
 
 /** name -> [key, value] pairs (numbers or strings; strings are ASCII). */

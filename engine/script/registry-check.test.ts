@@ -13,7 +13,7 @@ import type { WorldQualifiedName, WorldRegistry, WorldSignature } from "../api/w
 import { assembleRegistries } from "./binding.ts";
 import { REGISTRIES, sessionRegistryShapes } from "./registries.ts";
 import { HOST_SIGNATURES } from "./host-table.ts";
-import { WORLD_AARDWOLF_ONLY, WORLD_IN_MODULE, WORLD_SIGNATURES } from "./world-table.ts";
+import { WORLD_IN_MODULE, WORLD_SIGNATURES } from "./world-table.ts";
 
 /** Every disagreement, as lines; empty when all agree. */
 export function checkRegistries(
@@ -37,20 +37,6 @@ export function checkRegistries(
   return problems;
 }
 
-function nineBuilt(reg: ReturnType<typeof assembleRegistries>): number {
-  return WORLD_AARDWOLF_ONLY.filter((n) => reg.has(n as WorldQualifiedName)).length;
-}
-
-test("every function that only Fiendish's MUSHclient has is given a signature", () => {
-  assert.equal(WORLD_AARDWOLF_ONLY.length, 9);
-  for (const qualified of WORLD_AARDWOLF_ONLY) {
-    assert.ok(
-      WORLD_SIGNATURES.some((s) => `${s.table}.${s.name}` === qualified),
-      qualified,
-    );
-  }
-});
-
 test("the registries and the signatures agree", () => {
   const all = [...REGISTRIES, ...sessionRegistryShapes()];
   // the private host functions (host-table.ts) are bound beside MUSHclient's
@@ -62,8 +48,7 @@ test("the registries and the signatures agree", () => {
   const stubbed = world.filter((x) => x.entry.status === "stubbed").length;
   console.log(
     `registry check: ${all.length} registries; ${WORLD_SIGNATURES.length} functions: ` +
-      `${done} done, ${stubbed} stubbed, ${WORLD_SIGNATURES.length - done - stubbed} missing ` +
-      `(${WORLD_AARDWOLF_ONLY.length - nineBuilt(reg)} of them absent from scripts); ` +
+      `${done} done, ${stubbed} stubbed, ${WORLD_SIGNATURES.length - done - stubbed} missing; ` +
       `${WORLD_IN_MODULE.length} utils functions are C in the module`,
   );
   assert.deepEqual(problems, []);

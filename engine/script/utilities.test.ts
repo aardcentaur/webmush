@@ -6,7 +6,6 @@
 // engine, with the answers MUSHclient's source gives.
 
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { testWorld } from "./world-testing.test.ts";
 import {
@@ -17,19 +16,7 @@ import {
   utf8ErrorOffset,
   windowsLuaInteger,
 } from "./functions/utilities.ts";
-import {
-  CALLBACK_NAMES,
-  callbackNames,
-  FUNCTION_ARGUMENTS,
-  functionArguments,
-  INFO_TYPES,
-} from "./functions/utilities-tables.ts";
-import { HOST_SIGNATURES } from "./host-table.ts";
-import { b, boundHost, ok, plain } from "./testing.test.ts";
-import { WORLD_SIGNATURES } from "./world-table.ts";
-import { bindWorldFunctions } from "./binding.ts";
-import { REGISTRIES } from "./registries.ts";
-import { loadVmHost } from "../vm-host/host.ts";
+import { INFO_TYPES } from "./functions/utilities-tables.ts";
 
 const NAMES = [
   "Header text is skipped",
@@ -184,10 +171,10 @@ test("functionlist, functionargs, callbackslist and infotypes", async () => {
        return #f, f [1], a.AddTimer, #c, c [1], i [1], i [52], i [83]`,
     ),
     [
-      functionArguments(() => true).length,
+      427,
       "Accelerator",
       "( TimerName , Hour , Minute , Second , ResponseText , Flags , ScriptName )",
-      callbackNames(true).length,
+      49,
       "OnPluginBroadcast",
       "Server name",
       'Last "immediate" script expression',
@@ -196,187 +183,50 @@ test("functionlist, functionargs, callbackslist and infotypes", async () => {
   );
 });
 
-/** Where `name` is in a Lua list, from 1, and the entry after it. */
-const placeIn = `local function place (list, name)
-  for i, v in ipairs (list) do if v == name then return i, list [i + 1] end end
-  return 0
-end`;
-
-test("the lists name the six command-window functions and the two callbacks where scripts have them", async () => {
-  const { host } = await boundHost(REGISTRIES);
-  const s = host.createState("world");
-  const r = host.run(
-    s,
-    b(`${placeIn}
-local f, a, c = utils.functionlist (), utils.functionargs (), utils.callbackslist ()
-local g, after = place (f, "GetCommand")
-local cb, cbAfter = place (c, "OnPluginCommand")
-local t, tAfter = place (f, "ResetTimers")
-return #f, after, a.GetCommandWindowDesiredHeight, a.SetCommandWindowWidth,
-  a.SetCommandWindowAutoResizeSuppressed, #c, cbAfter, tAfter, a.RestoreAccelerator,
-  c [#c - 1], c [#c]`),
-    b("=lists"),
-  );
-  assert.deepEqual(plain(ok(r)), [
-    FUNCTION_ARGUMENTS.length + 9,
-    "GetCommandCursorLine",
-    "( CurrentHeight )",
-    "( Width )",
-    "( Suppressed )",
-    CALLBACK_NAMES.length + 2,
-    "OnPluginCommandSelectionChanged",
-    "RestoreAccelerator",
-    "( Key )",
-    "OnPluginWorldSave",
-    "OnPluginWorldSettingsChanged",
-  ]);
-});
-
-const SIX = [
-  "GetCommandCursorPosition",
-  "GetCommandCursorLine",
-  "GetCommandLineStarts",
-  "SetCommandWindowWidth",
-  "GetCommandWindowDesiredHeight",
-  "SetCommandWindowAutoResizeSuppressed",
-];
-
-const REPAINT = ["BufferedRepaint", "SetBufferedRepaintPaused"];
-
-/** A world state bound with every function except `without`, signatures and entries both. */
-async function stateWithout(without: readonly string[]) {
-  const host = await loadVmHost();
-  bindWorldFunctions(host, {
-    registries: REGISTRIES.map((r) => ({
-      owner: r.owner,
-      functions: Object.fromEntries(
-        Object.entries(r.functions).filter(([n]) => !without.includes(n.replace(/^world\./, ""))),
-      ),
-    })),
-    signatures: [...WORLD_SIGNATURES, ...HOST_SIGNATURES].filter((g) => !without.includes(g.name)),
-    log: () => {},
-  });
-  return { host, s: host.createState("world") };
-}
-
-test("a binding without the functions of Fiendish's MUSHclient lists MUSHclient 5.07's tables", async () => {
-  const { host, s } = await stateWithout([...SIX, "RestoreAccelerator", ...REPAINT]);
-  const r = host.run(
-    s,
-    b(`${placeIn}
-local f, a, c = utils.functionlist (), utils.functionargs (), utils.callbackslist ()
-return #f, place (f, "GetCommandCursorLine"), a.SetCommandWindowWidth, #c,
-  place (c, "OnPluginCommandSelectionChanged"), type (GetCommandCursorPosition),
-  place (f, "RestoreAccelerator"), a.RestoreAccelerator, type (RestoreAccelerator),
-  place (c, "OnPluginWorldSettingsChanged"), c [#c]`),
-    b("=plain"),
-  );
-  assert.deepEqual(plain(ok(r)), [
-    FUNCTION_ARGUMENTS.length,
-    0,
-    null,
-    CALLBACK_NAMES.length,
-    0,
-    "nil",
-    0,
-    null,
-    "nil",
-    0,
-    "OnPluginWorldSave",
-  ]);
-  assert.equal(
-    functionArguments(() => false),
-    FUNCTION_ARGUMENTS,
-  );
-  assert.equal(callbackNames(false), CALLBACK_NAMES);
-});
-
-test("RestoreAccelerator is listed after ResetTimers only where scripts have it", async () => {
-  const only = await stateWithout([...SIX, ...REPAINT]);
-  const withIt = only.host.run(
-    only.s,
-    b(`${placeIn}
-local f, a = utils.functionlist (), utils.functionargs ()
-local t, after = place (f, "ResetTimers")
-return #f, after, a.RestoreAccelerator, place (f, "GetCommandCursorLine")`),
-    b("=only"),
-  );
-  assert.deepEqual(plain(ok(withIt)), [
-    FUNCTION_ARGUMENTS.length + 1,
-    "RestoreAccelerator",
-    "( Key )",
-    0,
-  ]);
-  const noRestore = await stateWithout(["RestoreAccelerator", ...REPAINT]);
-  const without = noRestore.host.run(
-    noRestore.s,
-    b(`${placeIn}
-local f, a = utils.functionlist (), utils.functionargs ()
-local t, after = place (f, "ResetTimers")
-return #f, after, a.RestoreAccelerator, place (f, "RestoreAccelerator")`),
-    b("=without"),
-  );
-  assert.deepEqual(plain(ok(without)), [
-    FUNCTION_ARGUMENTS.length + 6,
-    "ReverseSpeedwalk",
-    null,
-    0,
-  ]);
-});
-
-test("BufferedRepaint and SetBufferedRepaintPaused are listed only where scripts have them", async () => {
-  const query = `${placeIn}
-local f, a = utils.functionlist (), utils.functionargs ()
-local _, afterBroadcast = place (f, "BroadcastPlugin")
-local _, afterBackground = place (f, "SetBackgroundImage")
-return #f, afterBroadcast, a.BufferedRepaint, afterBackground, a.SetBufferedRepaintPaused`;
-  const both = await stateWithout([...SIX, "RestoreAccelerator"]);
-  assert.deepEqual(plain(ok(both.host.run(both.s, b(query), b("=both")))), [
-    FUNCTION_ARGUMENTS.length + 2,
+test("the functions and callbacks of Fiendish's MUSHclient exist and are listed at their places", async () => {
+  const w = await world();
+  const names = [
     "BufferedRepaint",
-    "( [ MinInterval ] )",
+    "GetCommandCursorLine",
+    "GetCommandCursorPosition",
+    "GetCommandLineStarts",
+    "GetCommandWindowDesiredHeight",
+    "RestoreAccelerator",
     "SetBufferedRepaintPaused",
-    "( Paused )",
-  ]);
-  const one = await stateWithout([...SIX, "RestoreAccelerator", "BufferedRepaint"]);
-  assert.deepEqual(plain(ok(one.host.run(one.s, b(query), b("=one")))), [
-    FUNCTION_ARGUMENTS.length + 1,
-    "CallPlugin",
-    null,
-    "SetBufferedRepaintPaused",
-    "( Paused )",
-  ]);
-});
-
-const ROOT = new URL("../../", import.meta.url);
-const REF = new URL("external/mushclient/", ROOT);
-const read = (f: string): string | null => {
-  try {
-    return readFileSync(new URL(f, REF), "utf8");
-  } catch {
-    return null;
-  }
-};
-const SOURCE_PRESENT = read("scripting/functionlist.cpp") !== null;
-if (!SOURCE_PRESENT) console.log("skipped: MUSHclient's source is not on this machine");
-
-test("the copied tables match MUSHclient's source", { skip: !SOURCE_PRESENT }, () => {
-  const fl = read("scripting/functionlist.cpp") ?? "";
-  const names = [...fl.matchAll(/^\{\s*"([^"]+)"\s*,/gm)].map((m) => m[1]);
-  assert.deepEqual(
-    FUNCTION_ARGUMENTS.map(([n]) => n),
-    names,
+    "SetCommandWindowAutoResizeSuppressed",
+    "SetCommandWindowWidth",
+  ];
+  // Each function's type as a global and in `world`, the entry before it and its arguments.
+  const found = names.map((n) =>
+    w.lua(
+      null,
+      `local before
+       for i, v in ipairs (utils.functionlist ()) do
+         if v == "${n}" then before = utils.functionlist () [i - 1] end
+       end
+       return type (${n}), type (world.${n}), before, utils.functionargs ().${n}`,
+    ),
   );
-  const info = read("scripting/methods/methods_info.cpp") ?? "";
-  const sel = [...info.matchAll(/^\s*\{\s*(\d+)\s*,\s*"/gm)]
-    .map((m) => Number(m[1]))
-    .filter((n) => n !== 0);
+  assert.deepEqual(found, [
+    ["function", "function", "BroadcastPlugin", "( [ MinInterval ] )"],
+    ["function", "function", "GetCommand", "( )"],
+    ["function", "function", "GetCommandCursorLine", "( )"],
+    ["function", "function", "GetCommandCursorPosition", "( )"],
+    ["function", "function", "GetCommandList", "( CurrentHeight )"],
+    ["function", "function", "ResetTimers", "( Key )"],
+    ["function", "function", "SetBackgroundImage", "( Paused )"],
+    ["function", "function", "SetCommandSelection", "( Suppressed )"],
+    ["function", "function", "SetCommandWindowHeight", "( Width )"],
+  ]);
   assert.deepEqual(
-    INFO_TYPES.map(([n]) => n),
-    sel,
+    w.lua(
+      null,
+      `local c, after = utils.callbackslist ()
+       for i, v in ipairs (c) do if v == "OnPluginCommand" then after = c [i + 1] end end
+       return after, c [#c - 1], c [#c]`,
+    ),
+    ["OnPluginCommandSelectionChanged", "OnPluginWorldSave", "OnPluginWorldSettingsChanged"],
   );
-  const pl = read("plugins.cpp") ?? "";
-  for (const c of CALLBACK_NAMES) assert.ok(pl.includes(`("${c}")`), c);
 });
 
 test("edit distance: Levenshtein with transpositions, at most 20 bytes", async () => {

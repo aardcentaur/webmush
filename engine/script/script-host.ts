@@ -51,18 +51,6 @@ export function isStopping(host: VmHost): boolean {
   return STOPPING.has(host);
 }
 
-const BOUND = new WeakMap<VmHost, ReadonlySet<string>>();
-
-/** The world functions a VM's scripts have, by qualified name (binding.ts). */
-export function markBound(host: VmHost, names: ReadonlySet<string>): void {
-  BOUND.set(host, names);
-}
-
-/** Whether a VM's scripts have a world function (`world.Note`, `utils.split`). */
-export function isBound(host: VmHost, name: string): boolean {
-  return BOUND.get(host)?.has(name) === true;
-}
-
 export interface ScriptHostOptions {
   /** Runs in every new state before anything else (MUSHclient's own Lua additions). */
   readonly prepareState?: (host: VmHost, state: VmState) => void;

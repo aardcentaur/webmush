@@ -7,31 +7,18 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import {
-  WORLD_AARDWOLF_ONLY,
-  WORLD_CONSTANTS,
-  WORLD_IN_MODULE,
-  WORLD_SIGNATURES,
-} from "./world-table.ts";
+import { WORLD_CONSTANTS, WORLD_IN_MODULE, WORLD_SIGNATURES } from "./world-table.ts";
 import { b, boundHost, ok, plain, t } from "./testing.test.ts";
 
-test("every world and utils name but the absent ones is a function in a new state", async () => {
-  const { host, binding } = await boundHost([]);
+test("every world and utils name is a function in a new state", async () => {
+  const { host } = await boundHost([]);
   const s = host.createState("world");
-  // of the nine that only Fiendish's MUSHclient has, those no registry builds or stubs
-  // are absent (not names at all); the rest, and every stock name, are present
-  const absent = [...binding.absent].map((n) => n.replace("world.", ""));
-  assert.equal(WORLD_AARDWOLF_ONLY.length, 9);
-  assert.equal(absent.length, 2);
-  assert.ok(absent.every((n) => WORLD_AARDWOLF_ONLY.includes(`world.${n}`)));
-  const all = WORLD_SIGNATURES.filter((x) => x.table === "world").map((x) => x.name);
-  const world = all.filter((n) => !absent.includes(n));
+  const world = WORLD_SIGNATURES.filter((x) => x.table === "world").map((x) => x.name);
   const utils = [
     ...WORLD_SIGNATURES.filter((x) => x.table === "utils").map((x) => x.name),
     ...WORLD_IN_MODULE.map((n) => n.replace("utils.", "")),
   ];
-  assert.equal(world.length, 441);
-  assert.equal(all.length, 443);
+  assert.equal(world.length, 443);
   assert.equal(utils.length, 48);
   const list = (names: string[]) => `{${names.map((n) => JSON.stringify(n)).join(",")}}`;
   const r = ok(

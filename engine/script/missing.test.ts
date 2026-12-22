@@ -8,9 +8,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { b, boundHost, ok, plain, t } from "./testing.test.ts";
-import { REGISTRIES } from "./registries.ts";
-import { WORLD_AARDWOLF_ONLY } from "./world-table.ts";
-import { FUNCTION_ARGUMENTS, functionArguments } from "./functions/utilities-tables.ts";
 
 test("a missing function exists, raises the named error, and is counted", async () => {
   const { host, binding, log } = await boundHost([]);
@@ -39,106 +36,6 @@ test("a missing function exists, raises the named error, and is counted", async 
     ["WindowShow", "utils.msgbox"],
   );
   assert.equal(binding.status("world.WindowShow"), "missing");
-});
-
-test("a function only Fiendish's MUSHclient has is absent unless built, and never counted", async () => {
-  // With no registries, the two that only the static registry builds read as nil in every
-  // place a script can look. RestoreAccelerator and the six command-window functions are
-  // built per session, so they are present, and they raise here with no session registry.
-  const { host, binding } = await boundHost([]);
-  const s = host.createState("world");
-  const names = WORLD_AARDWOLF_ONLY.map((n) => n.replace("world.", ""));
-  const perSession = [
-    "RestoreAccelerator",
-    "GetCommandCursorPosition",
-    "GetCommandCursorLine",
-    "GetCommandLineStarts",
-    "SetCommandWindowWidth",
-    "GetCommandWindowDesiredHeight",
-    "SetCommandWindowAutoResizeSuppressed",
-  ];
-  const absent = names.filter((n) => !perSession.includes(n));
-  assert.deepEqual(absent.sort(), ["BufferedRepaint", "SetBufferedRepaintPaused"]);
-  const list = `{${absent.map((n) => JSON.stringify(n)).join(",")}}`;
-  const r = ok(
-    host.run(
-      s,
-      b(`local found = {}
-for _, n in ipairs(${list}) do
-  if _G[n] ~= nil or rawget(_G, n) ~= nil or world[n] ~= nil or rawget(world, n) ~= nil
-    or package.loaded.world[n] ~= nil or getfenv(0)[n] ~= nil then
-    found[#found + 1] = n
-  end
-end
--- an existence test as a plugin written for both clients writes it
-local on = true
-for _, n in ipairs { "GetCommandWindowDesiredHeight", "SetCommandWindowWidth",
-  "SetCommandWindowAutoResizeSuppressed", "GetCommandCursorPosition",
-  "GetCommandCursorLine", "GetCommandLineStarts" } do
-  if type (_G [n]) ~= "function" then on = false end
-end
-local layout = on and "floating input bar" or "notice, feature off"
--- stock functions stay, including the one the command window plugin uses beside them
-return table.concat (found, " "), layout, BufferedRepaint == nil, type (RestoreAccelerator),
-  type (SetCommandWindowHeight), type (world.SetCommandWindowHeight)`),
-      b("=absent"),
-    ),
-  );
-  assert.deepEqual(plain(r), ["", "floating input bar", true, "function", "function", "function"]);
-  // MUSHclient 5.07's function list names none of the nine. Where scripts have them,
-  // utils.functionlist and utils.functionargs name all nine.
-  for (const n of names) assert.ok(!FUNCTION_ARGUMENTS.some(([f]) => f === n), n);
-  const listed = names.filter((n) => functionArguments(() => true).some(([f]) => f === n));
-  assert.deepEqual(listed.sort(), [...names].sort());
-  // calling one is Lua's own error for calling nil, and is not counted as a missing function
-  const call = host.run(s, b(`BufferedRepaint()`), b("=m"));
-  assert.equal(call.kind, "error");
-  assert.equal(
-    t((call as { message: Uint8Array }).message),
-    "m:1: attempt to call global 'BufferedRepaint' (a nil value)",
-  );
-  assert.deepEqual([...binding.missingCalls()], []);
-  // a stock function that is not built stays present and raising, and is counted
-  const stock = host.run(s, b(`SetCommandWindowHeight (0)`), b("=m"));
-  assert.equal(
-    t((stock as { message: Uint8Array }).message),
-    "m:1: SetCommandWindowHeight is not implemented in WebMUSH yet",
-  );
-  assert.deepEqual([...binding.missingCalls()], [["SetCommandWindowHeight", 1]]);
-  for (const n of absent) assert.equal(binding.status(`world.${n}` as "world.x"), "missing", n);
-  assert.deepEqual([...binding.absent].sort(), absent.map((n) => `world.${n}`).sort());
-  // with WebMUSH's registries, which build BufferedRepaint, it is present
-  const built = await boundHost(REGISTRIES);
-  const s2 = built.host.createState("world");
-  assert.deepEqual(
-    plain(
-      ok(
-        built.host.run(
-          s2,
-          b(
-            `return type (BufferedRepaint), type (world.BufferedRepaint), type (GetCommandLineStarts)`,
-          ),
-          b("=b"),
-        ),
-      ),
-    ),
-    ["function", "function", "function"],
-  );
-  assert.equal(built.binding.absent.has("world.BufferedRepaint"), false);
-  assert.equal(built.binding.absent.has("world.GetCommandLineStarts"), false);
-  // a registry that builds one makes it present and called
-  const withOne = await boundHost([
-    {
-      owner: "t",
-      functions: { "world.SetBufferedRepaintPaused": { status: "done", implementation: () => 0 } },
-    },
-  ]);
-  const s3 = withOne.host.createState("world");
-  assert.deepEqual(
-    plain(ok(withOne.host.run(s3, b(`return SetBufferedRepaintPaused (true)`), b("=r")))),
-    [0],
-  );
-  assert.equal(withOne.binding.absent.has("world.SetBufferedRepaintPaused"), false);
 });
 
 test("a stub returns its fixed value and is logged the first time", async () => {

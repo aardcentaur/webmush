@@ -26,14 +26,8 @@ import type {
 import { VmDeadError, VmReentryRefusedError } from "../vm-host/errors.ts";
 import { attachWorldFunctions, bytesOf } from "../vm-host/world.ts";
 import { HOST_SIGNATURES } from "./host-table.ts";
-import { SESSION_REGISTRIES } from "./registries.ts";
-import { isStopping, markBound, markStopping } from "./script-host.ts";
-import {
-  WORLD_AARDWOLF_ONLY,
-  WORLD_CONSTANTS,
-  WORLD_IN_MODULE,
-  WORLD_SIGNATURES,
-} from "./world-table.ts";
+import { isStopping, markStopping } from "./script-host.ts";
+import { WORLD_CONSTANTS, WORLD_IN_MODULE, WORLD_SIGNATURES } from "./world-table.ts";
 
 /** MUSHclient's functions, then the private host functions (host-table.ts). */
 const BOUND_SIGNATURES: readonly WorldSignature[] = [...WORLD_SIGNATURES, ...HOST_SIGNATURES];
@@ -62,11 +56,7 @@ export interface WorldBinding {
   /** Names converted from bytes so far (each distinct name is converted once
    * per state and remembered). */
   readonly nameConversions: number;
-  /** The functions of Fiendish's MUSHclient only that no registry builds or
-   * stubs: no script state has them (see `bindWorldFunctions`), so calls to them are
-   * never in `missingCalls`. */
-  readonly absent: ReadonlySet<WorldQualifiedName>;
-  /** The state of every function: done, stubbed or missing (an absent one is missing). */
+  /** The state of every function: done, stubbed or missing. */
   status(name: WorldQualifiedName): "done" | "stubbed" | "missing" | undefined;
 }
 
@@ -141,31 +131,8 @@ function constantGlobals(): [string, LuaValue][] {
  * private host functions are bound too; a state has them in no table.
  */
 export function bindWorldFunctions(host: VmHost, options: WorldBindingOptions): WorldBinding {
-  const everySignature = options.signatures ?? BOUND_SIGNATURES;
-  const registry = assembleRegistries(options.registries, everySignature);
-  // A function that exists only in Fiendish's MUSHclient and that no registry
-  // builds is absent: plugins written for both clients test whether it exists
-  // (`if SomeFunction then`, `type (SomeFunction) == "function"`) and take a safe
-  // path when it does not, as they do on stock MUSHclient. A name that is
-  // present and raises would pass that test and then fail the plugin. It is
-  // left out of what the module is given, so it is neither in any state's
-  // `world` table nor a global (globals reach the world functions through that
-  // table). `utils.functionlist` and `utils.functionargs` give MUSHclient
-  // 5.07's own list, with the functions of Fiendish's MUSHclient that scripts
-  // have, and `GetInternalCommandsList` lists menu commands, not functions.
-  // Calling one is Lua's own error for calling nil, so it cannot be counted as
-  // a missing function called.
-  // One that a per-session registry builds (`RestoreAccelerator`) counts as
-  // built even in a binding made without that registry, so that whether a
-  // name exists never depends on which registries a harness passes: there it
-  // is present and raises, as the per-session functions beside it do.
-  const builtPerSession = new Set(SESSION_REGISTRIES.flatMap((r) => r.done));
-  const absent = new Set<WorldQualifiedName>(
-    (WORLD_AARDWOLF_ONLY as readonly WorldQualifiedName[]).filter(
-      (n) => !registry.has(n) && !builtPerSession.has(n),
-    ),
-  );
-  const signatures = everySignature.filter((s) => !absent.has(`${s.table}.${s.name}`));
+  const signatures = options.signatures ?? BOUND_SIGNATURES;
+  const registry = assembleRegistries(options.registries, signatures);
   const log = options.log ?? defaultLog;
   const missing = new Map<string, number>();
   const stubsSeen = new Set<string>();
@@ -238,16 +205,13 @@ export function bindWorldFunctions(host: VmHost, options: WorldBindingOptions): 
     },
   });
 
-  markBound(host, new Set(signatures.map((s) => `${s.table}.${s.name}`)));
-
   return {
     missingCalls: () => new Map(missing),
-    absent,
     get nameConversions() {
       return attachment.nameConversions;
     },
     status(name) {
-      if (!everySignature.some((s) => `${s.table}.${s.name}` === name)) return undefined;
+      if (!signatures.some((s) => `${s.table}.${s.name}` === name)) return undefined;
       const f = registry.get(name);
       return f ? f.entry.status : "missing";
     },
