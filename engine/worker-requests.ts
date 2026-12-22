@@ -31,6 +31,7 @@ import { asciiLower, convertToRegularExpression, isValidLabel } from "./core/tex
 import { regexOf } from "./script/session.ts";
 import { bytes, text } from "./script/bytes.ts";
 import type { WorldEngine } from "./script/start.ts";
+import { PLUGIN_CODES } from "./script/world-loader.ts";
 import { WORLD_CONSTANTS } from "./script/world-table.ts";
 import { changeKeypad, isKeypadOption, keypadOptions, keypadTable } from "./worker-keypad.ts";
 import {
@@ -466,12 +467,17 @@ export function installPlugin(
       };
 }
 
+/** Why a plugin whose script is running was left alone. */
+const RUNNING = (what: string): string =>
+  `The plugin is running a script, so it was not ${what}. Try again when the script has finished.`;
+
 /** `removePlugin`: `UnloadPlugin` as the world calls it. */
 export function removePlugin(engine: WorldEngine, id: string): Answer<object> {
   if (engine.core.model.plugin(id) === undefined) {
     return fail("not-found", `There is no plugin ${id}.`);
   }
   const code = engine.loader.unloadPlugin(id, null);
+  if (code === PLUGIN_CODES.BAD_PARAMETER) return fail("rejected", RUNNING("removed"));
   return code === 0
     ? { ok: {} }
     : fail("rejected", `The plugin was not removed: ${because(code)}.`);
@@ -498,6 +504,7 @@ export function reloadPlugin(
   if (was === undefined) return fail("not-found", `There is no plugin ${id}.`);
   const source = was.header.source;
   const code = core.runAs(null, () => engine.loader.reloadPlugin(id, null));
+  if (code === PLUGIN_CODES.BAD_PARAMETER) return fail("rejected", RUNNING("loaded again"));
   const r = report();
   if (code !== 0) return loadFailed(code, source, r, "The plugin was not loaded again");
   const p = core.model.plugin(id);

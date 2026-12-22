@@ -1,6 +1,7 @@
 // Copyright (c) 2026 aardcentaur
 // SPDX-License-Identifier: MIT
 // Portions ported from MUSHclient, Copyright Nick Gammon.
+// Portions ported from Fiendish's MUSHclient.
 
 // Variables and plugins (methods_variables.cpp, methods_plugins.cpp, and the
 // Lua wrappers in lua_methods.cpp, among them CallPlugin's own Lua-to-Lua
@@ -221,7 +222,17 @@ function callPlugin(c: WorldContext, args: readonly WorldArg[]): WorldReturn {
   // looked up on the VM directly: a lookup refused for nesting too deep is
   // Lua's own error here, not "no function"
   const target = s.scripts.state(p.id);
-  if (target === undefined || !c.host.has(target, bytes(routine))) {
+  const found = target === undefined ? null : c.host.lookup(target, bytes(routine));
+  // An error raised by the lookup itself (an `__index` metamethod may fail)
+  // is returned as Fiendish's MUSHclient returns it.
+  if (found?.kind === "error") {
+    return [
+      E.ErrorCallingPluginRoutine,
+      lstr("Error looking up plugin routine"),
+      found.message ?? lstr("Non-string Lua error during routine lookup"),
+    ];
+  }
+  if (found?.kind !== "found") {
     return [E.NoSuchRoutine, lstr(`No function '${routine}' in plugin '${p.header.name}' (${id})`)];
   }
   for (let i = 0; i < rest.length; i++) {

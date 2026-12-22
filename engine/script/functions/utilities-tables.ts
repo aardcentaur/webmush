@@ -8,8 +8,9 @@
 // (methods_info.cpp, read by utils.infotypes), and the plugin callback names
 // in MUSHclient's order (plugins.cpp, read by utils.callbackslist). Copied
 // from MUSHclient 5.07's source. Where scripts have the six command-window
-// functions of Fiendish's MUSHclient, the lists name them and their callback
-// where Fiendish's MUSHclient does (`functionArguments`, `callbackNames`).
+// functions of Fiendish's MUSHclient, the lists name them and its two
+// callbacks where Fiendish's MUSHclient does (`functionArguments`,
+// `callbackNames`).
 // Where scripts have its `RestoreAccelerator`, the function list names that too.
 // utilities.test.ts compares MUSHclient 5.07's lists with its source when that
 // is present.
@@ -804,10 +805,14 @@ export function functionArguments(
   return out;
 }
 
-/** The callback names, with the command-window functions' callback when scripts have them. */
+/**
+ * The callback names. Where scripts have the command-window functions, the
+ * two callbacks of Fiendish's MUSHclient are listed in its places.
+ */
 export function callbackNames(commandWrap: boolean): readonly string[] {
   if (!commandWrap) return CALLBACK_NAMES;
   const out = [...CALLBACK_NAMES];
   out.splice(out.indexOf("OnPluginCommand") + 1, 0, "OnPluginCommandSelectionChanged");
+  out.push("OnPluginWorldSettingsChanged");
   return out;
 }

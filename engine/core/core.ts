@@ -1003,8 +1003,9 @@ export class CoreImpl implements Core {
    * handler, then the plugins), `CSendView::NotifyPluginCommandChanged`,
    * `CSendView::NotifyPluginCommandSelectionChanged` (not re-entered),
    * `CMUSHView::NotifySelectionChanged` (only while the world has a script
-   * engine, which it has while its scripting is enabled) and
-   * `CMUSHView::OnSize`.
+   * engine, which it has while its scripting is enabled),
+   * `CMUSHView::OnSize`, and the end of `CMUSHclientDoc::GamePreferences` in
+   * Fiendish's MUSHclient.
    */
   pageEvent(event: PageEvent): void {
     switch (event) {
@@ -1035,6 +1036,9 @@ export class CoreImpl implements Core {
         return;
       case "outputResized":
         this.#allCallback("OnPluginWorldOutputResized", []);
+        return;
+      case "worldSettingsChanged":
+        this.#allCallback("OnPluginWorldSettingsChanged", []);
         return;
     }
   }

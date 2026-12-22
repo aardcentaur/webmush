@@ -34,6 +34,11 @@ export interface WebmushVmModule {
   _vm_run_setup(L: number, code: number, len: number, chunkname: number): number;
   _vm_call(L: number, buf: number, len: number): number;
   _vm_has(L: number, name: number, len: number): number;
+  /** Version 10. 1 if the name leads to a function, 0 if not, and 2 if the
+   * lookup raised an error. After 2 the result buffer holds a value list of
+   * one value, the error as a string, or nil when it is neither a string nor
+   * a number. */
+  _vm_lookup(L: number, name: number, len: number): number;
   _vm_result_ptr(): number;
   _vm_result_len(): number;
   _vm_charge(L: number, weight: number): number;
@@ -140,7 +145,7 @@ export interface WebmushVmImports {
 /** The default export of webmush-vm.js (Emscripten MODULARIZE). */
 export type WebmushVmFactory = (options: WebmushVmImports) => Promise<unknown>;
 
-/** The interface versions this host knows (vm_version). 9: the VM
+/** The interface versions this host knows (vm_version). 10: the VM
  * interface, the world-function binding (vm_world_load, vm_world_reserve, the
  * import vmWorldCall), files on the host's store (vm_storage_attach, the
  * import vmStore), the regular-expression service (vm_regex_compile,
@@ -150,7 +155,8 @@ export type WebmushVmFactory = (options: WebmushVmImports) => Promise<unknown>;
  * operation that keys the shared memory of SQLite's write-ahead log), a
  * state with stock Lua only (vm_new_plain), set-up chunks (vm_run_setup),
  * the import `bridgeSleep`, LuaSocket's `socket.core` in the module, scaled
- * alpha blending (vm_alpha_blend_scaled), and image decoding
- * (vm_image_decode). The host offers that interface, so a module without it
+ * alpha blending (vm_alpha_blend_scaled), image decoding
+ * (vm_image_decode), and a lookup that reports an error it raised
+ * (vm_lookup). The host offers that interface, so a module without it
  * is refused. */
-export const KNOWN_VERSIONS: readonly number[] = [9];
+export const KNOWN_VERSIONS: readonly number[] = [10];

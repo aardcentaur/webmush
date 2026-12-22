@@ -5,14 +5,26 @@
 // a call ends, MUSHclient's `check`, replacement modules, calls and
 // broadcasts between plugins with the nesting limit, loading and unloading
 // plugins, and a module death in the middle of a plugin's script followed
-// by a rebuild from the last save.
+// by a rebuild from the last save. Also the world marked changed by the
+// plugin functions, a plugin that is running refused to unload or reload,
+// and CallPlugin when the routine's lookup raises an error.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Storage } from "../api/storage.ts";
 import { loadVmHostWith } from "../vm-host/host.ts";
 import { PROBE_FACTORY } from "../vm-host/testing.test.ts";
-import { pluginXml, testWorld, WORLD_ID, worldXml } from "./world-testing.test.ts";
+import { bytes } from "./bytes.ts";
+import {
+  INSTALL,
+  pluginXml,
+  type TestWorld,
+  testWorld,
+  WORLD_ID,
+  worldXml,
+} from "./world-testing.test.ts";
+
+const enc = bytes;
 
 const A = "aaaaaaaaaaaaaaaaaaaaaaa1";
 const B = "bbbbbbbbbbbbbbbbbbbbbbb2";
@@ -224,4 +236,145 @@ function deep () local function g(n) return (string.gsub("x", "x", function () r
   assert.equal(alpha?.variables.get("installs"), "2");
   assert.deepEqual(w.lua(A, `return GetVariable ("kept")`), ["saved"]);
   assert.ok(WORLD_ID.length === 24);
+});
+
+const D = "ddddddddddddddddddddddd4";
+
+/** Alpha and Beta count the list changes they hear, and the world loads Gamma too. */
+function countingFiles(): Record<string, string> {
+  const count = "function OnPluginListChanged () lists = (lists or 0) + 1 end";
+  const files = twoPluginFiles(count, count);
+  files["worlds\\w.mcl"] = worldXml({ plugins: ["a.xml", "b.xml", "c.xml"] });
+  files["worlds\\plugins\\c.xml"] = pluginXml({ name: "Gamma", id: C, script: "" });
+  files["worlds\\plugins\\d.xml"] = pluginXml({ name: "Delta", id: D, script: "" });
+  files["worlds\\plugins\\broken.xml"] = pluginXml({
+    name: "Broken",
+    id: "eeeeeeeeeeeeeeeeeeeeeee5",
+    script: "error ('broken at load')",
+  });
+  return files;
+}
+
+/** The world marked unchanged, and the counts of list changes set to 0. */
+function fresh(w: TestWorld): void {
+  w.lua(null, "SetChanged (false)");
+  w.lua(A, "lists = 0");
+  w.lua(B, "lists = 0");
+}
+
+/** The list changes Alpha and Beta heard, and whether the world is marked changed. */
+function heard(w: TestWorld): unknown[] {
+  return [
+    w.lua(A, "return lists")[0],
+    w.lua(B, "return lists")[0],
+    w.lua(null, "return GetInfo (111)")[0],
+  ];
+}
+
+test("a ReloadPlugin whose load fails marks the world changed and tells the other plugins", async () => {
+  const w = await testWorld({ files: countingFiles(), worldFile: "worlds\\w.mcl" });
+  fresh(w);
+  w.storage.writeFile(
+    `${INSTALL}worlds\\plugins\\c.xml`,
+    enc(pluginXml({ name: "Gamma", id: C, script: "error ('broken now')" })),
+  );
+  assert.deepEqual(w.lua(null, `return ReloadPlugin ("${C}")`), [30031]);
+  assert.equal(w.core.model.plugin(C), undefined);
+  assert.deepEqual(heard(w), [1, 1, true]);
+});
+
+test("a ReloadPlugin of a file the client leaves out marks the world changed and tells the other plugins", async () => {
+  let skipGamma = false;
+  const w = await testWorld({
+    files: countingFiles(),
+    worldFile: "worlds\\w.mcl",
+    setup: { skipPlugin: (path) => skipGamma && /(^|\\)c\.xml$/i.test(path) },
+  });
+  assert.ok(w.core.model.plugin(C) !== undefined);
+  skipGamma = true;
+  fresh(w);
+  assert.deepEqual(w.lua(null, `return ReloadPlugin ("${C}")`), [0]);
+  assert.equal(w.core.model.plugin(C), undefined);
+  assert.deepEqual(heard(w), [1, 1, true]);
+});
+
+test("LoadPlugin, ReloadPlugin and UnloadPlugin mark the world changed when they succeed", async () => {
+  const w = await testWorld({ files: countingFiles(), worldFile: "worlds\\w.mcl" });
+  assert.deepEqual(w.lua(null, "return GetInfo (111)"), [false]);
+  fresh(w);
+  assert.deepEqual(w.lua(null, `return LoadPlugin ("worlds\\\\plugins\\\\d.xml")`), [0]);
+  assert.deepEqual(heard(w), [1, 1, true]);
+  fresh(w);
+  assert.deepEqual(w.lua(null, `return ReloadPlugin ("${D}")`), [0]);
+  assert.deepEqual(heard(w), [1, 1, true]);
+  fresh(w);
+  assert.deepEqual(w.lua(null, `return UnloadPlugin ("${D}")`), [0]);
+  assert.deepEqual(heard(w), [1, 1, true]);
+  // A load that fails marks nothing and tells nothing.
+  fresh(w);
+  assert.deepEqual(w.lua(null, `return LoadPlugin ("nothere.xml")`), [30030]);
+  assert.deepEqual(w.lua(null, `return LoadPlugin ("worlds\\\\plugins\\\\broken.xml")`), [30031]);
+  assert.deepEqual(heard(w), [0, 0, false]);
+});
+
+test("a plugin with a script call in progress is neither unloaded nor reloaded", async () => {
+  const files = twoPluginFiles(
+    `function OnPluginClose () Note ("alpha closed") end
+function callBeta () return CallPlugin ("${B}", "dropAlpha") end
+function alive () return "alpha alive" end`,
+    `function dropAlpha () return UnloadPlugin ("${A}"), ReloadPlugin ("${A}") end`,
+  );
+  const w = await testWorld({ files, worldFile: "worlds\\w.mcl" });
+  // Alpha calls into Beta, and Beta tries to remove Alpha further up the calls.
+  assert.deepEqual(w.lua(A, "return callBeta ()"), [0, 30046, 30046]);
+  assert.ok(!w.lines().includes("alpha closed"));
+  assert.deepEqual(w.lua(B, `return CallPlugin ("${A}", "alive")`), [0, "alpha alive"]);
+  // The calling plugin is refused as well.
+  assert.deepEqual(w.lua(B, `return UnloadPlugin ("${B}"), ReloadPlugin ("${B}")`), [30046, 30046]);
+  // A plugin that is not running is reloaded and unloaded by another.
+  assert.deepEqual(w.lua(B, `return ReloadPlugin ("${A}")`), [0]);
+  assert.ok(w.lines().includes("alpha closed"));
+  assert.deepEqual(w.lua(B, `return CallPlugin ("${A}", "alive")`), [0, "alpha alive"]);
+  assert.deepEqual(w.lua(B, `return UnloadPlugin ("${A}")`), [0]);
+  assert.equal(w.core.model.plugin(A), undefined);
+});
+
+test("CallPlugin returns the error raised while it looks the routine up", async () => {
+  const files = twoPluginFiles(
+    "",
+    `function good () return "good" end
+middle = setmetatable ({}, { __index = function () error ("middle failed", 0) end })
+local old = (getmetatable (_G) or {}).__index
+setmetatable (_G, { __index = function (t, k)
+  if k == "viaIndex" then return function () return "indexed" end end
+  if k == "raiser" then error ("lookup failed", 0) end
+  if k == "tableRaiser" then error ({}) end
+  if k == "numberRaiser" then error (42, 0) end
+  if type (old) == "function" then return old (t, k) end
+  if type (old) == "table" then return old [k] end
+end })`,
+  );
+  const w = await testWorld({ files, worldFile: "worlds\\w.mcl" });
+  const lines = w.lines().length;
+  const notices = w.output.notices.length;
+  const call = (from: string, routine: string) =>
+    w.lua(from, `return CallPlugin ("${B}", "${routine}")`);
+  const failed = "Error looking up plugin routine";
+  assert.deepEqual(call(A, "raiser"), [30040, failed, "lookup failed"]);
+  assert.deepEqual(call(A, "tableRaiser"), [
+    30040,
+    failed,
+    "Non-string Lua error during routine lookup",
+  ]);
+  assert.deepEqual(call(A, "numberRaiser"), [30040, failed, "42"]);
+  assert.deepEqual(call(A, "middle.inner.f"), [30040, failed, "middle failed"]);
+  // A plugin calling itself.
+  assert.deepEqual(call(B, "raiser"), [30040, failed, "lookup failed"]);
+  // A name that is not there, and functions found directly and through __index.
+  assert.deepEqual(call(A, "nosuch"), [30036, `No function 'nosuch' in plugin 'Beta' (${B})`]);
+  assert.deepEqual(call(A, "good"), [0, "good"]);
+  assert.deepEqual(call(A, "viaIndex"), [0, "indexed"]);
+  // Nothing is written to the output or the notices.
+  assert.equal(w.lines().length, lines);
+  assert.equal(w.output.notices.length, notices);
 });

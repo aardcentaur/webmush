@@ -1,7 +1,7 @@
 // Copyright (c) 2026 aardcentaur
 // SPDX-License-Identifier: MIT
 
-// Dotted names, missing names and `has`, with
+// Dotted names, missing names, `has` and `lookup`, with
 // MUSHclient's lookup (Utilities.cpp, GetNestedFunction).
 
 import assert from "node:assert/strict";
@@ -70,4 +70,25 @@ test("an error inside a lookup is an error outcome for call and false for has", 
   assert.equal(h.has(s, b("bad.x")), false);
   const r = h.call(s, b("bad.x"));
   assert.equal(r.kind, "error");
+});
+
+test("lookup tells a function found, a name not found, and an error with its value", async () => {
+  const h = await loadVmHost();
+  const s = h.createState("world");
+  h.run(
+    s,
+    b(`bad = setmetatable({}, { __index = function () error('no index') end })
+odd = setmetatable({}, { __index = function () error({}) end })
+num = setmetatable({}, { __index = function () error(7, 0) end })
+via = setmetatable({}, { __index = function () return print end })`),
+    b("=x"),
+  );
+  assert.deepEqual(h.lookup(s, b("print")), { kind: "found" });
+  assert.deepEqual(h.lookup(s, b("via.anything")), { kind: "found" });
+  assert.deepEqual(h.lookup(s, b("nope")), { kind: "missing" });
+  assert.deepEqual(h.lookup(s, b("bad.x")), { kind: "error", message: b("x:1: no index") });
+  assert.deepEqual(h.lookup(s, b("odd.x")), { kind: "error", message: null });
+  assert.deepEqual(h.lookup(s, b("num.x")), { kind: "error", message: b("7") });
+  assert.equal(h.has(s, b("bad.x")), false);
+  assert.equal(h.has(s, b("odd.x")), false);
 });

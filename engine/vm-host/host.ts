@@ -27,12 +27,13 @@ import type {
   VmHost,
   VmHostOptions,
   VmLimits,
+  VmLookup,
   VmMemory,
   VmOperation,
   VmResult,
   VmState,
 } from "../api/vm.ts";
-import { decodeResult, decodeRunResult, encodeCall } from "./encoding.ts";
+import { decodeResult, decodeRunResult, decodeValues, encodeCall } from "./encoding.ts";
 import { detectEngine, ownUserAgent } from "./engine.ts";
 import { VmDeadError, VmReentryRefusedError } from "./errors.ts";
 import { StoreBridge } from "./files.ts";
@@ -518,7 +519,7 @@ export class HostImpl implements VmHost {
     const rec = this.#records.get(state);
     if (!rec) throw new TypeError("not a state of this host");
     if (!rec.open) return;
-    if (this.#entries.some((e) => e.L === rec.L)) {
+    if (this.running(state)) {
       throw new Error(`state ${state.id} (${state.owner}) is running and cannot be closed`);
     }
     const call: VmCallInProgress = Object.freeze({ state, operation: "closeState", name: null });
@@ -526,6 +527,11 @@ export class HostImpl implements VmHost {
     rec.open = false;
     this.#byL.delete(rec.L);
     this.#world?.forget(rec.L);
+  }
+
+  running(state: VmState): boolean {
+    const rec = this.#records.get(state);
+    return rec !== undefined && this.#entries.some((e) => e.L === rec.L);
   }
 
   run(state: VmState, source: LuaString, chunkName: LuaString): VmResult {
@@ -581,6 +587,21 @@ export class HostImpl implements VmHost {
       const found = this.#M._vm_has(L, p, functionName.length);
       this.#M._free(p);
       return found === 1;
+    });
+  }
+
+  lookup(state: VmState, functionName: LuaString): VmLookup {
+    const rec = this.#record(state);
+    if (!isBytes(functionName)) throw new TypeError("the function name must be bytes");
+    return this.#enter(rec, "has", functionName, (L): VmLookup => {
+      const p = this.#put(functionName);
+      if (p === 0) return { kind: "missing" };
+      const found = this.#M._vm_lookup(L, p, functionName.length);
+      this.#M._free(p);
+      if (found === 1) return { kind: "found" };
+      if (found !== 2) return { kind: "missing" };
+      const [message] = decodeValues(this.#result());
+      return { kind: "error", message: message instanceof Uint8Array ? message : null };
     });
   }
 

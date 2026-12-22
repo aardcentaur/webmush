@@ -2640,6 +2640,22 @@ export class EngineWorker {
 
     if (engine === null) return error("failed", "No world is open.");
     const model = engine.core.model;
+    /**
+     * Replies to a change made on one of the world's settings pages. One
+     * that took effect is then told to every enabled plugin in a task of its
+     * own, after this task's end.
+     */
+    const applied = <K extends RequestOp>(
+      op: K,
+      answer: items.Answer<RequestTypes[K]["result"]>,
+    ): void => {
+      give(op, answer);
+      if (!("ok" in answer)) return;
+      const core = engine.core;
+      core.submit({ kind: "page", run: () => core.pageEvent("worldSettingsChanged") });
+    };
+    /** `applied` for a change to an item of the world's own, `give` for a plugin's. */
+    const forItem = (owner: string | null) => (owner === null ? applied : give);
     switch (r.op) {
       case "listItems": {
         const owner = model.owner(r.owner);
@@ -2664,7 +2680,7 @@ export class EngineWorker {
         // its internal name (the label lower-cased) or by its label as given.
         const owner = model.owner(r.owner);
         if (owner === undefined) return error("not-found", `There is no plugin ${r.owner}.`);
-        return give(
+        return forItem(r.owner)(
           "enableItem",
           wrapItem(items.updateItem(owner, r.type, byteString(r.name), { enabled: r.enabled })),
         );
@@ -2672,12 +2688,12 @@ export class EngineWorker {
       case "addItem": {
         const owner = items.ownerOf(engine, r.owner);
         if ("error" in owner) return give("addItem", owner);
-        return give("addItem", wrapItem(items.addItem(owner.ok, r.type, r.fields)));
+        return forItem(r.owner)("addItem", wrapItem(items.addItem(owner.ok, r.type, r.fields)));
       }
       case "updateItem": {
         const owner = items.ownerOf(engine, r.owner);
         if ("error" in owner) return give("updateItem", owner);
-        return give(
+        return forItem(r.owner)(
           "updateItem",
           wrapItem(items.updateItem(owner.ok, r.type, byteString(r.name), r.fields)),
         );
@@ -2697,7 +2713,10 @@ export class EngineWorker {
       case "deleteItem": {
         const owner = items.ownerOf(engine, r.owner);
         if ("error" in owner) return give("deleteItem", owner);
-        return give("deleteItem", items.deleteItem(owner.ok, r.type, byteString(r.name)));
+        return forItem(r.owner)(
+          "deleteItem",
+          items.deleteItem(owner.ok, r.type, byteString(r.name)),
+        );
       }
       case "getOptions":
         if (r.owner !== null) return error("rejected", ONLY_THE_WORLD);
@@ -2705,7 +2724,7 @@ export class EngineWorker {
       case "setOptions": {
         if (r.owner !== null) return error("rejected", ONLY_THE_WORLD);
         const set = items.setWorldOptions(engine, r.options);
-        return give("setOptions", "ok" in set ? { ok: { options: set.ok } } : set);
+        return applied("setOptions", "ok" in set ? { ok: { options: set.ok } } : set);
       }
       case "listPlugins":
         return ok("listPlugins", {
@@ -2799,7 +2818,7 @@ export class EngineWorker {
         return ok("worldColours", { colours: worldColours(engine.core) });
       case "setColours": {
         const set = setColours(engine.core, r.colours, r.names);
-        return give("setColours", "ok" in set ? { ok: { colours: set.ok } } : set);
+        return applied("setColours", "ok" in set ? { ok: { colours: set.ok } } : set);
       }
       case "saveColours": {
         const saved = saveColoursFile(
@@ -2821,7 +2840,7 @@ export class EngineWorker {
           byteString(r.name),
           engine.session.dirs,
         );
-        return give("loadColours", "ok" in loaded ? { ok: { colours: loaded.ok } } : loaded);
+        return applied("loadColours", "ok" in loaded ? { ok: { colours: loaded.ok } } : loaded);
       }
     }
   }

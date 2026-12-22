@@ -620,7 +620,10 @@ export type CoreTask =
  * - `selectionChanged`: the output's selection changed
  *   (`OnPluginSelectionChanged`, sent only while the world's scripting is
  *   enabled, as MUSHclient sends it only when the world has a script engine);
- * - `outputResized`: the output window changed size (`OnPluginWorldOutputResized`).
+ * - `outputResized`: the output window changed size (`OnPluginWorldOutputResized`);
+ * - `worldSettingsChanged`, when a change made on one of the world's
+ *   settings pages took effect (`OnPluginWorldSettingsChanged` of Fiendish's
+ *   MUSHclient).
  */
 export type PageEvent =
   | "getFocus"
@@ -628,7 +631,8 @@ export type PageEvent =
   | "commandChanged"
   | "commandSelectionChanged"
   | "selectionChanged"
-  | "outputResized";
+  | "outputResized"
+  | "worldSettingsChanged";
 
 /** What the worker's page-facing code calls. */
 export interface CoreForPage {

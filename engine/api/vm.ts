@@ -392,14 +392,20 @@ export interface SqliteCalls {
   exec(db: SqliteHandle, sql: Uint8Array): number;
 }
 
+/** What `VmHost.lookup` found. */
+export type VmLookup =
+  | { readonly kind: "found" }
+  | { readonly kind: "missing" }
+  | { readonly kind: "error"; readonly message: LuaString | null };
+
 /**
  * The VM, as everything in the engine but `engine/vm-host` sees it.
  *
  * Every method is synchronous and must be called from the worker that loaded
  * the host. Every method throws a `VmDeadError` once the instance is dead.
  * Methods may be called while Lua is running (from a world function or a
- * host callback); `run`, `call` and `has` then count as a re-entry (see
- * `VmReentryRefusedError`).
+ * host callback); `run`, `call`, `has` and `lookup` then count as a
+ * re-entry (see `VmReentryRefusedError`).
  */
 export interface VmHost {
   /** The limits this instance was loaded with. Frozen. */
@@ -445,6 +451,10 @@ export interface VmHost {
    * (a call into it is in progress). Closing a closed state does nothing. */
   closeState(state: VmState): void;
 
+  /** Whether a call into the state is in progress, anywhere in the nesting
+   * of calls. `closeState` refuses such a state. */
+  running(state: VmState): boolean;
+
   /** Compiles and runs `source` as a chunk named `chunkName` (Lua's
    * conventions: `=name` used as is, `@file` as a file name, anything else
    * quoted as source). */
@@ -476,6 +486,12 @@ export interface VmHost {
    * can run `__index` metamethods; an error or a stop during it gives
    * `false`. */
   has(state: VmState, functionName: LuaString): boolean;
+
+  /** Looks a function up as `call` would, without calling it, and tells
+   * whether the lookup raised an error. The error's `message` is the error
+   * value when it is a string, or a number as a string. It is `null` for any
+   * other value. A stop during the lookup gives `missing`. */
+  lookup(state: VmState, functionName: LuaString): VmLookup;
 
   /** Asks the current outermost run to stop (and, with `disable`, what
    * started it to be switched off: see `stopDetail`). It ends within

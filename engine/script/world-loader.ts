@@ -1,6 +1,7 @@
 // Copyright (c) 2026 aardcentaur
 // SPDX-License-Identifier: MIT
 // Portions ported from MUSHclient, Copyright Nick Gammon.
+// Portions ported from Fiendish's MUSHclient.
 
 // Loading a world and its plugins into the core, and saving them back, on
 // the store. The XML loader (xml/loader.ts) reads the files exactly as
@@ -444,10 +445,20 @@ export class WorldLoaderImpl implements WorldLoader, PluginManager, StateSaver {
   // ------------------------------------------------------------ the plugin functions
 
   loadPlugin(path: ByteString, askedBy?: OwnerId): number {
+    const loaded = this.#load(path, askedBy);
+    return loaded === "skipped" ? PLUGIN_CODES.OK : loaded;
+  }
+
+  /**
+   * Loads a plugin file. A load that succeeds marks the world changed and
+   * tells the plugins the list changed. A file this client leaves out loads
+   * nothing and gives "skipped".
+   */
+  #load(path: ByteString, askedBy: OwnerId | undefined): number | "skipped" {
     const core = this.#need();
     if (this.#o.skipPlugin?.(path) === true) {
       this.#o.onPluginSkipped?.(this.#fullPath(path), this.#asker(core, askedBy));
-      return PLUGIN_CODES.OK;
+      return "skipped";
     }
     this.#begun = new Map();
     const result = loadPlugin(path, {
@@ -468,6 +479,7 @@ export class WorldLoaderImpl implements WorldLoader, PluginManager, StateSaver {
     this.#o.onPluginLoad?.(this.#fullPath(path), result);
     this.#settle(result.code === 0 && result.plugin !== null ? [result.plugin] : []);
     if (result.code !== 0) return result.code;
+    core.setModified(true);
     core.pluginListChanged();
     return PLUGIN_CODES.OK;
   }
@@ -480,7 +492,11 @@ export class WorldLoaderImpl implements WorldLoader, PluginManager, StateSaver {
     return p === undefined ? `the plugin ${askedBy}` : `the plugin ${p.header.name} (${p.id})`;
   }
 
-  /** A plugin by id, or by name (as `ReloadPlugin` and `UnloadPlugin` look). */
+  /**
+   * A plugin by id, or by name (as `ReloadPlugin` and `UnloadPlugin` look).
+   * The calling plugin, and a plugin with a script call in progress at any
+   * depth, are refused with 30046.
+   */
   #find(idOrName: string, current: OwnerId): PluginModel | number {
     const core = this.#need();
     let p: PluginModel | undefined =
@@ -492,6 +508,7 @@ export class WorldLoaderImpl implements WorldLoader, PluginManager, StateSaver {
     if (current !== null && p.id.toLowerCase() === current.toLowerCase()) {
       return PLUGIN_CODES.BAD_PARAMETER;
     }
+    if (this.#o.scripts.running(p.id)) return PLUGIN_CODES.BAD_PARAMETER;
     return p;
   }
 
@@ -502,7 +519,12 @@ export class WorldLoaderImpl implements WorldLoader, PluginManager, StateSaver {
     const source = p.header.source;
     core.removePlugin(p.id);
     this.#records.delete(p.id);
-    return this.loadPlugin(source, current);
+    const loaded = this.#load(source, current);
+    if (loaded === PLUGIN_CODES.OK) return PLUGIN_CODES.OK;
+    // The plugin was removed and nothing took its place.
+    core.setModified(true);
+    core.pluginListChanged();
+    return loaded === "skipped" ? PLUGIN_CODES.OK : loaded;
   }
 
   unloadPlugin(idOrName: string, current: OwnerId = null): number {
@@ -512,6 +534,7 @@ export class WorldLoaderImpl implements WorldLoader, PluginManager, StateSaver {
     core.removePlugin(p.id);
     this.#records.delete(p.id);
     core.pluginListChanged();
+    core.setModified(true);
     return PLUGIN_CODES.OK;
   }
 

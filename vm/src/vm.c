@@ -4,11 +4,12 @@
 
 /*
  * vm.c -- the C glue of WebMUSH's WebAssembly module: the exports the host
- * calls (vm_new, vm_new_plain, vm_run, vm_run_setup, vm_call, vm_has, vm_close, the limits, the result
- * buffer, the re-entry charge, image decoding), the outcome codes, the value
- * encoding (byte format in vm_internal.h), MUSHclient's dotted-name lookup,
- * the stop check's C side (patch 02 is the interpreter side), and print to
- * JavaScript as bytes. The world functions are in world.c.
+ * calls (vm_new, vm_new_plain, vm_run, vm_run_setup, vm_call, vm_has,
+ * vm_lookup, vm_close, the limits, the result buffer, the re-entry charge,
+ * image decoding), the outcome codes, the value encoding (byte format in
+ * vm_internal.h), MUSHclient's dotted-name lookup, the stop check's C side
+ * (patch 02 is the interpreter side), and print to JavaScript as bytes. The
+ * world functions are in world.c.
  *
  * Production states have no `_webmush` global; the test build (WEBMUSH_PROBE)
  * adds one with test helpers (the probe hooks of vm/test/c/probe.c and the
@@ -84,8 +85,9 @@ void webmush_probe_register(lua_State *L);
 #endif
 
 /* The version of this module's interface (vm_version); the host refuses a
-   module whose number it does not know. 9: adds image decoding for the host
-   (vm_image_decode, image_decode.cpp). 8: adds scaled alpha blending for
+   module whose number it does not know. 10: adds vm_lookup, a lookup that
+   also reports an error it raised, with the error. 9: adds image decoding
+   for the host (vm_image_decode, image_decode.cpp). 8: adds scaled alpha blending for
    the host (vm_alpha_blend_scaled, alpha_blend.cpp). 7: adds a state with
    stock Lua only
    (vm_new_plain), vm_run_setup (a chunk that receives the loaders compiled
@@ -105,7 +107,7 @@ void webmush_probe_register(lua_State *L);
    (vm_world_load, vm_world_loaded, vm_world_reserve, the import
    vmWorldCall); a host that loads a world table must know it. 1: the
    interface without world functions. */
-#define VM_INTERFACE_VERSION 9
+#define VM_INTERFACE_VERSION 10
 
 #define INTERRUPT_MSG "interrupted"
 
@@ -247,10 +249,10 @@ static int outcome_of(int status) {
 
 /* -------------------------------------------------------- result buffer */
 /* One buffer, owned by the module, rewritten by every vm_run, vm_call and
-   vm_image_decode. Read it (vm_result_ptr, vm_result_len)
-   before the next call into the module. A nested call (a re-entry) finishes
-   before the outer call writes its own result, so nesting does not mix
-   them. */
+   vm_image_decode, and by a vm_lookup that raised. Read it (vm_result_ptr,
+   vm_result_len) before the next call into the module. A nested call (a
+   re-entry) finishes before the outer call writes its own result, so
+   nesting does not mix them. */
 
 static VmBuf result = { NULL, 0, 0, 0 };
 #define rb (result.p)
@@ -1010,7 +1012,42 @@ int vm_has(lua_State *L, const char *name, size_t len) {
   return found;
 }
 
-/* Where the result of the latest vm_run, vm_call or vm_image_decode is. */
+/* Looks a function up as vm_call would, by the name of `len` bytes at
+   `name`, without calling it. The lookup is MUSHclient's, so an __index
+   metamethod may run. Returns 1 if the name leads to a function and 0 if it
+   does not. Returns 2 if the lookup raised an error. The result buffer then
+   holds a value list of one value, the error as lua_tostring gives it (a
+   string), or nil when that gives nothing. A stop during the lookup gives 0.
+   Only an error writes to the result buffer. */
+EMSCRIPTEN_KEEPALIVE
+int vm_lookup(lua_State *L, const char *name, size_t len) {
+  int status, found = 0, top;
+  Reader r;
+  r.p = (const unsigned char *)name; r.end = r.p + len;
+  enter(L);
+  top = lua_gettop(L);
+  lua_pushcfunction(L, has_body);
+  lua_pushlightuserdata(L, &r);
+  status = lua_pcall(L, 1, 1, 0);
+  if (status == 0) {
+    found = lua_toboolean(L, -1);
+  } else if (!stopping) {
+    size_t mlen;
+    const char *msg = lua_tolstring(L, -1, &mlen);
+    rb_reset();
+    rb_u32(1);
+    if (msg != NULL) rb_string(msg, mlen);
+    else rb_u8(T_NIL);
+    if (rb_failed) { rb_reset(); rb_u32(1); rb_u8(T_NIL); }
+    found = 2;
+  }
+  lua_settop(L, top);
+  leave(L);
+  return found;
+}
+
+/* Where the result of the latest vm_run, vm_call, vm_image_decode or
+   raising vm_lookup is. */
 EMSCRIPTEN_KEEPALIVE
 const unsigned char *vm_result_ptr(void) { return rb; }
 

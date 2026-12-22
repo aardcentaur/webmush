@@ -221,6 +221,13 @@ export class ScriptHostImpl implements ScriptHost {
     }
   }
 
+  /** Whether a call into the owner's state is in progress, at any depth. */
+  running(owner: OwnerId): boolean {
+    if (this.#dead() !== null) return false;
+    const state = this.#states.get(stateLabel(owner));
+    return state !== undefined && (this.#host as VmHost).running(state);
+  }
+
   run(owner: OwnerId, source: string, chunkName: string): ScriptOutcome {
     return this.#enter(owner, (host, state) => host.run(state, bytes(source), bytes(chunkName)));
   }

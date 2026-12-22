@@ -202,7 +202,7 @@ const placeIn = `local function place (list, name)
   return 0
 end`;
 
-test("the lists name the six command-window functions and their callback where scripts have them", async () => {
+test("the lists name the six command-window functions and the two callbacks where scripts have them", async () => {
   const { host } = await boundHost(REGISTRIES);
   const s = host.createState("world");
   const r = host.run(
@@ -214,7 +214,7 @@ local cb, cbAfter = place (c, "OnPluginCommand")
 local t, tAfter = place (f, "ResetTimers")
 return #f, after, a.GetCommandWindowDesiredHeight, a.SetCommandWindowWidth,
   a.SetCommandWindowAutoResizeSuppressed, #c, cbAfter, place (f, "BufferedRepaint"),
-  tAfter, a.RestoreAccelerator`),
+  tAfter, a.RestoreAccelerator, c [#c - 1], c [#c]`),
     b("=lists"),
   );
   assert.deepEqual(plain(ok(r)), [
@@ -223,11 +223,13 @@ return #f, after, a.GetCommandWindowDesiredHeight, a.SetCommandWindowWidth,
     "( CurrentHeight )",
     "( Width )",
     "( Suppressed )",
-    CALLBACK_NAMES.length + 1,
+    CALLBACK_NAMES.length + 2,
     "OnPluginCommandSelectionChanged",
     0,
     "RestoreAccelerator",
     "( Key )",
+    "OnPluginWorldSave",
+    "OnPluginWorldSettingsChanged",
   ]);
 });
 
@@ -259,7 +261,8 @@ test("a binding without the six command-window functions or RestoreAccelerator l
 local f, a, c = utils.functionlist (), utils.functionargs (), utils.callbackslist ()
 return #f, place (f, "GetCommandCursorLine"), a.SetCommandWindowWidth, #c,
   place (c, "OnPluginCommandSelectionChanged"), type (GetCommandCursorPosition),
-  place (f, "RestoreAccelerator"), a.RestoreAccelerator, type (RestoreAccelerator)`),
+  place (f, "RestoreAccelerator"), a.RestoreAccelerator, type (RestoreAccelerator),
+  place (c, "OnPluginWorldSettingsChanged"), c [#c]`),
     b("=plain"),
   );
   assert.deepEqual(plain(ok(r)), [
@@ -272,6 +275,8 @@ return #f, place (f, "GetCommandCursorLine"), a.SetCommandWindowWidth, #c,
     0,
     null,
     "nil",
+    0,
+    "OnPluginWorldSave",
   ]);
   assert.equal(functionArguments(false, false), FUNCTION_ARGUMENTS);
   assert.equal(callbackNames(false), CALLBACK_NAMES);

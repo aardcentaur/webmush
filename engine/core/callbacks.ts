@@ -44,7 +44,11 @@ export interface CallbackSpec {
   readonly returns: string;
 }
 
-/** Every plugin callback MUSHclient 5.07 calls, and `OnPluginCommandSelectionChanged` of Fiendish's MUSHclient. */
+/**
+ * Every plugin callback MUSHclient 5.07 calls, and
+ * `OnPluginCommandSelectionChanged` and `OnPluginWorldSettingsChanged` of
+ * Fiendish's MUSHclient.
+ */
 export const PLUGIN_CALLBACKS: readonly CallbackSpec[] = [
   {
     name: "OnPluginInstall",
@@ -107,6 +111,13 @@ export const PLUGIN_CALLBACKS: readonly CallbackSpec[] = [
     kind: "all",
     args: "",
     when: "the world file is being saved, after the world's save handler",
+    returns: "ignored",
+  },
+  {
+    name: "OnPluginWorldSettingsChanged",
+    kind: "all",
+    args: "",
+    when: "A change made on one of the world's settings pages took effect. From Fiendish's MUSHclient.",
     returns: "ignored",
   },
   {
