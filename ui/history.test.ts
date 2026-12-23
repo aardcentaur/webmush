@@ -201,6 +201,26 @@ test("auto_repeat keeps the sent line, selected, and up skips the entry already 
   assert.deepEqual(up, { kind: "set", text: "a", selectAll: false });
 });
 
+test("with auto_repeat up does not skip the newest entry when the player typed something else", () => {
+  const { l } = withHistory(["a", "b"], { autoRepeat: true, confirmBeforeReplacingTyping: false });
+  l.type("x");
+  l.up();
+  assert.equal(l.text, "b");
+});
+
+test("with auto_repeat up does not skip the newest entry when the player typed it again", () => {
+  const { l } = withHistory(["a", "b"], { autoRepeat: true, confirmBeforeReplacingTyping: false });
+  l.type("b");
+  l.up();
+  assert.equal(l.text, "b");
+});
+
+test("with auto_repeat up does not skip the newest entry when a link put other text in the line", () => {
+  const { h } = withHistory(["a", "b"], { autoRepeat: true });
+  assert.deepEqual(h.prompted("b", "x"), { kind: "set", text: "x", selectAll: false });
+  assert.deepEqual(h.previous("x"), { kind: "set", text: "b", selectAll: false });
+});
+
 test("the history keeps at most history_lines entries", () => {
   const { h } = withHistory(["a", "b", "c"], { historyLines: 2 });
   assert.deepEqual(h.entries, ["b", "c"]);
@@ -265,4 +285,50 @@ test("the options are read from a world's values by MUSHclient's names, defaults
   assert.equal(o.historyLines, 20, "kept within MUSHclient's range of 20 to 5000");
   assert.equal(o.confirmBeforeReplacingTyping, true);
   assert.equal(commandOptionsFrom({ history_lines: 99999 }).historyLines, 5000);
+});
+
+const SAVING = {
+  escapeDeletesInput: true,
+  saveDeletedCommand: true,
+  confirmBeforeReplacingTyping: false,
+};
+
+test("dropping the oldest entry while it is shown leaves the history at the top", () => {
+  const { h, l } = withHistory(["a", "b"], { ...SAVING, historyLines: 2 });
+  l.up();
+  l.up();
+  l.type("c");
+  l.escape();
+  assert.deepEqual(h.entries, ["b", "c"]);
+  l.up();
+  assert.equal(l.text, "");
+  l.down();
+  assert.equal(l.text, "b");
+});
+
+test("dropping the oldest entry keeps the position on the entry shown", () => {
+  const down = withHistory(["a", "b", "c"], { ...SAVING, historyLines: 3 });
+  down.l.up();
+  down.l.up();
+  down.l.type("d");
+  down.l.escape();
+  down.l.down();
+  assert.equal(down.l.text, "c");
+  const up = withHistory(["a", "b", "c"], { ...SAVING, historyLines: 3 });
+  up.l.up();
+  up.l.type("d");
+  up.l.escape();
+  up.l.up();
+  assert.equal(up.l.text, "b");
+});
+
+test("when saving the typed text drops the oldest entry as it is recalled, the history is left at the top", () => {
+  const { h, l } = withHistory(["a", "b"], { ...SAVING, historyLines: 2 });
+  l.up();
+  l.type("c");
+  l.up();
+  assert.equal(l.text, "a");
+  assert.deepEqual(h.entries, ["b", "c"]);
+  l.down();
+  assert.equal(l.text, "b");
 });

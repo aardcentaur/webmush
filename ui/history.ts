@@ -295,14 +295,21 @@ export class CommandHistory {
     return { kind: "set", text, selectAll };
   }
 
-  /** Adds to the end of the history, dropping the oldest past the limit; keeps the position on its entry. */
+  /**
+   * Adds to the end of the history, dropping the oldest past the limit. The
+   * position stays on its entry. If that entry is the one dropped, the
+   * position is forgotten and the history is at the top.
+   */
   #push(text: string): void {
     this.#revision++;
     this.#entries.push(text);
     this.#last = text;
     if (this.#entries.length > this.options.historyLines) {
       this.#entries.shift();
-      if (this.#pos !== null) this.#pos = Math.max(0, this.#pos - 1);
+      if (this.#pos === 0) {
+        this.#pos = null;
+        this.#status = "top";
+      } else if (this.#pos !== null) this.#pos--;
     }
   }
 
@@ -337,6 +344,23 @@ export class CommandHistory {
     );
   }
 
+  /**
+   * Puts the entry at `at` in the line. Saving the typed text may have dropped
+   * the oldest entry, which moves the others down. If `text` was the one
+   * dropped, the position is forgotten and the history is at the top.
+   */
+  #recall(at: number, text: string): Outcome {
+    const unmoved = this.#entries[at] === text;
+    if (!unmoved && at === 0) {
+      this.#pos = null;
+      this.#status = "top";
+    } else {
+      this.#pos = unmoved ? at : at - 1;
+      this.#status = "middle";
+    }
+    return this.#set(text);
+  }
+
   /** Up arrow. `current` is the line's text now. */
   previous(current: string): Outcome {
     if (this.masked) return NONE;
@@ -349,7 +373,14 @@ export class CommandHistory {
     let pos = this.#pos;
     if (pos === null && (this.options.arrowKeysWrap || this.#status === "bottom")) pos = n - 1;
     else if (pos !== null) pos = pos > 0 ? pos - 1 : null;
-    if (pos !== null && current !== "" && this.options.autoRepeat && this.#status === "bottom") {
+    if (
+      pos !== null &&
+      current !== "" &&
+      this.options.autoRepeat &&
+      this.#status === "bottom" &&
+      !this.#changed &&
+      current === this.#entries[pos]
+    ) {
       pos = pos > 0 ? pos - 1 : null;
     }
     if (pos === null) {
@@ -361,11 +392,7 @@ export class CommandHistory {
     }
     const at = pos;
     const text = this.#entries[at] ?? "";
-    return this.#guard(current, text, () => {
-      this.#pos = this.#entries[at] === text ? at : Math.max(0, at - 1);
-      this.#status = "middle";
-      return this.#set(text);
-    });
+    return this.#guard(current, text, () => this.#recall(at, text));
   }
 
   /** Down arrow. */
@@ -389,11 +416,7 @@ export class CommandHistory {
     }
     const at = pos;
     const text = this.#entries[at] ?? "";
-    return this.#guard(current, text, () => {
-      this.#pos = this.#entries[at] === text ? at : Math.max(0, at - 1);
-      this.#status = "middle";
-      return this.#set(text);
-    });
+    return this.#guard(current, text, () => this.#recall(at, text));
   }
 
   #partialOff(): boolean {
