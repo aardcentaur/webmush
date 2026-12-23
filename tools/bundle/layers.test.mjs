@@ -28,7 +28,7 @@ import {
 } from "./layers.mjs";
 import { loadRules, neverReplacedProblem, sourceProblem, unfilledCredits } from "./rules.mjs";
 import { packEntries } from "./pack.mjs";
-import { inventedLayers, noticeLayers, put } from "./test-layers.mjs";
+import { inventedLayers, noticeLayers, put, withDina } from "./test-layers.mjs";
 
 test("later layers replace earlier files at the same path, ignoring case", () => {
   const { root, rules } = inventedLayers();
@@ -71,6 +71,37 @@ test("later layers replace earlier files at the same path, ignoring case", () =>
     assert.equal(laid.layers[1].dotNames, 2);
     assert.deepEqual(laid.excludedByExtension, { ".exe": 1, ".cnt": 1, ".dll": 1 });
     assert.equal(laid.excludedByPath, 1);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("the stock install's Dina.fon is this repository's where the source lacks it, and a later layer's wins", () => {
+  const { root, rules } = inventedLayers();
+  try {
+    withDina(root);
+    const dinaOf = (laid) => {
+      const entries = unpackBundle(packLaid(laid));
+      assert.ok(Array.isArray(entries));
+      const found = entries.filter((e) => e.path.toLowerCase() === "dina.fon");
+      return found.map((e) => [e.path, Buffer.from(e.data ?? [])]);
+    };
+    const own = readFileSync(new URL("../../third_party/dina/Dina.fon", import.meta.url));
+    const laid = layBundle(rules, root);
+    assert.deepEqual(dinaOf(laid), [["Dina.fon", own]]);
+    assert.match(
+      summaryText(rules, laid, 1),
+      /^ {2}not in that source, taken from WebMUSH's own files: third_party\/dina\/Dina\.fon$/m,
+    );
+    put(root, "pkg/MUSHclient/DINA.FON", "the package's font");
+    const over = layBundle(rules, root);
+    assert.deepEqual(dinaOf(over), [["Dina.fon", Buffer.from("the package's font")]]);
+    // A source tree that has the file gives its own.
+    rmSync(path.join(root, "pkg/MUSHclient/DINA.FON"));
+    put(root, "stock/Dina.fon", "the source's font");
+    const stock = layBundle(rules, root);
+    assert.deepEqual(dinaOf(stock), [["Dina.fon", Buffer.from("the source's font")]]);
+    assert.doesNotMatch(summaryText(rules, stock, 1), /not in that source/);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

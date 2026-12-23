@@ -6,7 +6,7 @@
 // folder of outside sources (its "stock" and "pkg" folders are the inputs).
 
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -24,7 +24,8 @@ export const NO_FONTS = (() => {
 
 /**
  * Runs the tool `script` of this folder as in a repository without
- * external/, which is laid at `dir` as links to this one's folders.
+ * external/ and third_party/, which is laid at `dir` as links to this one's
+ * folders.
  */
 export function runWithoutExternal(dir, script, args) {
   const root = fileURLToPath(new URL("../..", import.meta.url));
@@ -131,6 +132,13 @@ export function inventedLayers() {
     ],
   };
   return { root, rules };
+}
+
+/** Makes the invented installer copy a Dina.fon, which its source tree lacks. */
+export function withDina(root) {
+  const script = "stock/install/mushclient.nsi";
+  const text = readFileSync(path.join(root, script), "utf8");
+  put(root, script, text.replace('File "..\\readme.txt"', '$&\r\nFile "..\\Dina.fon"'));
 }
 
 /** Runs git in `dir` with no configuration of the user's or the system's. */

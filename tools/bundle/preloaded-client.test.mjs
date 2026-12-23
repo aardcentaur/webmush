@@ -37,6 +37,7 @@ import {
   pinInputs,
   put,
   runWithoutExternal,
+  withDina,
 } from "./test-layers.mjs";
 import { ICON_TYPES, iconProblem, maskTypingDefaultProblem } from "./rules.mjs";
 
@@ -365,6 +366,28 @@ nodeTest(
     }
   },
 );
+
+test("an absent Dina.fon in this repository stops the check and the build, naming the file", () => {
+  const root = setup();
+  try {
+    withDina(root);
+    pinInputs(root);
+    const rules = path.join(root, "rules.json");
+    const out = path.join(root, "out");
+    const build = [rules, "--no-config", "--out", out, "--web", path.join(root, "web")];
+    [["--check", rules], build].forEach((args, i) => {
+      const r = runWithoutExternal(path.join(root, `repo${i}`), "preloaded-client.mjs", [
+        ...args,
+        ...inputs(root),
+      ]);
+      assert.equal(r.status, 1, r.stdout + r.stderr);
+      assert.match(r.stderr, /no file at .*third_party\/dina\/Dina\.fon, which the stock install/);
+    });
+    assert.ok(!existsSync(out));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
 
 test("a copyright line not filled in stops the check and the build with a plain message", () => {
   const root = setup();

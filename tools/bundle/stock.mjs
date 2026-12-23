@@ -12,11 +12,20 @@
 // section is skipped), `SetOutPath $INSTDIR...`, `CreateDirectory
 // "$INSTDIR..."` and `File ["/oname=<name>"] "<source>"` (sources relative
 // to the installer's folder). Every section is taken (a full install). A
-// source the tree lacks (the built program, its DLLs, the help file) is
-// listed as missing and left out.
+// source the tree lacks is taken from this repository when it has a copy
+// (SUPPLIED). Any other (the built program, its DLLs, the help file) is listed
+// as missing and left out.
 
 import fs from "node:fs";
 import path from "node:path";
+import { REPO_ROOT } from "../lib/repo-files.mjs";
+
+/**
+ * The files the installer copies that MUSHclient's source tree lacks and this
+ * repository has. Each key is the path in the source tree, and its value is
+ * the path in this repository.
+ */
+const SUPPLIED = new Map([["Dina.fon", "third_party/dina/Dina.fon"]]);
 
 /** Strips a trailing `; comment` outside quotes, and surrounding space. */
 function stripComment(line) {
@@ -70,8 +79,10 @@ export function findCaseless(root, rel) {
 
 /**
  * The stock install from an installer script: `files`, each [local file, path under the
- * install folder (backslashes)]; `folders`, the folders it makes; `missing`, the sources it
- * names that the tree lacks (paths relative to the source tree, forward slashes).
+ * install folder (backslashes)]; `folders`, the folders it makes; `supplied`, the files among
+ * `files` that come from this repository (paths in it); `missing`, the sources it names that
+ * neither has (paths relative to the source tree, forward slashes). Throws when this
+ * repository's copy of a file is absent.
  * @param {string} script
  */
 export function stockInstall(script) {
@@ -79,6 +90,7 @@ export function stockInstall(script) {
   const root = path.dirname(dir);
   const files = [];
   const folders = new Set();
+  const supplied = [];
   const missing = [];
   let out = null;
   let skip = false;
@@ -114,11 +126,22 @@ export function stockInstall(script) {
       const rel = out === "" ? base : `${out}\\${base}`;
       const local = findCaseless(dir, src);
       if (local === null || !fs.statSync(local).isFile()) {
-        missing.push(path.relative(root, path.resolve(dir, src.replace(/\\/g, "/"))));
+        const source = path.relative(root, path.resolve(dir, src.replace(/\\/g, "/")));
+        const own = SUPPLIED.get(source);
+        if (own === undefined) {
+          missing.push(source);
+          continue;
+        }
+        const file = path.join(REPO_ROOT, own);
+        if (!fs.existsSync(file)) {
+          throw new Error(`no file at ${file}, which the stock install needs for its ${rel}`);
+        }
+        files.push([file, rel]);
+        supplied.push(own);
         continue;
       }
       files.push([local, rel]);
     }
   }
-  return { files, folders: [...folders].sort(), missing };
+  return { files, folders: [...folders].sort(), supplied, missing };
 }

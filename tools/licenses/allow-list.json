@@ -126,6 +126,16 @@
       "license": "OFL-1.1",
       "approved": "SIL Open Font License 1.1: grants use, copying, embedding, modification and redistribution, bundled with any software, when the copyright notice and the license go with each copy and the fonts are not sold by themselves. A modified version may not use the reserved font names; the files ship unmodified under those names. The license is reproduced in THIRD_PARTY_NOTICES.txt. Accepted for this project.",
       "use": "Liberation Mono and Liberation Sans, eight TrueType files, in the font folder of every bundle (tools/bundle/fonts.mjs). Source in external/liberation-fonts-ttf-2.1.5, outside version control."
+    },
+    {
+      "name": "Dina (Jørgen Ibsen)",
+      "version": "2.89; Dina.fon sha256 1ee42da7ef4067ba243dbcad11897c58e9a273861f089a8b3fdbae8cf0622637",
+      "license": "LicenseRef-Dina",
+      "approved": "The notice in the font file grants use, distribution and modification, free of charge, and asks for no attribution: \"Jørgen Ibsen 2005. Use, distribute, modify, for free. v2.89\". The file ships unmodified. Accepted for this project.",
+      "use": "a bitmap font, Dina.fon in the install folder of every bundle that holds the stock MUSHclient install (tools/bundle/stock.mjs).",
+      "paths": [
+        "third_party/dina"
+      ]
     }
   ]
 }

@@ -114,6 +114,7 @@ import {
   addGenerated,
   fold,
   layBundle,
+  layerContents,
   leadLines,
   licenseHeading,
   missingInputs,
@@ -495,8 +496,8 @@ function sourcesOf(lists) {
  * What stops a build before anything is laid, one message each: the rules'
  * icon file absent from a build given to others, a list of outside sources
  * that cannot be read, a layer's input no list names, a layer's source
- * absent, a font WebMUSH ships absent, and an input that is not a clean
- * checkout of its pinned commit.
+ * absent, a font or a stock install's file that this repository supplies
+ * absent, and an input that is not a clean checkout of its pinned commit.
  * `say` gets the warnings a local build carries on after.
  */
 function inputsProblems(rules, rulesName, rulesFile, argv, say) {
@@ -529,6 +530,8 @@ function inputsProblems(rules, rulesName, rulesFile, argv, say) {
   }
   let fonts;
   try {
+    // Throws when this repository's copy of a stock install's file is absent.
+    for (const layer of rules.layers) layerContents(layer, external);
     fonts = shippedFonts();
   } catch (e) {
     return { problems: [e.message] };

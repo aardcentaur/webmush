@@ -151,17 +151,21 @@ export function missingInputs(rules, external) {
 
 /**
  * The files and folders a layer offers, before any rule: files as
- * { rel, abs }, folders as rel paths, and the count of dot files and dot
- * folders passed over (`.gitignore` and the like are not part of an install).
+ * { rel, abs }, folders as rel paths, the count of dot files and dot folders
+ * passed over (`.gitignore` and the like are not part of an install), and the
+ * files that come from this repository (see `stockInstall`).
  */
 export function layerContents(layer, external) {
   const files = [];
   const folders = [];
   let dotNames = 0;
+  /** @type {string[]} */
+  let supplied = [];
   if (layer.installer !== undefined) {
     const stock = stockInstall(inInput(external, layer, layer.installer));
     for (const [abs, rel] of stock.files) files.push({ rel: winPath(rel), abs });
     for (const f of stock.folders) folders.push(winPath(f));
+    supplied = stock.supplied;
   } else {
     const walk = (abs, rel) => {
       for (const name of fs.readdirSync(abs).sort()) {
@@ -185,7 +189,7 @@ export function layerContents(layer, external) {
   for (const a of layer.add ?? []) {
     files.push({ rel: winPath(a.to), abs: inInput(external, layer, a.from) });
   }
-  return { files, folders, dotNames };
+  return { files, folders, dotNames, supplied };
 }
 
 /** True when `rel` is named by one of `paths` (a trailing `\` names a folder and all in it). */
@@ -218,7 +222,7 @@ function underNamedFolder(rel, paths) {
  * @returns {{
  *   entries: LaidEntry[],
  *   layers: { name: string, offered: number, inBundle: number, replaced: number,
- *             excluded: number, dotNames: number }[],
+ *             excluded: number, dotNames: number, supplied: string[] }[],
  *   excludedByExtension: Record<string, number>,
  *   excludedByPath: number,
  *   generated?: { path: string, size: number, what: string }[],
@@ -266,7 +270,7 @@ export function layBundle(rules, external) {
   };
 
   rules.layers.forEach((layer, n) => {
-    const { files, folders, dotNames } = layerContents(layer, external);
+    const { files, folders, dotNames, supplied } = layerContents(layer, external);
     const stat = { name: layer.name, offered: files.length, inBundle: 0, replaced: 0, excluded: 0 };
     for (const f of folders) {
       if (named(f + "\\", layer.exclude)) continue;
@@ -312,6 +316,7 @@ export function layBundle(rules, external) {
       byKey.set(key, entry);
     }
     stat.dotNames = dotNames;
+    stat.supplied = supplied;
     layers.push(stat);
   });
 
@@ -694,6 +699,9 @@ export function summaryText(rules, laid, packedBytes, sources = new Map()) {
           .split("\n")
           .join("\n  ")}`,
       );
+    }
+    if (s.supplied.length > 0) {
+      out.push(`  not in that source, taken from WebMUSH's own files: ${s.supplied.join(", ")}`);
     }
     const lic = licenseFiles(laid, n);
     if (lic.length > 0) {
