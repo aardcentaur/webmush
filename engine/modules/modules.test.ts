@@ -47,7 +47,7 @@ test("the preloaded list is exactly the set, and nothing else is offered", async
   }
 });
 
-test("requiring every module adds only the globals LuaSocket's C modules add", async () => {
+test("requiring every module adds only the globals mime and socket", async () => {
   const w = await world();
   const added = w.lua(
     null,

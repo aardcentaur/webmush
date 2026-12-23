@@ -145,7 +145,7 @@ export interface WebmushVmImports {
 /** The default export of webmush-vm.js (Emscripten MODULARIZE). */
 export type WebmushVmFactory = (options: WebmushVmImports) => Promise<unknown>;
 
-/** The interface versions this host knows (vm_version). 10: the VM
+/** The interface versions this host knows (vm_version). 11: the VM
  * interface, the world-function binding (vm_world_load, vm_world_reserve, the
  * import vmWorldCall), files on the host's store (vm_storage_attach, the
  * import vmStore), the regular-expression service (vm_regex_compile,
@@ -156,7 +156,7 @@ export type WebmushVmFactory = (options: WebmushVmImports) => Promise<unknown>;
  * state with stock Lua only (vm_new_plain), set-up chunks (vm_run_setup),
  * the import `bridgeSleep`, LuaSocket's `socket.core` in the module, scaled
  * alpha blending (vm_alpha_blend_scaled), image decoding
- * (vm_image_decode), and a lookup that reports an error it raised
- * (vm_lookup). The host offers that interface, so a module without it
- * is refused. */
-export const KNOWN_VERSIONS: readonly number[] = [10];
+ * (vm_image_decode), a lookup that reports an error it raised
+ * (vm_lookup), and LuaSocket's `mime.core` in the module. The host offers
+ * that interface, so a module without it is refused. */
+export const KNOWN_VERSIONS: readonly number[] = [11];

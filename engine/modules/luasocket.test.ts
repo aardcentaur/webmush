@@ -15,6 +15,7 @@ import { Worker } from "node:worker_threads";
 import { testWorld } from "../script/world-testing.test.ts";
 import { loadVmHost, DEFAULT_MAX_SLEEP_MS } from "../vm-host/host.ts";
 import { PRODUCTION_MODULES } from "./index.ts";
+import { MIME_CORE_MODULE } from "./mime.ts";
 import { HOST_NOT_FOUND, MAX_SLEEP, SOCKET_CORE_MODULE, UNREACHABLE } from "./socket.ts";
 
 const ROOT = new URL("../../", import.meta.url);
@@ -51,7 +52,7 @@ if (stock === null) console.log(SKIP_STOCK);
 const world = (files: Record<string, string> = {}) =>
   testWorld({ files, setup: { modules: PRODUCTION_MODULES } });
 
-test("socket.core registers as LuaSocket's C module does", async () => {
+test("socket.core registers as LuaSocket 2.0.2's C module does", async () => {
   // the loader is the one compiled into the VM, registered as it is
   assert.deepEqual(SOCKET_CORE_MODULE, { native: "socket.core" });
   const w = await world();
@@ -67,7 +68,7 @@ test("socket.core registers as LuaSocket's C module does", async () => {
       true,
       true,
       true,
-      "LuaSocket 2.0.2",
+      "LuaSocket 3.1.0",
       "function",
       "function",
       "function",
@@ -232,41 +233,46 @@ test("protect, newtry and skip at their edges, as LuaSocket's C does", async () 
        local p = s.protect(nil)
        local ok1, e1 = pcall(p)
        local ok2, e2 = pcall(s.protect(42))
-       -- protect catches any error that is a table, not only newtry's: the
-       -- result is nil and the table's first element
-       local a, b = s.protect(function () error({ "mine" }) end)()
-       local c, d = s.protect(function () error({}) end)()
-       -- newtry's exception is a plain table {message}, with no metatable
+       -- protect catches only newtry's exceptions: a table that a script
+       -- raises itself is raised again, the same table
+       local mine = { "mine" }
+       local a, b = pcall(s.protect(function () error(mine) end))
+       -- newtry's exception is {message}, with a metatable that reads as false
        local _, ex = pcall(s.newtry(), nil, "msg")
        local m = getmetatable(ex)
-       -- a failing finalizer is ignored (lua_pcall), a non-function too
-       local _, ex2 = pcall(s.newtry(function () error("ignored") end), false, "first")
-       local _, ex3 = pcall(s.newtry(42), nil, "third")
+       local c, d = s.protect(function () error(ex) end)()
+       -- an error in a finalizer takes the place of the exception, and so does
+       -- the error of calling a finalizer that is not a function
+       local ok4, e4 = pcall(s.newtry(function () error("late", 0) end), false, "first")
+       local ok5, e5 = pcall(s.newtry(42), nil, "third")
        -- skip counts with luaL_checkint: a fraction is cut toward zero, a
        -- numeric string is a number
        local n1 = select("#", s.skip(1.9, "a", "b", "c"))
        local n2 = select("#", s.skip("2", "a", "b", "c"))
        local n3 = select("#", s.skip(-1, "a"))
        local ok3, e3 = pcall(function () local x = s.skip("x") return x end)
-       return ok1, e1, ok2, e2, a, b, c, d, m, ex2[1], ex3[1], n1, n2, n3, ok3, e3`,
+       return ok1, e1, ok2, e2, a, b == mine, ex[1], m, c, d, ok4, e4, ok5, e5, n1, n2, n3, ok3, e3`,
     ),
     [
       false,
       "attempt to call a nil value",
       false,
       "attempt to call a number value",
+      false,
+      true,
+      "msg",
+      false,
       null,
-      "mine",
-      null,
-      null,
-      null,
-      "first",
-      "third",
+      "msg",
+      false,
+      "late",
+      false,
+      "attempt to call a number value",
       2,
       1,
       2,
       false,
-      "test:22: bad argument #1 to 'skip' (number expected, got string)",
+      "test:24: bad argument #1 to 'skip' (number expected, got string)",
     ],
   );
 });
@@ -311,6 +317,8 @@ const RFC4648: [string, string][] = [
 
 test("mime.core: Base64 against RFC 4648, with LuaSocket's filter convention", async () => {
   const w = await world();
+  // the loader is the one compiled into the VM, registered as it is
+  assert.deepEqual(MIME_CORE_MODULE, { native: "mime.core" });
   w.lua(null, `m = require "mime.core"`);
   for (const [plain, coded] of RFC4648) {
     assert.deepEqual(w.lua(null, `return m.b64("${plain}")`), [coded, null], plain);
@@ -328,7 +336,7 @@ test("mime.core: Base64 against RFC 4648, with LuaSocket's filter convention", a
     [
       true,
       true,
-      "MIME 1.0.2",
+      "MIME 1.0.3",
       "nil|nil",
       "nil|nil",
       "nil|nil",
@@ -349,14 +357,14 @@ test("mime.core: Base64 against RFC 4648, with LuaSocket's filter convention", a
     )[0],
     true,
   );
-  for (const name of ["qp", "unqp", "qpwrp", "wrp", "eol", "dot"]) {
-    const r = w.lua(null, `return pcall(m.${name}, "x")`);
-    assert.equal(r[0], false);
-    assert.match(
-      String(r[1]),
-      new RegExp(`mime\\.core\\.${name} is not implemented in WebMUSH yet$`),
-    );
-  }
+  // one argument, with more output than one of the library's buffers holds
+  assert.equal(
+    w.lua(
+      null,
+      `return m.b64(("abc"):rep(1000)) == ("YWJj"):rep(1000) and m.unb64(("YWJj"):rep(1000)) == ("abc"):rep(1000)`,
+    )[0],
+    true,
+  );
 });
 
 test("LuaSocket's own files load on these modules", { skip: SKIP_STOCK }, async () => {
@@ -373,7 +381,7 @@ test("LuaSocket's own files load on these modules", { skip: SKIP_STOCK }, async 
        return socket == require "socket.core", type(socket.try), http.USERAGENT, http.TIMEOUT,
          url.escape("a b&c"), ltn12.BLOCKSIZE, type(mime.encode), type(jit)`,
     ),
-    [true, "function", "LuaSocket 2.0.2", 60, "a%20b%26c", 2048, "function", "nil"],
+    [true, "function", "LuaSocket 3.1.0", 60, "a%20b%26c", 2048, "function", "nil"],
   );
 });
 
@@ -422,5 +430,45 @@ test("mime.lua's Base64 and its filter chain", { skip: SKIP_STOCK }, async () =>
        return coded == (mime.b64(data)), back == data, #coded`,
     ),
     [true, true, 6668],
+  );
+});
+
+test("mime.lua's quoted-printable, line wrapping, line ends and dot stuffing", {
+  skip: SKIP_STOCK,
+}, async () => {
+  const w = await world(stock!);
+  assert.deepEqual(
+    w.lua(
+      null,
+      `local mime, ltn12 = require "mime", require "ltn12"
+       -- one byte at a time, so that every filter carries its state from chunk to chunk
+       local function through(text, ...)
+         local at, t = 0, {}
+         local function source()
+           at = at + 1
+           if at <= #text then return text:sub(at, at) end
+         end
+         ltn12.pump.all(ltn12.source.chain(source, ltn12.filter.chain(...)), (ltn12.sink.table(t)))
+         return table.concat(t)
+       end
+       return through("caf\\233 = 1 \\r\\nend", mime.encode("quoted-printable")),
+         through("a\\r\\nb", mime.encode("quoted-printable", "binary")),
+         through("caf=E9 =3D 1=20\\r\\nen=\\r\\nd", mime.decode("quoted-printable")),
+         through(("x"):rep(80), mime.encode("quoted-printable"), mime.wrap("quoted-printable")),
+         through("abcdefg", mime.wrap("text", 5)),
+         through("abcdef", mime.encode("base64"), mime.wrap("base64", 4)),
+         through("a\\nb\\r\\nc\\rd", mime.normalize()),
+         through(".a\\r\\n.b", mime.stuff())`,
+    ),
+    [
+      "caf=E9 =3D 1=20\r\nend",
+      "a=0D=0Ab",
+      "caf\xe9 = 1 \r\nend",
+      `${"x".repeat(75)}=\r\nxxxxx=\r\n`,
+      "abcde\r\nfg\r\n",
+      "YWJj\r\nZGVm\r\n",
+      "a\r\nb\r\nc\r\nd",
+      "..a\r\n..b",
+    ],
   );
 });

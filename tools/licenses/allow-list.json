@@ -29,9 +29,9 @@
     },
     {
       "name": "LuaSocket",
-      "version": "2.0.2",
+      "version": "3.1.0",
       "license": "MIT",
-      "use": "compiled into the VM module (vm/): socket.core's entry point, exception helpers, clock and sleep; its network parts are not compiled."
+      "use": "compiled into the VM module (vm/): socket.core's entry point, exception helpers, clock and sleep, and mime.core; its network parts are not compiled."
     },
     {
       "name": "PCRE",

@@ -197,7 +197,7 @@ test("an allowed request is made as the policy says and answered in full", async
       body: b("a=1"),
       headers: [
         { name: b("Content-Type"), value: b("application/x-www-form-urlencoded") },
-        { name: b("User-Agent"), value: b("LuaSocket 2.0.2") },
+        { name: b("User-Agent"), value: b("LuaSocket 3.1.0") },
         { name: b("Host"), value: b("api.github.com") },
         { name: b("Connection"), value: b("close") },
         { name: b("TE"), value: b("trailers") },

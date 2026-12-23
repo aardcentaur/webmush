@@ -67,8 +67,10 @@ int luaopen_lpeg(lua_State *L);
 int luaopen_bc(lua_State *L);
 /* LuaBitOp */
 int luaopen_bit(lua_State *L);
-/* LuaSocket 2.0.2's `socket.core` (luasocket.h), compiled into the module */
+/* LuaSocket 3.1.0's `socket.core` (luasocket.h) and `mime.core` (mime.h),
+   compiled into the module */
 int luaopen_socket_core(lua_State *L);
+int luaopen_mime_core(lua_State *L);
 /* patch 09 (ldo.c, lparser.c) and patch 08 (lsqlite3.c) */
 void webmush_set_maxccalls(int n);
 void webmush_set_parselimit(int n);
@@ -85,14 +87,16 @@ void webmush_probe_register(lua_State *L);
 #endif
 
 /* The version of this module's interface (vm_version); the host refuses a
-   module whose number it does not know. 10: adds vm_lookup, a lookup that
-   also reports an error it raised, with the error. 9: adds image decoding
+   module whose number it does not know. 11: the loaders that
+   vm_run_setup hands over are LuaSocket 3.1.0's `socket.core` and
+   `mime.core`. 10: adds vm_lookup, a lookup that also reports an error it
+   raised, with the error. 9: adds image decoding
    for the host (vm_image_decode, image_decode.cpp). 8: adds scaled alpha blending for
    the host (vm_alpha_blend_scaled, alpha_blend.cpp). 7: adds a state with
    stock Lua only
    (vm_new_plain), vm_run_setup (a chunk that receives the loaders compiled
    into the module and the private host functions, table 2 of the world
-   table), the import bridgeSleep, and `socket.core` (LuaSocket 2.0.2) in
+   table), the import bridgeSleep, and LuaSocket's `socket.core` in
    the module. 6: the store answers one more
    operation, ST_SQL_IDENTITY (store.h), which keys the shared memory of
    SQLite's write-ahead log; a host without it cannot serve a database in
@@ -107,7 +111,7 @@ void webmush_probe_register(lua_State *L);
    (vm_world_load, vm_world_loaded, vm_world_reserve, the import
    vmWorldCall); a host that loads a world table must know it. 1: the
    interface without world functions. */
-#define VM_INTERFACE_VERSION 10
+#define VM_INTERFACE_VERSION 11
 
 #define INTERRUPT_MSG "interrupted"
 
@@ -864,6 +868,38 @@ lua_State *vm_new(void) {
   return L;
 }
 
+/* Opens a LuaSocket module and registers its table under `name`. LuaSocket
+   3.1.0's `open` returns a table and registers it nowhere. The Lua files that
+   MUSHclient ships are LuaSocket 2.0.2's, which call module(name) and need the
+   C functions in that module's table. So the entries go where LuaSocket
+   2.0.2's luaL_openlib(L, name, ...) puts them. That is the table
+   package.loaded[name], or else the global `name`, which is made if there is
+   none. A global of that name that is not a table is an error. */
+static int open_luasocket(lua_State *L, const char *name, lua_CFunction open) {
+  static const luaL_Reg none[] = { { NULL, NULL } };
+  luaL_register(L, name, none);
+  open(L);
+  lua_pushnil(L);
+  while (lua_next(L, -2)) {
+    lua_pushvalue(L, -2);
+    lua_insert(L, -2);
+    /* LuaSocket 2.0.2 sets _VERSION, the one string, without metamethods and
+       everything else with them */
+    if (lua_type(L, -1) == LUA_TSTRING) lua_rawset(L, -5);
+    else lua_settable(L, -5);
+  }
+  lua_pop(L, 1);
+  return 1;
+}
+
+static int open_socket_core(lua_State *L) {
+  return open_luasocket(L, "socket", luaopen_socket_core);
+}
+
+static int open_mime_core(lua_State *L) {
+  return open_luasocket(L, "mime", luaopen_mime_core);
+}
+
 /* Protected: pushes the one argument of a set-up chunk, a new table H:
    H.native, the loaders of the modules compiled into the module, by the name
    a script requires them under; H.host, the private host functions
@@ -871,8 +907,10 @@ lua_State *vm_new(void) {
 static int push_setup_table(lua_State *L) {
   lua_newtable(L);
   lua_newtable(L);
-  lua_pushcfunction(L, luaopen_socket_core);
+  lua_pushcfunction(L, open_socket_core);
   lua_setfield(L, -2, "socket.core");
+  lua_pushcfunction(L, open_mime_core);
+  lua_setfield(L, -2, "mime.core");
   lua_setfield(L, -2, "native");
   vm_world_push_private(L);
   lua_setfield(L, -2, "host");

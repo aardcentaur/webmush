@@ -19,6 +19,7 @@
 //            of an instance
 //   plain    the state with stock Lua only (vm_new_plain), vm_run_setup's
 //            table H, LuaSocket's socket.core in the module and its sleep,
+//            its mime.core,
 //            the private (host) functions of the world table, os.clock
 //            after a long uptime
 //   changes  one test per change to third-party source (vm/patches/) or

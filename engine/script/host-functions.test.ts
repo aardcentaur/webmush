@@ -157,7 +157,7 @@ test("a native module is registered as the VM has it", async () => {
         ),
       ),
     ),
-    [null, true, true, "LuaSocket 2.0.2", "C"],
+    [null, true, true, "LuaSocket 3.1.0", "C"],
   );
 });
 
@@ -228,7 +228,7 @@ test("a plain state has stock Lua only, no MUSHclient libraries and no world fun
         ),
       ),
     ),
-    ["LuaSocket 2.0.2", "number"],
+    ["LuaSocket 3.1.0", "number"],
   );
   // a plain state can call a host function through its set-up chunk
   assert.deepEqual(

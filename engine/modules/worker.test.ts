@@ -60,7 +60,7 @@ test("a world's plugin gets every production module by name, and no jit", async 
       const lines = w.lines();
       const want = [
         "ffi 4294967295 4294967295 65 false",
-        "socket LuaSocket 2.0.2 true network is unreachable",
+        "socket LuaSocket 3.1.0 true network is unreachable",
         "mime d2VibXVzaA== webmush",
         "thread 42 x",
         "thread 42",

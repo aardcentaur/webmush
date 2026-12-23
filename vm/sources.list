@@ -12,13 +12,12 @@ lua external/lua-5.1.4/src/*.h
 # LuaBitOp 1.0.3 (bitop.luajit.org)
 bitop external/LuaBitOp-1.0.3/README
 bitop external/LuaBitOp-1.0.3/bit.c
-# LuaSocket 2.0.2 (Diego Nehab; github.com/lunarmodules/luasocket, the tag
-# v2.0.2, commit 81ebe649f0134a66137d3266fcd2e1b93d9e0ba3), the release
-# MUSHclient ships. The network parts are not compiled; their headers are
-# here because luasocket.c includes them.
-luasocket external/luasocket-2.0.2/LICENSE
-luasocket external/luasocket-2.0.2/*.c
-luasocket external/luasocket-2.0.2/*.h
+# LuaSocket 3.1.0 (Diego Nehab; github.com/lunarmodules/luasocket, the commit
+# de359ea4083ac6d944216229e4104dc36537c29c), with MIME 1.0.3. The network parts
+# are not compiled; their headers are here because luasocket.c includes them.
+luasocket external/luasocket-3.1.0/LICENSE
+luasocket external/luasocket-3.1.0/*.c
+luasocket external/luasocket-3.1.0/*.h
 # The Lua 5.1 test suite (lua5.1-tests), read by the tests only
 luatests external/lua5.1-tests/*.lua
 luatests external/lua5.1-tests/README

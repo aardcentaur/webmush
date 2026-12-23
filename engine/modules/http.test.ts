@@ -109,7 +109,7 @@ async function setup(
 }
 
 const DEFAULTS = {
-  "user-agent": "LuaSocket 2.0.2",
+  "user-agent": "LuaSocket 3.1.0",
   host: "www.example.com",
   connection: "close, TE",
   te: "trailers",
@@ -382,7 +382,7 @@ test("TIMEOUT and USERAGENT are read at the time of the request; socket.http ign
   assert.deepEqual(
     sent.map((s) => [s.timeout, s.headers["user-agent"]]),
     [
-      [60, "LuaSocket 2.0.2"],
+      [60, "LuaSocket 3.1.0"],
       [5, "Custom/1"],
       [5, "Custom/1"],
     ],
@@ -475,7 +475,7 @@ test("socket.http is a module as module() makes one, and open is not built", asy
     true,
     80,
     60,
-    "LuaSocket 2.0.2",
+    "LuaSocket 3.1.0",
     null,
     false,
   ]);

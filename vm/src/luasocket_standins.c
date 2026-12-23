@@ -2,12 +2,13 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * luasocket_standins.c -- what LuaSocket 2.0.2's module entry point
+ * luasocket_standins.c -- what LuaSocket 3.1.0's module entry point
  * (luasocket.c, compiled unchanged) needs beyond the parts of LuaSocket that
- * are compiled with it (auxiliar.c, except.c, timeout.c): the platform's
- * start and stop, and the modules that open sockets. A page cannot open a
- * socket, so each of those registers what the original registers, under the
- * same names, and the functions fail:
+ * are compiled with it (auxiliar.c, except.c, timeout.c, compat.c): the
+ * platform's start and stop, and the modules that open sockets. A page cannot
+ * open a socket. Those modules register the functions that LuaSocket 2.0.2's
+ * do, because MUSHclient ships that version's Lua files, and the functions
+ * fail:
  *
  *   socket.tcp, socket.udp      nil, "network is unreachable", as on a
  *                               machine whose network cannot be reached, so

@@ -979,7 +979,7 @@ test("in a thread, socket.core and mime.core work, and print goes to the worker'
            return s._VERSION, s.gettime() - t0 >= 0.04, (m.b64("webmush")), select(2, s.tcp())
          ]]):start():join()`,
       ),
-      [true, "LuaSocket 2.0.2", true, "d2VibXVzaA==", "network is unreachable"],
+      [true, "LuaSocket 3.1.0", true, "d2VibXVzaA==", "network is unreachable"],
     );
     await until(
       () => page.logs.some((l) => /^info: thread \d+: hello\t1\tnil$/.test(l)),

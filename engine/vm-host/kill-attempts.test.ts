@@ -323,6 +323,22 @@ function attack()
   local function h(e) deepest_then(function() xpcall(error, h) end) return e end
   deepest_then(function() xpcall(error, h) end)
 end`,
+  // LuaSocket's newtry finalizers and protected functions that nest
+  luasocket_exceptions: `
+function attack()
+  local try
+  try = socket.newtry(function() try(nil, "again") end)
+  local function protected() return socket.protect(protected)() end
+  local function round(n)
+    local deep = socket.newtry(function() deepest_then(function() if n < 100 then round(n + 1) end end) end)
+    pcall(coroutine.wrap(function() socket.protect(function() deep(nil, "x") end)() end))
+  end
+  pcall(try, nil, "x")
+  pcall(protected)
+  round(1)
+  deepest_then(function() pcall(try, nil, "x") end)
+  deepest_then(function() pcall(protected) end)
+end`,
   // coroutines inside coroutines at the limit
   coroutine_tower: `
 function attack()
@@ -649,6 +665,8 @@ async function attempt(column: VmEngineColumn, source: string, eater: Eater): Pr
   for (const id of [P1, P2]) {
     const s = host.createState(id);
     states.set(id, s);
+    // the global `socket`, LuaSocket's compiled part
+    host.runSetup(s, b(`(...).native["socket.core"]("socket.core")`), b("=socket"));
     const r = host.run(s, b(prelude), b(`=${id}`));
     if (r.kind !== "ok") return `FAILED: the attempt's script does not load (${r.kind})`;
   }
@@ -905,8 +923,8 @@ if (JOB !== undefined) {
     });
   }
 
-  test("the attempts: 25 earlier ones and the SQLite ones", () => {
-    assert.equal(Object.keys(ATTACKS).length, 25);
+  test("the attempts: 26 through Lua and its libraries, and the SQLite ones", () => {
+    assert.equal(Object.keys(ATTACKS).length, 26);
     assert.equal(Object.keys(SQLITE_ATTACKS).length, 12);
   });
 }
