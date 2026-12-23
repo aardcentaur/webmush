@@ -432,6 +432,18 @@ test("ellipse: a 5x5 circle's quadrant and outline", () => {
   assert.deepEqual(picture(s), [".###.", "#...#", "#...#", "#...#", ".###."]);
 });
 
+test("ellipse: a corner size of zero or less gives no points", () => {
+  for (const [ew, eh] of [
+    [0, 0],
+    [0, 3],
+    [3, 0],
+    [-1, 3],
+    [3, -1],
+  ] as const) {
+    assert.deepEqual(Gdi.roundRectPoints(0, 0, 8, 8, ew, eh), [], `${ew} x ${eh}`);
+  }
+});
+
 test("rectangle with a solid brush: outline and inside", () => {
   const s = new Surface(5, 4);
   new Gdi(s, newDeviceContext()).shape(

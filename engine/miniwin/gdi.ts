@@ -244,6 +244,7 @@ export class Gdi {
     ew: number,
     eh: number,
   ): Point[] {
+    if (ew <= 0 || eh <= 0) return [];
     const q = ellipseQuadrant(ew, eh);
     const right: Point[] = q.map(([x, y]) => [r - ew + x, t + eh - 1 - y]);
     // mirror left-right
@@ -352,7 +353,7 @@ export class Gdi {
         [extra[0] ?? 0, extra[1] ?? 0],
         [extra[2] ?? 0, extra[3] ?? 0],
       );
-      if (kind === "pie") {
+      if (kind === "pie" && pts.length > 0) {
         pts = pts.concat([[Math.floor((l + r - 1) / 2), Math.floor((t + b - 1) / 2)]]);
       }
     }
@@ -380,9 +381,10 @@ export class Gdi {
   }
 
   /** Points of the elliptical arc counter-clockwise from the radial through
-   * p1 to the radial through p2 (Arc, Chord and Pie). */
+   * p1 to the radial through p2 (Arc, Chord and Pie). A box whose right or
+   * bottom is not past its left or top has no points. */
   arcPoints(rect: readonly [number, number, number, number], p1: Point, p2: Point): Point[] {
-    const [l, t, r, b] = order(...rect);
+    const [l, t, r, b] = rect;
     const all = Gdi.roundRectPoints(l, t, r, b, r - l, b - t);
     const cx = (l + r - 1) / 2,
       cy = (t + b - 1) / 2;

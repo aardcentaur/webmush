@@ -77,6 +77,44 @@ test("pens, brushes and points are validated", () => {
   assert.equal(m.WindowBezier("w", "0,0,1,1,2,2", 0xff, 0, 1), E.eInvalidNumberOfPoints);
 });
 
+test("a shape whose box is empty draws nothing and succeeds", () => {
+  const BG = 0x203040;
+  const m = new Miniwindows();
+  m.WindowCreate("w", 0, 0, 20, 20, 12, 0, BG);
+  m.WindowCreate("s", 0, 0, 8, 8, 12, 0, 0xffffff);
+  m.WindowImageFromWindow("w", "i", "s");
+  const circle = (action: number, width: number, height: number, style: number, pen: number) =>
+    m.WindowCircleOp("w", action, 5, 5, 5 + width, 5 + height, 0xff, style, pen, 0xff00, 0);
+  const image = (width: number, height: number, style: number, pen: number) =>
+    m.WindowImageOp("w", 1, 5, 5, 5 + width, 5 + height, 0xff, style, pen, 0, "i");
+  const cases: [string, () => number][] = [
+    // With no pen the filled figure is one pixel smaller.
+    ["ellipse 1x2 with no pen", () => circle(1, 1, 2, 5, 1)],
+    ["ellipse 1x6 with no pen", () => circle(1, 1, 6, 5, 1)],
+    ["ellipse 2x1 with no pen", () => circle(1, 2, 1, 5, 1)],
+    ["ellipse 5x1 with no pen", () => circle(1, 5, 1, 5, 1)],
+    // An inside-frame pen is wider than the box.
+    ["ellipse 3x3, pen 5", () => circle(1, 3, 3, 6, 5)],
+    ["ellipse 1x4, pen 2", () => circle(1, 1, 4, 6, 2)],
+    ["ellipse 3x1, pen 3", () => circle(1, 3, 1, 6, 3)],
+    ["ellipse 3x3, pen 5 with a square cap", () => circle(1, 3, 3, 0x106, 5)],
+    ["chord 1x4, pen 2", () => circle(4, 1, 4, 6, 2)],
+    ["chord 3x3, pen 5", () => circle(4, 3, 3, 6, 5)],
+    ["chord 6x2, pen 5", () => circle(4, 6, 2, 6, 5)],
+    ["pie 1x4, pen 2", () => circle(5, 1, 4, 6, 2)],
+    ["pie 3x3, pen 4", () => circle(5, 3, 3, 6, 4)],
+    ["pie 3x3, pen 5", () => circle(5, 3, 3, 6, 5)],
+    ["pie 6x2, pen 5", () => circle(5, 6, 2, 6, 5)],
+    ["image ellipse 3x3, pen 5", () => image(3, 3, 6, 5)],
+    ["image ellipse 1x4, pen 2", () => image(1, 4, 6, 2)],
+  ];
+  const before = m.pixels("w")!.rgba.slice();
+  for (const [name, draw] of cases) {
+    assert.equal(draw(), E.eOK, name);
+    assert.deepEqual(m.pixels("w")!.rgba, before, name);
+  }
+});
+
 test("hotspots: add, info, move, plugin check, delete", () => {
   let plugin = "p1";
   const m = new Miniwindows({ currentPlugin: () => plugin });
