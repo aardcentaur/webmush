@@ -4,8 +4,9 @@
 // A font file for the output, for a world whose output font the browser
 // does not have but the world does: a font file among the fonts the world
 // can use (the store's `C:\Windows\Fonts\`, as Windows' installed fonts,
-// and files a script added with `AddFont`). The page asks for one family
-// and style at a time; the engine answers each question once.
+// and files a script added with `AddFont`), or for the fallback font when no
+// file has that family. The page asks for one family and style at a time; the
+// engine answers each question once.
 
 import type { Bytes, MessageBase } from "./envelope.ts";
 import { envelopeFields } from "./envelope.ts";
@@ -31,15 +32,16 @@ export interface FontWantedMessage extends MessageBase<"fontWanted"> {
  *
  * - `file`: a TrueType or OpenType file providing the family (its own family
  *   name, from its name table, matched with case ignored, as Windows matches
- *   a face name), closest to the style asked for; `data` is the whole file,
- *   handed over. Never more than `FONT_FILE_LIMIT` bytes, and never a file
- *   already sent while the world is open.
+ *   a face name), closest to the style asked for, or, when no file provides
+ *   the family, a file of the family a miniwindow gets for that name; `data`
+ *   is the whole file, handed over. Never more than `FONT_FILE_LIMIT` bytes.
  * - `bitmap`: only a Windows bitmap font (.fon or .fnt) provides the family;
  *   a browser cannot draw text in one.
  * - `collection`: only a TrueType collection (.ttc) provides it; not sent.
  * - `tooLarge`: the file is larger than the limit (`size` its bytes).
- * - `none`: no font file of the world provides it in this style (for bold
- *   or italic, the browser then makes the plain face bold or slanted).
+ * - `none`: the files that provide the family have no face of this style, or
+ *   no file provides the family and there is no fallback file to send (for
+ *   bold or italic, the browser then makes the plain face bold or slanted).
  */
 export type FontFileAnswer =
   | {

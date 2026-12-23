@@ -403,6 +403,24 @@ export class Miniwindows implements MiniwinEngine {
     return font.file === null ? 0 : font.file.glyphFor(unit & 0xffff);
   }
 
+  /**
+   * The family WindowFont gives for a name with fixed pitch asked for, which
+   * is how MUSHclient makes its output and input fonts
+   * (`MUSHCLIENT_FONT_FAMILY`).
+   */
+  fixedPitchFamily(name: string): string {
+    return this.#fonts.substituteFor({
+      name,
+      size: 10,
+      bold: false,
+      italic: false,
+      underline: false,
+      strikeout: false,
+      charset: 1,
+      pitchAndFamily: 1,
+    });
+  }
+
   /** The families tried, after Windows' own substitute, for a font the
    * engine does not have (proportional, then fixed pitch). */
   setFontDefaults(proportional: readonly string[], fixed: readonly string[]): void {

@@ -193,7 +193,13 @@ import {
   worldSite,
 } from "./worker-client.ts";
 import { unzipEntries } from "./storage/zip.ts";
-import { fontFamilies, watchAddFont, watchFontOptions, WorldFonts } from "./worker-fonts.ts";
+import {
+  fontFamilies,
+  optionText,
+  watchAddFont,
+  watchFontOptions,
+  WorldFonts,
+} from "./worker-fonts.ts";
 import { createOutputFontRegistry } from "./script/functions/output-font.ts";
 import { createInputFontRegistry } from "./script/functions/input-font.ts";
 import { createFunctionMenuRegistry, FunctionMenuItems } from "./script/functions/function-menu.ts";
@@ -1879,8 +1885,10 @@ export class EngineWorker {
 
   /**
    * The page lacks the world's output font, or its input font: the font
-   * file the world has for it, once per family and style (worker-fonts.ts);
-   * the page logs which file it uses, or why none can be.
+   * file the world has for it, or the file of the family a miniwindow gets
+   * for that name, once per family and style (worker-fonts.ts). The page logs
+   * which file it uses, or why none can be. The log says here when the file
+   * is a fallback.
    */
   #fontWanted(m: FontWantedMessage): void {
     const world = this.#world;
@@ -1892,8 +1900,19 @@ export class EngineWorker {
     const input = byteString(world.extras.inputFont.effect(options).name);
     const family = byteString(m.family);
     const current = family.trim().toLowerCase() === input.trim().toLowerCase() ? input : output;
-    const answer = fonts.answer(storage, current, family, m.bold, m.italic);
+    let fallback = "";
+    const answer = fonts.answer(storage, current, family, m.bold, m.italic, (name) => {
+      fallback = world.miniwin?.engine.fixedPitchFamily(name) ?? name;
+      return fallback;
+    });
     if (answer === null) return;
+    if (fallback !== "" && answer.kind === "file") {
+      this.log(
+        "info",
+        `your files have no font "${optionText(family)}", so the fallback font "${fallback}" ` +
+          `is used from ${optionText(byteString(answer.path))}`,
+      );
+    }
     this.#post({
       version: V,
       kind: "fontFile",

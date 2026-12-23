@@ -6,9 +6,18 @@
 // world's font name and the weight it was asked for, added to the page's
 // font set. The browser decodes it in its own time; `loaded` is called once
 // it can draw it (the page then measures again), `failed` when it refuses
-// the file.
+// the file. They are removed when the world closes, so that the next world's
+// font is measured without them.
 
 import type { FontToRegister } from "./outputfontfile.ts";
+
+const registered = new Set<FontFace>();
+
+/** Removes every font file given to the browser. */
+export function removeFontFiles(): void {
+  for (const face of registered) document.fonts.delete(face);
+  registered.clear();
+}
 
 export function registerFontFiles(
   files: readonly FontToRegister[],
@@ -22,6 +31,7 @@ export function registerFontFiles(
       const data = file.data as Uint8Array<ArrayBuffer>;
       face = new FontFace(file.family, data, { weight: file.weight, style: "normal" });
       document.fonts.add(face);
+      registered.add(face);
     } catch (e) {
       failed(file, e instanceof Error ? e.message : String(e));
       continue;

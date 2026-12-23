@@ -45,7 +45,7 @@ import { asksCompletion, byteCaret, completionEdit, type LineState } from "./tab
 import { encodeText, rgbToCss } from "./text.ts";
 import { sessionWarnings } from "./words.ts";
 import { DomKeptSelection } from "./dom-keptselection.ts";
-import { registerFontFiles } from "./dom-fontfiles.ts";
+import { registerFontFiles, removeFontFiles } from "./dom-fontfiles.ts";
 import { DomFavicon } from "./dom-favicon.ts";
 import { DomPageFacts } from "./dom-pagefacts.ts";
 import { DomInput } from "./dom-input.ts";
@@ -762,6 +762,7 @@ async function assemble(
     const box = p.textBox.style;
     const f = c.view.outputFont;
     const st = outputStyle(f, "var(--font)");
+    if (f === null) removeFontFiles();
     if (f === null || st === null) {
       for (const v of ["--out-font", "--out-size", "--out-weight", "--out-line"]) {
         box.removeProperty(v);

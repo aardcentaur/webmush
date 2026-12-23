@@ -2857,6 +2857,16 @@ test("the shipped fonts in the bundle's font folder answer for the fonts a scrip
     "Liberation Mono",
     "Liberation Mono,Liberation Sans",
   ]);
+  await ask(r, {
+    op: "setOptions",
+    owner: null,
+    options: { output_font_name: enc.encode("Courier New") },
+  });
+  assert.equal(await wantFont(r, "Courier New"), "C:\\Windows\\Fonts\\LiberationMono-Regular.ttf");
+  assert.equal(
+    await wantFont(r, "Courier New", true),
+    "C:\\Windows\\Fonts\\LiberationMono-Bold.ttf",
+  );
 });
 
 test("the install folder's font files: the page is sent one for the output font it lacks", async () => {
@@ -2879,6 +2889,104 @@ test("the install folder's font files: the page is sent one for the output font 
   const answer = sent[0]!.kind === "fontFile" ? sent[0]!.answer : null;
   assert.equal(answer?.kind, "file");
   assert.equal(answer?.kind === "file" ? latin1(answer.path) : "", "C:\\MUSHclient\\mine.ttf");
+});
+
+/** The path of the file the page is sent for a font it lacks, or the answer's kind. */
+async function wantFont(r: Rig, family: string, bold = false): Promise<string | undefined> {
+  const before = r.posted.length;
+  r.send({ version: V, kind: "fontWanted", family: enc.encode(family), bold, italic: false });
+  await r.settle();
+  const m = r.posted.slice(before).find((p) => p.kind === "fontFile");
+  if (m?.kind !== "fontFile") return undefined;
+  assert.equal(latin1(m.family), family);
+  return m.answer.kind === "file" ? latin1(m.answer.path) : m.answer.kind;
+}
+
+test("a missing output or input font is answered with the file a miniwindow draws that name in", async () => {
+  const files = {
+    "C:\\Windows\\Fonts\\m.ttf": latin1(buildTtf({ family: "Mono" })),
+    "C:\\Windows\\Fonts\\mb.ttf": latin1(buildTtf({ family: "Mono", style: "Bold" })),
+    // First of the fixed-pitch families by name, but not in the font folder.
+    "a.ttf": latin1(buildTtf({ family: "Another" })),
+  };
+  const r = await scripted({ files });
+  const setFonts = (output: string, input: string) =>
+    ask(r, {
+      op: "setOptions",
+      owner: null,
+      options: { output_font_name: enc.encode(output), input_font_name: enc.encode(input) },
+    });
+  await setFonts("Courier New", "No Such Font");
+  assert.deepEqual(
+    await lua(
+      r,
+      `WindowCreate ("w", 0, 0, 40, 20, 12, 0, 0)
+       WindowFont ("w", "f", "No Such Font", 10, false, false, false, false, 1, 1)
+       Note (WindowFontInfo ("w", "f", 21))`,
+    ),
+    ["Mono"],
+  );
+  assert.equal(await wantFont(r, "Courier New"), "C:\\Windows\\Fonts\\m.ttf");
+  assert.equal(await wantFont(r, "Courier New", true), "C:\\Windows\\Fonts\\mb.ttf");
+  assert.equal(await wantFont(r, "No Such Font"), "C:\\Windows\\Fonts\\m.ttf");
+  // The log says that the file is a fallback.
+  assert.deepEqual(
+    r.posted.flatMap((m) => (m.kind === "log" && /fallback/.test(m.text) ? [m.text] : [])),
+    [
+      ["Courier New", "m.ttf"],
+      ["Courier New", "mb.ttf"],
+      ["No Such Font", "m.ttf"],
+    ].map(
+      ([name, file]) =>
+        `your files have no font "${name}", so the fallback font "Mono" ` +
+        `is used from C:\\Windows\\Fonts\\${file}`,
+    ),
+  );
+  // A font that is neither the output's nor the input's is not answered.
+  assert.equal(await wantFont(r, "Consolas"), undefined);
+  // Another missing name, then the fallback family itself.
+  await setFonts("Consolas", "Mono");
+  assert.equal(await wantFont(r, "Consolas"), "C:\\Windows\\Fonts\\m.ttf");
+  assert.equal(await wantFont(r, "Mono"), "C:\\Windows\\Fonts\\m.ttf");
+  // The next world opened in the page is answered again.
+  r.send({ version: V, kind: "closeWorld" });
+  await r.settle();
+  r.send({ version: V, kind: "openWorld", file: last(r, "ready")!.worlds[0]!.file });
+  await r.settle();
+  await setFonts("Consolas", "Mono");
+  assert.equal(await wantFont(r, "Consolas"), "C:\\Windows\\Fonts\\m.ttf");
+});
+
+test("a file of the missing name itself wins over the fallback", async () => {
+  const r = await scripted({
+    files: {
+      "C:\\Windows\\Fonts\\a.ttf": latin1(buildTtf({ family: "Mono" })),
+      "C:\\Windows\\Fonts\\b.ttf": latin1(buildTtf({ family: "Courier New" })),
+      "C:\\Windows\\Fonts\\tiny.fon": latin1(tinyFixedFon()),
+    },
+  });
+  await ask(r, {
+    op: "setOptions",
+    owner: null,
+    options: {
+      output_font_name: enc.encode("Courier New"),
+      input_font_name: enc.encode("Tiny Fixed"),
+    },
+  });
+  assert.equal(await wantFont(r, "Courier New"), "C:\\Windows\\Fonts\\b.ttf");
+  assert.equal(await wantFont(r, "Courier New", true), "none");
+  assert.equal(await wantFont(r, "Tiny Fixed"), "bitmap");
+  assert.ok(!r.posted.some((m) => m.kind === "log" && /fallback/.test(m.text)));
+});
+
+test("a missing output font has no file when the font folder is empty", async () => {
+  const r = await scripted();
+  await ask(r, {
+    op: "setOptions",
+    owner: null,
+    options: { output_font_name: enc.encode("Courier New") },
+  });
+  assert.equal(await wantFont(r, "Courier New"), "none");
 });
 
 test("fontFamilies: the store's font folder with each family's pitch, with or without a world", async () => {

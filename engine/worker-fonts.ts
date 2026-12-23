@@ -21,7 +21,8 @@
 // engine looks through those files for one whose own family name (the name
 // table's family, or a bitmap font's face name) is the font's name with case
 // ignored, as Windows matches a face name, and sends the closest to the style
-// asked for, once.
+// asked for. When no file has that family, it sends the file of the family a
+// miniwindow gets for the name, so both draw with the same file.
 
 import type { ByteString, Storage } from "./api/storage.ts";
 import type { WorldRegistry } from "./api/world.ts";
@@ -32,7 +33,7 @@ import { looksLikeBitmapFont, readBitmapFont } from "./miniwin/fon.ts";
 import { FontFile, isSfnt } from "./miniwin/fontfile.ts";
 import { ansiUnits } from "./miniwin/fonts.ts";
 import { OUTPUT_FONT_OPTIONS, type ScriptOutputFont } from "./script/functions/output-font.ts";
-import { argText, bytes, text } from "./script/bytes.ts";
+import { argText, bytes } from "./script/bytes.ts";
 import { installFontPaths } from "./worker-page.ts";
 
 /** The store's folder of installed fonts. */
@@ -174,24 +175,25 @@ export interface FontSource {
 /**
  * The file for one family and style among `sources`, in their order: the
  * best-suited TrueType or OpenType face; else what kept one from being
- * sent (too large, a collection, a bitmap font); else `none`. A file in
- * `sent` is not sent again (its answer is `none` then: the page has it).
+ * sent (too large, a collection, a bitmap font); else `none`, when the
+ * family has no face of that style. Null when no file has the family.
  */
 export function findFontFile(
   sources: readonly FontSource[],
   family: string,
   bold: boolean,
   italic: boolean,
-  sent: ReadonlySet<string>,
-): FontFileAnswer {
+): FontFileAnswer | null {
   let best: { score: number; source: FontSource; data: Uint8Array; kind: FontFace["kind"] } | null =
     null;
   let other: FontFileAnswer | null = null;
+  let found = false;
   for (const source of sources) {
     const data = source.read();
     if (data === null) continue;
     for (const face of facesOf(data)) {
       if (!sameFamily(face.family, family)) continue;
+      found = true;
       const path = bytes(source.path);
       if (face.kind === "bitmap") {
         other ??= { kind: "bitmap", path };
@@ -207,7 +209,6 @@ export function findFontFile(
     }
   }
   if (best !== null) {
-    if (sent.has(best.source.path.toLowerCase())) return { kind: "none" };
     if (best.data.length > FONT_FILE_LIMIT) {
       return { kind: "tooLarge", path: bytes(best.source.path), size: best.data.length };
     }
@@ -219,7 +220,7 @@ export function findFontFile(
       format: best.kind === "opentype" ? "opentype" : "truetype",
     };
   }
-  return other ?? { kind: "none" };
+  return other ?? (found ? { kind: "none" } : null);
 }
 
 /** A name of the world's options (Windows-1252 bytes) as text. */
@@ -227,14 +228,13 @@ export function optionText(b: ByteString): string {
   return String.fromCharCode(...ansiUnits(bytes(b)));
 }
 
-/** One open world's output font and the font files sent for it. */
+/** One open world's output font and the answers about its font files. */
 export class WorldFonts {
   #script: ScriptOutputFont | null = null;
   /** Full paths of the files `AddFont` added, in order, as given. */
   readonly #added: ByteString[] = [];
-  /** Family and style questions answered, and files sent (paths in lower case). */
+  /** Family and style questions answered. */
   readonly #answered = new Set<string>();
-  readonly #sent = new Set<string>();
 
   /** `SetOutputFont`. */
   setByScript(font: ScriptOutputFont): void {
@@ -294,7 +294,9 @@ export class WorldFonts {
   /**
    * The answer to the page's `fontWanted`, or null when none is due: the
    * family is not the output font the page was told, or this family and
-   * style was answered before.
+   * style was answered before. When no file has the family, `fallback` names
+   * the family to use in its place, and the answer is that family's file, or
+   * `none` when it has none to send.
    */
   answer(
     storage: Storage,
@@ -302,15 +304,18 @@ export class WorldFonts {
     family: ByteString,
     bold: boolean,
     italic: boolean,
+    fallback: (family: string) => string,
   ): FontFileAnswer | null {
     const name = optionText(family);
     if (!sameFamily(name, optionText(current)) || name.trim() === "") return null;
     const key = `${name.trim().toLowerCase()}|${bold}|${italic}`;
     if (this.#answered.has(key)) return null;
     this.#answered.add(key);
-    const answer = findFontFile(this.sources(storage), name, bold, italic, this.#sent);
-    if (answer.kind === "file") this.#sent.add(text(answer.path).toLowerCase());
-    return answer;
+    const sources = this.sources(storage);
+    const own = findFontFile(sources, name, bold, italic);
+    if (own !== null) return own;
+    const other = findFontFile(sources, fallback(name), bold, italic);
+    return other?.kind === "file" ? other : { kind: "none" };
   }
 }
 

@@ -43,6 +43,9 @@ async function store(files: Record<string, Uint8Array>): Promise<Storage> {
   return s;
 }
 
+/** The fallback of a world that has no other font. */
+const same = (family: string): string => family;
+
 const source = (path: string, data: Uint8Array | null): FontSource => ({ path, read: () => data });
 
 test("a font file's own family name and style are read from its tables", () => {
@@ -72,18 +75,16 @@ test("names match as Windows matches a face name: case ignored, the file's name 
     "WEBMUSH wide",
     false,
     false,
-    new Set(),
   );
-  assert.equal(answer.kind, "file");
+  assert.equal(answer?.kind, "file");
   assert.equal(
     findFontFile(
       [source("C:\\Windows\\Fonts\\WebMUSH Wide.ttf", buildTtf({ family: "Other" }))],
       "WebMUSH Wide",
       false,
       false,
-      new Set(),
-    ).kind,
-    "none",
+    ),
+    null,
   );
 });
 
@@ -91,28 +92,20 @@ test("the style asked for: the plain face for plain text, a bold face only for b
   const regular = buildTtf({ family: "W" });
   const bold = buildTtf({ family: "W", style: "Bold" });
   const both = [source("b.ttf", bold), source("r.ttf", regular)];
-  const plain = findFontFile(both, "W", false, false, new Set());
-  assert.equal(plain.kind === "file" && text(plain.path), "r.ttf");
-  const heavy = findFontFile(both, "W", true, false, new Set());
-  assert.equal(heavy.kind === "file" && text(heavy.path), "b.ttf");
-  assert.equal(heavy.kind === "file" && heavy.format, "truetype");
+  const plain = findFontFile(both, "W", false, false);
+  assert.equal(plain?.kind === "file" && text(plain.path), "r.ttf");
+  const heavy = findFontFile(both, "W", true, false);
+  assert.equal(heavy?.kind === "file" && text(heavy.path), "b.ttf");
+  assert.equal(heavy?.kind === "file" && heavy.format, "truetype");
   // No bold face: none (the browser makes the plain one bold); no plain face: the bold one serves.
-  assert.equal(findFontFile([source("r.ttf", regular)], "W", true, false, new Set()).kind, "none");
-  const only = findFontFile([source("b.ttf", bold)], "W", false, false, new Set());
-  assert.equal(only.kind === "file" && text(only.path), "b.ttf");
-  // A file already sent is not sent again.
-  assert.equal(findFontFile(both, "W", false, false, new Set(["r.ttf"])).kind, "none");
+  assert.equal(findFontFile([source("r.ttf", regular)], "W", true, false)?.kind, "none");
+  const only = findFontFile([source("b.ttf", bold)], "W", false, false);
+  assert.equal(only?.kind === "file" && text(only.path), "b.ttf");
 });
 
 test("a bitmap font, a collection and a file past the limit are named, not sent", () => {
   assert.deepEqual(
-    findFontFile(
-      [source("C:\\x\\tiny.fon", tinyFixedFon())],
-      "tiny fixed",
-      false,
-      false,
-      new Set(),
-    ),
+    findFontFile([source("C:\\x\\tiny.fon", tinyFixedFon())], "tiny fixed", false, false),
     {
       kind: "bitmap",
       path: bytes("C:\\x\\tiny.fon"),
@@ -124,9 +117,8 @@ test("a bitmap font, a collection and a file past the limit are named, not sent"
     "Tiny Fixed",
     false,
     false,
-    new Set(),
   );
-  assert.equal(mixed.kind, "file");
+  assert.equal(mixed?.kind, "file");
   // A collection of one face, made from the test font.
   const face = buildTtf({ family: "Coll" });
   const ttc = new Uint8Array(16 + face.length);
@@ -141,13 +133,10 @@ test("a bitmap font, a collection and a file past the limit are named, not sent"
   for (let i = 0; i < fd.getUint16(4); i++) {
     fd.setUint32(12 + i * 16 + 8, fd.getUint32(12 + i * 16 + 8) + 16);
   }
-  assert.equal(
-    findFontFile([source("c.ttc", ttc)], "Coll", false, false, new Set()).kind,
-    "collection",
-  );
+  assert.equal(findFontFile([source("c.ttc", ttc)], "Coll", false, false)?.kind, "collection");
   const big = new Uint8Array(FONT_FILE_LIMIT + 1);
   big.set(buildTtf({ family: "Big" }));
-  assert.deepEqual(findFontFile([source("big.ttf", big)], "Big", false, false, new Set()), {
+  assert.deepEqual(findFontFile([source("big.ttf", big)], "Big", false, false), {
     kind: "tooLarge",
     path: bytes("big.ttf"),
     size: FONT_FILE_LIMIT + 1,
@@ -184,12 +173,12 @@ test("the files a world can use: the installed fonts folder, then what AddFont a
   assert.equal(paths.length, 3);
   assert.equal(paths[0], "C:\\Windows\\Fonts\\b.ttf");
   assert.match(paths[2]!, /\\worlds\\plugins\\mine\.ttf$/i);
-  // Only the world's output font is answered, each family and style once, a file sent once.
-  const mine = fonts.answer(s, "Mine", "MINE", false, false);
+  // Only the world's output font is answered, each family and style once.
+  const mine = fonts.answer(s, "Mine", "MINE", false, false, same);
   assert.equal(mine?.kind, "file");
-  assert.equal(fonts.answer(s, "Mine", "Mine", false, false), null);
-  assert.equal(fonts.answer(s, "Courier New", "Mine", true, false), null);
-  assert.deepEqual(fonts.answer(s, "Mine", "Mine", true, false), { kind: "none" });
+  assert.equal(fonts.answer(s, "Mine", "Mine", false, false, same), null);
+  assert.equal(fonts.answer(s, "Courier New", "Mine", true, false, same), null);
+  assert.deepEqual(fonts.answer(s, "Mine", "Mine", true, false, same), { kind: "none" });
 });
 
 test("the files a world can use: the install folder's font files after the installed ones, each once", async () => {
@@ -220,9 +209,38 @@ test("the files a world can use: the install folder's font files after the insta
     ["Added", "Mine", "Tiny Fixed", "WebMUSH Wide"],
   );
   // The page's request for the output font finds a file of the install folder.
-  const mine = fonts.answer(s, "Mine", "Mine", false, false);
+  const mine = fonts.answer(s, "Mine", "Mine", false, false, same);
   assert.equal(mine?.kind, "file");
   assert.equal(mine?.kind === "file" ? text(mine.path) : "", "C:\\MUSHclient\\a.TTF");
+});
+
+test("a family no file has is answered with the fallback family's file for each style", async () => {
+  const s = await store({
+    "C:\\Windows\\Fonts\\m-bold.ttf": buildTtf({ family: "Mono", style: "Bold" }),
+    "C:\\Windows\\Fonts\\m.ttf": buildTtf({ family: "Mono" }),
+    "C:\\Windows\\Fonts\\mine.ttf": buildTtf({ family: "Mine" }),
+    "C:\\Windows\\Fonts\\tiny.fon": tinyFixedFon(),
+  });
+  const fonts = new WorldFonts();
+  const mono = (): string => "Mono";
+  const path = (family: string, bold: boolean, fallback = mono): string => {
+    const a = fonts.answer(s, family, family, bold, false, fallback);
+    return a?.kind === "file" ? text(a.path) : String(a?.kind);
+  };
+  assert.equal(path("Courier New", false), "C:\\Windows\\Fonts\\m.ttf");
+  assert.equal(path("Courier New", true), "C:\\Windows\\Fonts\\m-bold.ttf");
+  // The same file is sent again under another missing name, and under its own.
+  assert.equal(path("Consolas", false), "C:\\Windows\\Fonts\\m.ttf");
+  assert.equal(path("Mono", false), "C:\\Windows\\Fonts\\m.ttf");
+  // A file of the family wins, and its missing bold face is not taken from the fallback.
+  assert.equal(path("Mine", false), "C:\\Windows\\Fonts\\mine.ttf");
+  assert.equal(path("Mine", true), "none");
+  assert.equal(path("Tiny Fixed", false), "bitmap");
+  // A fallback that is only a bitmap font cannot be sent.
+  assert.equal(
+    path("Lucida Console", false, () => "Tiny Fixed"),
+    "none",
+  );
 });
 
 test("SetOutputFont: drawn in place of the options until an output font option is set", () => {
