@@ -149,7 +149,7 @@ export interface ModelContext {
   now(): number;
   /** A number that only rises, for `*trigger…` and `*alias…` names. */
   unique(): number;
-  /** For `*timer…` names and creation order. */
+  /** For `*timer…` names. */
   nextTimerSequence(): number;
 }
 
@@ -203,7 +203,6 @@ export interface TimerItem extends Writable<Timer> {
   fields: TimerFields;
   fireTime: number;
   whenFired: number;
-  readonly createSequence: number;
 }
 
 /**
@@ -325,12 +324,6 @@ abstract class Store<
     this.map.set(internalName, made);
     this.changed();
     return { code: RESULT.OK, internalName };
-  }
-
-  /** Puts an already made item in (the loader's and the timer functions' path). */
-  insert(item: T): void {
-    this.map.set(item.internalName, item);
-    this.changed();
   }
 
   delete(internalName: ByteString): ResultCode {
@@ -654,8 +647,9 @@ export class TimerStoreImpl extends Store<TimerItem, TimerFields> implements Tim
       fields,
       fireTime: now,
       whenFired: now,
-      createSequence: this.ctx.nextTimerSequence(),
     };
+    // Every timer takes a number here, labelled or not, so `*timer…` names have gaps between them.
+    this.ctx.nextTimerSequence();
     resetTimer(item, now);
     return item;
   }

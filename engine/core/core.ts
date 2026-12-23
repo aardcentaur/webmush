@@ -278,9 +278,14 @@ interface PendingScript {
   readonly target: DeathTarget;
 }
 
-/** A one-shot trigger or alias that matched, with the owner it was found in. */
-interface OneShot<T extends TriggerItem | AliasItem> {
+/** An item that matched or fired, with the world or plugin it belongs to and the store it is in. */
+interface Matched<T extends TriggerItem | AliasItem | TimerItem> {
   readonly owner: OwnerImpl;
+  readonly store: {
+    get(internalName: ByteString): unknown;
+    remove(internalName: ByteString): void;
+    update(internalName: ByteString, change: { readonly enabled: boolean }): ResultCode;
+  };
   readonly item: T;
 }
 
@@ -1911,9 +1916,9 @@ export class CoreImpl implements Core {
     this.#current = null;
     let noLog = !this.#model.options.on("log_output");
     this.#lineOmitted = false;
-    const triggered: { item: TriggerItem; owner: OwnerId }[] = [];
+    const triggered: Matched<TriggerItem>[] = [];
     const deferred: PendingScript[] = [];
-    const oneShots: OneShot<TriggerItem>[] = [];
+    const oneShots: Matched<TriggerItem>[] = [];
     let extraOutput = "";
 
     if (this.#dead === null) {
@@ -2008,20 +2013,14 @@ export class CoreImpl implements Core {
       this.#executionDepth = savedDepth;
     }
     this.#current = null;
-    for (const { item } of triggered) {
-      const owner = this.#findTriggerOwner(item);
-      if (owner === undefined) continue;
-      this.#current = owner.id;
-      this.#executeTriggerScript(owner, item, text, styled);
+    for (const fired of triggered) {
+      if (!this.#scriptMayRun(fired)) continue;
+      this.#current = fired.owner.id;
+      this.#executeTriggerScript(fired, text, styled);
     }
     this.#inSendToScript = true;
 
-    for (const { owner, item } of oneShots) {
-      if (!this.#loaded(owner) || item.executing) continue;
-      // A script may have replaced the item with another of the same name.
-      if (owner.triggers.get(item.internalName) !== item) continue;
-      owner.triggers.remove(item.internalName);
-    }
+    this.#deleteOneShots(oneShots);
     this.#current = savedOwner;
     return this.#lineOmitted;
   }
@@ -2031,21 +2030,19 @@ export class CoreImpl implements Core {
     return !(owner instanceof PluginImpl) || owner.listed;
   }
 
-  /** The owner whose store still holds this trigger (world first, then enabled plugins). */
-  #findTriggerOwner(item: TriggerItem): OwnerImpl | undefined {
-    if (this.#model.triggers.get(item.internalName) === item) return this.#model;
-    for (const p of this.#model.plugins) {
-      if (p.enabled && p.triggers.get(item.internalName) === item) return p;
-    }
-    return undefined;
+  /** Whether a matched item's script function may run: its plugin is active and the item is still there. */
+  #scriptMayRun({ owner, store, item }: Matched<TriggerItem | AliasItem>): boolean {
+    if (owner instanceof PluginImpl && !owner.active) return false;
+    return store.get(item.internalName) === item;
   }
 
-  #findAliasOwner(item: AliasItem): OwnerImpl | undefined {
-    if (this.#model.aliases.get(item.internalName) === item) return this.#model;
-    for (const p of this.#model.plugins) {
-      if (p.enabled && p.aliases.get(item.internalName) === item) return p;
+  /** Deletes the one-shot items that matched, once their scripts have run. */
+  #deleteOneShots(oneShots: readonly Matched<TriggerItem | AliasItem>[]): void {
+    for (const { owner, store, item } of oneShots) {
+      if (!this.#loaded(owner) || item.executing) continue;
+      // A script may have replaced the item with another of the same name.
+      if (store.get(item.internalName) === item) store.remove(item.internalName);
     }
-    return undefined;
   }
 
   /**
@@ -2343,9 +2340,9 @@ export class CoreImpl implements Core {
       text: ByteString;
       styled: StyledRun[];
       pieces: PhysLine[];
-      triggered: { item: TriggerItem; owner: OwnerId }[];
+      triggered: Matched<TriggerItem>[];
       deferred: PendingScript[];
-      oneShots: OneShot<TriggerItem>[];
+      oneShots: Matched<TriggerItem>[];
       noLog: boolean;
       extra: string;
     },
@@ -2365,7 +2362,7 @@ export class CoreImpl implements Core {
           if (this.#model.options.on("enable_trigger_sounds")) this.#playSound(item.fields.sound);
         }
         if (item.fields.one_shot) {
-          pass.oneShots.push({ owner, item });
+          pass.oneShots.push({ owner, store: owner.triggers, item });
         }
         item.matched++;
         this.#triggersMatched++;
@@ -2418,7 +2415,7 @@ export class CoreImpl implements Core {
         }
         if (item.fields.omit_from_log && !item.fields.multi_line) pass.noLog = true;
         if (item.fields.omit_from_output && !item.fields.multi_line) this.#lineOmitted = true;
-        if (item.fields.script !== "") pass.triggered.push({ item, owner: owner.id });
+        if (item.fields.script !== "") pass.triggered.push({ owner, store: owner.triggers, item });
         if (!item.fields.keep_evaluating) break;
         if (this.#stopEvaluation !== KEEP_EVALUATING) break;
       } finally {
@@ -2522,54 +2519,63 @@ export class CoreImpl implements Core {
     }
   }
 
-  /**
-   * `ExecuteTriggerScript`: `(name, line, wildcards, styles)` in the owner's
-   * state. A function that failed before (or was never found) is not
-   * called; a note says so each time, if the world wants warnings.
-   */
+  /** `ExecuteTriggerScript`: `(name, line, wildcards, styles)`. */
   #executeTriggerScript(
-    owner: OwnerImpl,
-    item: TriggerItem,
+    fired: Matched<TriggerItem>,
     line: ByteString,
-    styled: StyledRun[],
+    styled: readonly StyledRun[],
   ): void {
-    const name = item.fields.script;
-    if (name === "") return;
-    if (item.scriptFailed) {
-      this.#warnInactive("Trigger", name);
-      return;
-    }
+    const { owner, item } = fired;
     const target = { ...this.#itemTarget(owner, "trigger", item), line };
+    this.#executeItemScript(fired, target, ACTION_SOURCE.TRIGGER_FIRED, [
+      bytesValue(line),
+      this.#wildcardsTable(item.lastMatch),
+      this.#stylesTable(styled),
+    ]);
+  }
+
+  /**
+   * Runs an item's script function, if it names one, in the state of the
+   * world or plugin it belongs to, with the item's name and then `args`. A
+   * function that failed before (or was never found) is not called and the
+   * result is false. A note says so each time, if the world wants warnings.
+   */
+  #executeItemScript(
+    fired: Matched<TriggerItem | AliasItem | TimerItem>,
+    target: DeathTarget,
+    actionSource: number,
+    args: readonly LuaValue[],
+  ): boolean {
+    const { owner, item } = fired;
+    const name = item.fields.script;
+    if (name === "") return true;
+    if (item.scriptFailed) {
+      if (this.#model.options.on("warn_if_scripting_inactive")) {
+        const what = target.type.charAt(0).toUpperCase() + target.type.slice(1);
+        const text = `${what} function "${name}" not found or had a previous error.`;
+        this.#colourNote(text, WHITE, RED);
+      }
+      return false;
+    }
     const wasExecuting = item.executing;
     item.executing = true;
     let outcome: ScriptOutcome;
     try {
-      outcome = this.withActionSource(ACTION_SOURCE.TRIGGER_FIRED, () =>
-        this.#call(
-          owner.id,
-          name,
-          [
-            bytesValue(this.#itemLabel(item)),
-            bytesValue(line),
-            this.#wildcardsTable(item.lastMatch),
-            this.#stylesTable(styled),
-          ],
-          target,
-        ),
+      outcome = this.withActionSource(actionSource, () =>
+        this.#call(owner.id, name, [bytesValue(this.#itemLabel(item)), ...args], target),
       );
     } finally {
       item.executing = wasExecuting;
     }
-    this.#afterItemScript(owner, item, outcome, target, "trigger");
+    this.#afterItemScript(fired, outcome, target);
+    return true;
   }
 
   /** What follows an item's script: counts, a failure remembered, stop-and-disable. */
   #afterItemScript(
-    owner: OwnerImpl,
-    item: TriggerItem | AliasItem | TimerItem,
+    { store, item }: Matched<TriggerItem | AliasItem | TimerItem>,
     outcome: ScriptOutcome,
     target: DeathTarget,
-    kind: "trigger" | "alias" | "timer",
   ): void {
     switch (outcome.kind) {
       case "ok":
@@ -2581,8 +2587,6 @@ export class CoreImpl implements Core {
         return;
       case "stopped":
         if (outcome.disable) {
-          const store =
-            kind === "trigger" ? owner.triggers : kind === "alias" ? owner.aliases : owner.timers;
           // The script may have replaced the item. The new one is left as it is.
           if (store.get(item.internalName) !== item) return;
           store.update(item.internalName, { enabled: false });
@@ -2596,11 +2600,6 @@ export class CoreImpl implements Core {
       case "died":
         return;
     }
-  }
-
-  #warnInactive(what: string, name: ByteString): void {
-    if (!this.#model.options.on("warn_if_scripting_inactive")) return;
-    this.#colourNote(`${what} function "${name}" not found or had a previous error.`, WHITE, RED);
   }
 
   // ================================================================ calling scripts
@@ -3272,8 +3271,8 @@ export class CoreImpl implements Core {
       }
       return false;
     }
-    const matched: AliasItem[] = [];
-    const oneShots: OneShot<AliasItem>[] = [];
+    const matched: Matched<AliasItem>[] = [];
+    const oneShots: Matched<AliasItem>[] = [];
     const echo = { pending: !secret && options.on("display_my_input") };
     if (options.on("enable_aliases")) {
       for (const owner of this.#model.matchingOrder()) {
@@ -3289,19 +3288,13 @@ export class CoreImpl implements Core {
       this.#sendMsg(input, options.on("display_my_input"), false, options.on("log_input"));
       return false;
     }
-    for (const item of matched) {
-      const owner = this.#findAliasOwner(item);
-      if (owner === undefined) continue;
-      this.#current = owner.id;
-      this.#executeAliasScript(owner, item, input);
+    for (const fired of matched) {
+      if (!this.#scriptMayRun(fired)) continue;
+      this.#current = fired.owner.id;
+      this.#executeAliasScript(fired, input);
       this.#current = null;
     }
-    for (const { owner, item } of oneShots) {
-      if (!this.#loaded(owner) || item.executing) continue;
-      // A script may have replaced the item with another of the same name.
-      if (owner.aliases.get(item.internalName) !== item) continue;
-      owner.aliases.remove(item.internalName);
-    }
+    this.#deleteOneShots(oneShots);
     this.#current = null;
     return false;
   }
@@ -3310,10 +3303,10 @@ export class CoreImpl implements Core {
   #aliasPass(
     owner: OwnerImpl,
     line: ByteString,
-    matched: AliasItem[],
-    oneShots: OneShot<AliasItem>[],
+    matched: Matched<AliasItem>[],
+    oneShots: Matched<AliasItem>[],
     echo: { pending: boolean },
-    touched: AliasItem[] = [],
+    touched: AliasItem[],
   ): boolean {
     const options = this.#model.options;
     for (let i = 0; i < owner.aliases.ordered().length; i++) {
@@ -3332,7 +3325,7 @@ export class CoreImpl implements Core {
         item.kept = state;
         this.#aliasesMatched++;
         this.#aliasesMatchedTotal++;
-        if (item.fields.one_shot) oneShots.push({ owner, item });
+        if (item.fields.one_shot) oneShots.push({ owner, store: owner.aliases, item });
         if (item.fields.omit_from_command_history) this.#omitFromHistory = true;
         item.lastMatch = state;
         touched.push(item);
@@ -3368,7 +3361,7 @@ export class CoreImpl implements Core {
           this.#colourNote(error.message, WHITE, RED);
           return true;
         }
-        matched.push(item);
+        matched.push({ owner, store: owner.aliases, item });
         const toMud = [
           SEND_TO.WORLD,
           SEND_TO.COMMAND_QUEUE,
@@ -3400,28 +3393,13 @@ export class CoreImpl implements Core {
   }
 
   /** `ExecuteAliasScript`: `(name, line, wildcards)`. */
-  #executeAliasScript(owner: OwnerImpl, item: AliasItem, line: ByteString): void {
-    const name = item.fields.script;
-    if (name === "") return;
-    if (item.scriptFailed) {
-      this.#warnInactive("Alias", name);
-      return;
-    }
-    const target = this.#itemTarget(owner, "alias", item);
-    const wasExecuting = item.executing;
-    item.executing = true;
-    let outcome: ScriptOutcome;
-    try {
-      outcome = this.#call(
-        owner.id,
-        name,
-        [bytesValue(this.#itemLabel(item)), bytesValue(line), this.#wildcardsTable(item.lastMatch)],
-        target,
-      );
-    } finally {
-      item.executing = wasExecuting;
-    }
-    this.#afterItemScript(owner, item, outcome, target, "alias");
+  #executeAliasScript(fired: Matched<AliasItem>, line: ByteString): void {
+    const { owner, item } = fired;
+    // An alias's script keeps the action source of the command.
+    this.#executeItemScript(fired, this.#itemTarget(owner, "alias", item), this.#actionSource, [
+      bytesValue(line),
+      this.#wildcardsTable(item.lastMatch),
+    ]);
   }
 
   /**
@@ -4004,17 +3982,9 @@ export class CoreImpl implements Core {
         if (extra !== "") this.#display(extra, LINE.COMMENT);
         // What it sent may have reloaded the plugin.
         if (!this.#loaded(owner)) return;
-        if (timer.fields.script !== "") {
-          if (timer.scriptFailed) {
-            // The one-shot timer stays, disabled.
-            this.#warnInactive("Timer", timer.fields.script);
-            continue;
-          }
-          const outcome = this.withActionSource(ACTION_SOURCE.TIMER_FIRED, () =>
-            this.#call(owner.id, timer.fields.script, [bytesValue(this.#itemLabel(timer))], target),
-          );
-          this.#afterItemScript(owner, timer, outcome, target, "timer");
-        }
+        const fired = { owner, store: owner.timers, item: timer };
+        // A one-shot timer whose function failed before stays, disabled.
+        if (!this.#executeItemScript(fired, target, ACTION_SOURCE.TIMER_FIRED, [])) continue;
       } finally {
         timer.executing = false;
       }

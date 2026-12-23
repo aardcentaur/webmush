@@ -370,8 +370,26 @@ function alphaValue(name: string, value: string): string {
   return name === "send" ? value : value.replace(/[\r\n]/g, "");
 }
 
-function list(names: readonly string[]): WorldReturn {
-  return listOrNil(names);
+/** An option's value as a script reads it, nil when there is no such option. */
+function itemOption(
+  item: { readonly fields: object } | undefined,
+  numeric: readonly NumericSpec[],
+  alpha: readonly string[],
+  option: string,
+): WorldReturn {
+  if (item === undefined) return null;
+  const fields = item.fields as Record<string, unknown>;
+  const spec = findNumeric(numeric, option);
+  if (spec !== undefined) return numericValue(fields, spec.name);
+  const name = findAlpha(alpha, option);
+  return name === undefined ? null : lstr(String(fields[name] ?? ""));
+}
+
+/** A wildcard of the item's last match by name or number, nil when there is no such item. */
+function itemWildcard(item: Matchable | undefined, wildcard: string): WorldReturn {
+  if (item === undefined || wildcard === "") return null;
+  const m = patternMatch(item);
+  return lstr(m === null ? "" : wildcardByName(m, wildcard));
 }
 
 // ------------------------------------------------------------------ triggers
@@ -566,14 +584,7 @@ function triggerInfo(
 }
 
 function triggerOption(o: OwnerModel, name: string, option: string): WorldReturn {
-  const t = o.triggers.get(key(name));
-  if (t === undefined) return null;
-  const fields = t.fields as unknown as Record<string, unknown>;
-  const spec = findNumeric(TRIGGER_NUMERIC, option);
-  if (spec !== undefined) return numericValue(fields, spec.name);
-  const alpha = findAlpha(TRIGGER_ALPHA, option);
-  if (alpha !== undefined) return lstr(String(fields[alpha] ?? ""));
-  return null;
+  return itemOption(o.triggers.get(key(name)), TRIGGER_NUMERIC, TRIGGER_ALPHA, option);
 }
 
 function setTriggerOption(
@@ -622,10 +633,7 @@ function setTriggerOption(
 }
 
 function triggerWildcard(o: OwnerModel, name: string, wildcard: string): WorldReturn {
-  const t = o.triggers.get(key(name));
-  if (t === undefined || wildcard === "") return null;
-  const m = patternMatch(t);
-  return lstr(m === null ? "" : wildcardByName(m, wildcard));
+  return itemWildcard(o.triggers.get(key(name)), wildcard);
 }
 
 // ------------------------------------------------------------------ aliases
@@ -781,14 +789,7 @@ function aliasInfo(
 }
 
 function aliasOption(o: OwnerModel, name: string, option: string): WorldReturn {
-  const a = o.aliases.get(key(name));
-  if (a === undefined) return null;
-  const fields = a.fields as unknown as Record<string, unknown>;
-  const spec = findNumeric(ALIAS_NUMERIC, option);
-  if (spec !== undefined) return numericValue(fields, spec.name);
-  const alpha = findAlpha(ALIAS_ALPHA, option);
-  if (alpha !== undefined) return lstr(String(fields[alpha] ?? ""));
-  return null;
+  return itemOption(o.aliases.get(key(name)), ALIAS_NUMERIC, ALIAS_ALPHA, option);
 }
 
 function setAliasOption(
@@ -832,10 +833,7 @@ function setAliasOption(
 }
 
 function aliasWildcard(o: OwnerModel, name: string, wildcard: string): WorldReturn {
-  const a = o.aliases.get(key(name));
-  if (a === undefined || wildcard === "") return null;
-  const m = patternMatch(a);
-  return lstr(m === null ? "" : wildcardByName(m, wildcard));
+  return itemWildcard(o.aliases.get(key(name)), wildcard);
 }
 
 // ------------------------------------------------------------------ timers
@@ -991,23 +989,16 @@ function timerOption(o: OwnerModel, name: string, option: string): WorldReturn {
   const t = o.timers.get(key(name));
   if (t === undefined) return null;
   const f = t.fields;
-  const fields = f as unknown as Record<string, unknown>;
-  const spec = findNumeric(TIMER_NUMERIC, option);
-  if (spec !== undefined) {
-    switch (spec.name) {
-      case "hour":
-        return f.at_time ? f.at_hour : f.every_hour;
-      case "minute":
-        return f.at_time ? f.at_minute : f.every_minute;
-      case "second":
-        return f.at_time ? f.at_second : f.every_second;
-      default:
-        return numericValue(fields, spec.name);
-    }
+  switch (key(option)) {
+    case "hour":
+      return f.at_time ? f.at_hour : f.every_hour;
+    case "minute":
+      return f.at_time ? f.at_minute : f.every_minute;
+    case "second":
+      return f.at_time ? f.at_second : f.every_second;
+    default:
+      return itemOption(t, TIMER_NUMERIC, TIMER_ALPHA, option);
   }
-  const alpha = findAlpha(TIMER_ALPHA, option);
-  if (alpha !== undefined) return lstr(String(fields[alpha] ?? ""));
-  return null;
 }
 
 /** Where a timer option is stored: the table's `hour`, `minute`, `second` are the "at" fields. */
@@ -1097,7 +1088,11 @@ function doAfterSpecial(c: WorldContext, seconds: number, send: string, sendTo: 
 interface Grouped {
   readonly internalName: ByteString;
   readonly executing: boolean;
-  readonly fields: { readonly group: ByteString; readonly enabled: boolean };
+  readonly fields: {
+    readonly group: ByteString;
+    readonly enabled: boolean;
+    readonly temporary: boolean;
+  };
 }
 
 interface GroupStore<T extends Grouped> {
@@ -1116,25 +1111,22 @@ function enableGroup<T extends Grouped>(store: GroupStore<T>, group: string, on:
   return n;
 }
 
-function deleteGroup<T extends Grouped>(store: GroupStore<T>, group: string): number {
-  if (group === "") return 0;
+/** Deletes the items `pick` chooses, except any that is executing. Returns how many went. */
+function deleteWhere<T extends Grouped>(store: GroupStore<T>, pick: (item: T) => boolean): number {
   const names = store
     .ordered()
-    .filter((i) => i.fields.group === group && !i.executing)
+    .filter((i) => pick(i) && !i.executing)
     .map((i) => i.internalName);
   for (const n of names) store.delete(n);
   return names.length;
 }
 
-function deleteTemporary<
-  T extends { internalName: ByteString; executing: boolean; fields: { temporary: boolean } },
->(store: { ordered(): readonly T[]; delete(n: ByteString): number }): number {
-  const names = store
-    .ordered()
-    .filter((i) => i.fields.temporary && !i.executing)
-    .map((i) => i.internalName);
-  for (const n of names) store.delete(n);
-  return names.length;
+function deleteGroup<T extends Grouped>(store: GroupStore<T>, group: string): number {
+  return group === "" ? 0 : deleteWhere(store, (i) => i.fields.group === group);
+}
+
+function deleteTemporary<T extends Grouped>(store: GroupStore<T>): number {
+  return deleteWhere(store, (i) => i.fields.temporary);
 }
 
 /** `EnableTrigger`, `EnableAlias`, `EnableTimer`. */
@@ -1238,7 +1230,7 @@ export const ITEM_FUNCTIONS: Registry = {
     ({ s, o }, c, a) => triggerInfo(c, s, o, str(a[0]), toShort(num(a[1]))),
     null,
   ),
-  "world.GetTriggerList": forMine(({ o }) => list(o.triggers.names()), null),
+  "world.GetTriggerList": forMine(({ o }) => listOrNil(o.triggers.names()), null),
   "world.GetTriggerOption": forMine(({ o }, _c, a) => triggerOption(o, str(a[0]), str(a[1])), null),
   "world.SetTriggerOption": forMine(
     ({ s, o }, c, a) =>
@@ -1281,7 +1273,7 @@ export const ITEM_FUNCTIONS: Registry = {
     ({ s, o }, c, a) => aliasInfo(c, s, o, str(a[0]), toShort(num(a[1]))),
     null,
   ),
-  "world.GetAliasList": forMine(({ o }) => list(o.aliases.names()), null),
+  "world.GetAliasList": forMine(({ o }) => listOrNil(o.aliases.names()), null),
   "world.GetAliasOption": forMine(({ o }, _c, a) => aliasOption(o, str(a[0]), str(a[1])), null),
   "world.SetAliasOption": forMine(
     ({ s, o }, c, a) => withOptionValue(c, a, (v) => setAliasOption(s, o, str(a[0]), str(a[1]), v)),
@@ -1325,7 +1317,7 @@ export const ITEM_FUNCTIONS: Registry = {
     ({ s, o }, c, a) => timerInfo(c, s, o, str(a[0]), toShort(num(a[1]))),
     null,
   ),
-  "world.GetTimerList": forMine(({ o }) => list(o.timers.names()), null),
+  "world.GetTimerList": forMine(({ o }) => listOrNil(o.timers.names()), null),
   "world.GetTimerOption": forMine(({ o }, _c, a) => timerOption(o, str(a[0]), str(a[1])), null),
   "world.SetTimerOption": forMine(
     ({ s, o }, c, a) => withOptionValue(c, a, (v) => setTimerOption(s, o, str(a[0]), str(a[1]), v)),
@@ -1376,18 +1368,18 @@ export const ITEM_FUNCTIONS: Registry = {
   "world.GetPluginTriggerInfo": forPlugin(({ s, o }, c, a) =>
     triggerInfo(c, s, o, str(a[0]), toShort(num(a[1]))),
   ),
-  "world.GetPluginTriggerList": forPlugin(({ o }) => list(o.triggers.names())),
+  "world.GetPluginTriggerList": forPlugin(({ o }) => listOrNil(o.triggers.names())),
   "world.GetPluginTriggerOption": forPlugin(({ o }, _c, a) =>
     triggerOption(o, str(a[0]), str(a[1])),
   ),
   "world.GetPluginAliasInfo": forPlugin(({ s, o }, c, a) =>
     aliasInfo(c, s, o, str(a[0]), toShort(num(a[1]))),
   ),
-  "world.GetPluginAliasList": forPlugin(({ o }) => list(o.aliases.names())),
+  "world.GetPluginAliasList": forPlugin(({ o }) => listOrNil(o.aliases.names())),
   "world.GetPluginAliasOption": forPlugin(({ o }, _c, a) => aliasOption(o, str(a[0]), str(a[1]))),
   "world.GetPluginTimerInfo": forPlugin(({ s, o }, c, a) =>
     timerInfo(c, s, o, str(a[0]), toShort(num(a[1]))),
   ),
-  "world.GetPluginTimerList": forPlugin(({ o }) => list(o.timers.names())),
+  "world.GetPluginTimerList": forPlugin(({ o }) => listOrNil(o.timers.names())),
   "world.GetPluginTimerOption": forPlugin(({ o }, _c, a) => timerOption(o, str(a[0]), str(a[1]))),
 };

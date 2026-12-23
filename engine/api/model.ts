@@ -212,8 +212,6 @@ export interface Timer extends ItemRuntime {
   readonly fireTime: number;
   /** When it was last reset or fired (MUSHclient's `tWhenFired`). */
   readonly whenFired: number;
-  /** Order of creation, for `*timer` names. */
-  readonly createSequence: number;
 }
 
 /** MUSHclient's result codes, as numbers (`error_code` in scripts). 0 is success. */
