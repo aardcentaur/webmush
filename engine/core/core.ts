@@ -3446,12 +3446,7 @@ export class CoreImpl implements Core {
       this.submit({
         kind: "page",
         run: () => {
-          while (this.#queued.length > 0) {
-            const next = this.#queued.shift();
-            if (next === undefined) break;
-            this.#doSendMsg(next.text, next.echo, next.log, next.secret);
-            if (next.queued) break;
-          }
+          this.#sendQueued(false);
           if (this.#queued.length > 0) this.#armQueue();
         },
       });
@@ -3461,10 +3456,7 @@ export class CoreImpl implements Core {
   /**
    * `ChangeTimerRate`, when the speedwalk delay changes: the queue's timer
    * starts again at the new rate (kept within 0 to 30000 ms); at 0 every
-   * queued command is sent at once. Those are echoed only if they were also
-   * to be logged, because MUSHclient tests the queue's echo letters here
-   * without the case-folding its timer uses, and the lower-case letters are
-   * the ones that are not logged.
+   * queued command is sent at once.
    */
   #changeQueueRate(): void {
     this.#queueTimer?.cancel();
@@ -3474,10 +3466,16 @@ export class CoreImpl implements Core {
       if (this.#queued.length > 0) this.#armQueue();
       return;
     }
+    this.#sendQueued(true);
+  }
+
+  /** Sends what is in the queue, all of it or up to and including one queued entry. */
+  #sendQueued(all: boolean): void {
     while (this.#queued.length > 0) {
       const next = this.#queued.shift();
       if (next === undefined) break;
-      this.#doSendMsg(next.text, next.echo && next.log, next.log, next.secret);
+      this.#doSendMsg(next.text, next.echo, next.log, next.secret);
+      if (next.queued && !all) break;
     }
   }
 

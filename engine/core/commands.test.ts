@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { bufferTexts, harness, str } from "./testing.test.ts";
+import { bufferTexts, type Harness, harness, str } from "./testing.test.ts";
 
 function mudSent(trace: readonly string[]): string[] {
   return trace.filter((t) => t.startsWith("mud ")).map((t) => JSON.parse(t.slice(4)) as string);
@@ -466,13 +466,8 @@ test("changing the speedwalk delay restarts the queue's timer; at 0 everything q
   assert.deepEqual(mudSent(h.take()), []);
   h.loop.advance(1000, 10);
   assert.deepEqual(mudSent(h.take()), ["b\r\n"]);
-  // At 0 the rest is sent now. MUSHclient tests the queue's echo letters
-  // here without folding case, so a command queued with echo but without
-  // logging is not echoed.
-  const before = bufferTexts(h.core).length;
-  const trace = run(() => h.core.setSpeedWalkDelay(0));
-  assert.deepEqual(mudSent(trace), ["c\r\n"]);
-  assert.equal(bufferTexts(h.core).length, before, "not echoed");
+  // At 0 the rest is sent now.
+  assert.deepEqual(mudSent(run(() => h.core.setSpeedWalkDelay(0))), ["c\r\n"]);
   // A negative delay still queues, and no timer ever sends it.
   run(() => {
     h.core.setSpeedWalkDelay(-1);
@@ -482,6 +477,39 @@ test("changing the speedwalk delay restarts the queue's timer; at 0 everything q
   assert.deepEqual(mudSent(h.take()), []);
   assert.deepEqual(h.core.facts.queue, ["d"]);
 });
+
+for (const [how, send] of [
+  ["the queue's timer", (h: Harness) => h.loop.advance(4000, 10)],
+  ["a speedwalk delay of 0", (h: Harness) => h.core.setSpeedWalkDelay(0)],
+] as const) {
+  test(`queued commands sent by ${how} are echoed and logged only as asked`, () => {
+    const h = harness({
+      world(core) {
+        core.model.options.setNumber("speed_walk_delay", 1000);
+        core.model.options.setNumber("log_input", 1);
+      },
+    });
+    h.core.sendSpecial("both", true, true, true, false);
+    h.core.sendSpecial("echo only", true, true, false, false);
+    h.core.sendSpecial("log only", false, true, true, false);
+    h.core.sendSpecial("neither", false, true, false, false);
+    const before = bufferTexts(h.core).length;
+    h.take();
+    send(h);
+    const trace = h.take();
+    assert.deepEqual(mudSent(trace), ["both\r\n", "echo only\r\n", "log only\r\n", "neither\r\n"]);
+    assert.deepEqual(
+      trace.filter((t) => t.startsWith("log ")),
+      ["log both", "log log only"],
+    );
+    assert.deepEqual(
+      bufferTexts(h.core)
+        .slice(before - 1)
+        .filter((t) => t !== ""),
+      ["both", "echo only"],
+    );
+  });
+}
 
 test("SetOption of the speedwalk delay changes the queue's rate too", () => {
   const h = harness({
