@@ -48,7 +48,7 @@ import { SELFTEST_MODULES } from "./worker-selftest.ts";
 import { PRODUCTION_MODULES } from "./modules/index.ts";
 import type { ReplacementModules } from "./script/preload.ts";
 import { tinyFixedFon } from "./miniwin/fon-build.test.ts";
-import { buildTtf } from "./ttf-build.test.ts";
+import { buildTtf } from "./miniwin/ttf-build.test.ts";
 import { encodeBmp } from "./miniwin/images.ts";
 
 const V = PROTOCOL_VERSION;

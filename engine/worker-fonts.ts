@@ -93,7 +93,7 @@ export function facesOf(data: Uint8Array): FontFace[] {
 
 /**
  * Each face's family in a font file and whether it is fixed pitch: a
- * TrueType or OpenType face whose `post` table says so or whose PANOSE
+ * TrueType or OpenType face that is fixed pitch by `FontFile.isFixedPitch` or whose PANOSE
  * proportion is monospaced (as the engine's own text metrics read it), a
  * bitmap face whose pitch bit is clear (bit 0 set means variable pitch, as
  * in Windows' TEXTMETRIC). Empty for a file that is not a font this engine

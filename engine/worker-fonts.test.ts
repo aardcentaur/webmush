@@ -13,7 +13,7 @@ import { buildFnt, buildFon, tinyFixedFon } from "./miniwin/fon-build.test.ts";
 import { createOutputFontRegistry, type ScriptOutputFont } from "./script/functions/output-font.ts";
 import { bytes, text } from "./script/bytes.ts";
 import { startStorage } from "./storage/start.ts";
-import { buildTtf } from "./ttf-build.test.ts";
+import { buildTtf } from "./miniwin/ttf-build.test.ts";
 import {
   facesOf,
   findFontFile,
@@ -63,6 +63,31 @@ test("a font file's own family name and style are read from its tables", () => {
     bitmap.length > 0 && bitmap.every((f) => f.kind === "bitmap" && f.family === "Tiny Fixed"),
   );
   assert.deepEqual(facesOf(bytes("not a font at all")), []);
+});
+
+test("a font file with only Macintosh names is listed and found by its family", () => {
+  const roman = (id: number, s: string) => ({
+    platform: 1,
+    encoding: 0,
+    language: 0,
+    id,
+    bytes: [...bytes(s)],
+  });
+  const file = source(
+    "C:\\Windows\\Fonts\\m.ttf",
+    buildTtf({
+      family: "unused",
+      names: [roman(1, "Mac Mono"), roman(2, "Regular")],
+      cmap: [0, 3],
+      os2: false,
+      postFixed: false,
+    }),
+  );
+  assert.deepEqual(facesOf(file.read()!), [
+    { family: "Mac Mono", bold: false, italic: false, kind: "truetype" },
+  ]);
+  assert.deepEqual(fontFamilies([file]), [{ name: "Mac Mono", fixedPitch: true }]);
+  assert.equal(findFontFile([file], "mac mono", false, false)?.kind, "file");
 });
 
 test("names match as Windows matches a face name: case ignored, the file's name not used", () => {

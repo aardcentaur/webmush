@@ -72,10 +72,14 @@ export class FontFile {
     readonly strikeoutSize: number;
     readonly strikeoutPosition: number;
   };
+  /** The post table says fixed pitch. For a file with no OS/2 table or no
+   * Windows character map, also true when its printable ASCII characters all
+   * have the same width. */
   readonly isFixedPitch: boolean;
   readonly underlinePosition: number;
   readonly underlineThickness: number;
-  /** Unicode code point to glyph index (Windows cmap, platform 3). */
+  /** Unicode code point to glyph index, from the Windows cmap (platform 3).
+   * A file without a readable one gives its Unicode cmap (platform 0). */
   readonly cmap: Map<number, number>;
   /** The cmap is a symbol one (3, 0): code points are looked up at 0xF000 + c. */
   readonly cmapSymbol: boolean;
@@ -130,30 +134,34 @@ export class FontFile {
     for (let g = 0; g < this.numGlyphs; g++) {
       this.advances[g] = d.getUint16(hm + Math.min(g, this.hhea.numberOfHMetrics - 1) * 4);
     }
-    const os2 = T("OS/2");
-    this.os2 = {
-      xAvgCharWidth: d.getInt16(os2 + 2),
-      usWeightClass: d.getUint16(os2 + 4),
-      fsSelection: d.getUint16(os2 + 62),
-      familyClass: d.getInt16(os2 + 30),
-      panose: bytes.slice(os2 + 32, os2 + 42),
-      usFirstCharIndex: d.getUint16(os2 + 64),
-      usLastCharIndex: d.getUint16(os2 + 66),
-      winAscent: d.getUint16(os2 + 74),
-      winDescent: d.getUint16(os2 + 76),
-      strikeoutSize: d.getInt16(os2 + 26),
-      strikeoutPosition: d.getInt16(os2 + 28),
-    };
     const post = this.#tables.get("post");
-    this.isFixedPitch = post ? d.getUint32(post.off + 12) !== 0 : false;
     this.underlinePosition = post ? d.getInt16(post.off + 8) : 0;
     this.underlineThickness = post ? d.getInt16(post.off + 10) : 0;
-    const names = this.#names();
-    this.family = names.get(1) ?? "";
-    this.subfamily = names.get(2) ?? "";
-    const [cmap, symbol] = this.#cmap();
+    this.family = this.#name(1);
+    this.subfamily = this.#name(2);
+    const [cmap, symbol, windowsMap] = this.#cmap();
     this.cmap = cmap;
     this.cmapSymbol = symbol;
+    const os2 = this.#tables.get("OS/2")?.off;
+    this.os2 =
+      os2 === undefined
+        ? this.#os2FromOtherTables()
+        : {
+            xAvgCharWidth: d.getInt16(os2 + 2),
+            usWeightClass: d.getUint16(os2 + 4),
+            fsSelection: d.getUint16(os2 + 62),
+            familyClass: d.getInt16(os2 + 30),
+            panose: bytes.slice(os2 + 32, os2 + 42),
+            usFirstCharIndex: d.getUint16(os2 + 64),
+            usLastCharIndex: d.getUint16(os2 + 66),
+            winAscent: d.getUint16(os2 + 74),
+            winDescent: d.getUint16(os2 + 76),
+            strikeoutSize: d.getInt16(os2 + 26),
+            strikeoutPosition: d.getInt16(os2 + 28),
+          };
+    this.isFixedPitch =
+      (post !== undefined && d.getUint32(post.off + 12) !== 0) ||
+      ((os2 === undefined || !windowsMap) && this.#asciiIsOneWidth());
     this.hdmx = new Map();
     const hd = this.#tables.get("hdmx");
     if (hd) {
@@ -177,48 +185,122 @@ export class FontFile {
     return (this.os2.fsSelection & 0x01) !== 0;
   }
 
-  #names(): Map<number, string> {
-    const out = new Map<number, string>();
+  /**
+   * The OS/2 values of a file that has no OS/2 table. The ascent and descent
+   * are the hhea table's, and the weight and style come from macStyle. The
+   * average width is that of every glyph wider than zero, as OS/2 version 3
+   * defines it. The first and last characters are those of the character map.
+   * The strikeout bar is a twentieth of the em thick and a quarter of the em
+   * above the baseline. The family class and PANOSE are zero.
+   */
+  #os2FromOtherTables(): FontFile["os2"] {
+    const bold = (this.macStyle & 1) !== 0,
+      italic = (this.macStyle & 2) !== 0;
+    const wide = this.advances.filter((a) => a > 0);
+    let first = 0xffff,
+      last = 0;
+    for (const cp of this.cmap.keys()) {
+      first = Math.min(first, cp);
+      last = Math.max(last, Math.min(cp, 0xffff));
+    }
+    return {
+      xAvgCharWidth: Math.round(wide.reduce((sum, a) => sum + a, 0) / Math.max(1, wide.length)),
+      usWeightClass: bold ? 700 : 400,
+      fsSelection: (italic ? 0x01 : 0) | (bold ? 0x20 : 0) | (bold || italic ? 0 : 0x40),
+      familyClass: 0,
+      panose: new Uint8Array(10),
+      usFirstCharIndex: this.cmap.size ? first : 0,
+      usLastCharIndex: last,
+      winAscent: Math.max(0, this.hhea.ascender),
+      winDescent: Math.max(0, -this.hhea.descender),
+      strikeoutSize: Math.round(this.unitsPerEm / 20),
+      strikeoutPosition: Math.round(this.unitsPerEm / 4),
+    };
+  }
+
+  /** Whether the font maps every printable ASCII character, all to glyphs of one width. */
+  #asciiIsOneWidth(): boolean {
+    const width = this.advances[this.glyphFor(0x20)];
+    for (let c = 0x20; c <= 0x7e; c++) {
+      const g = this.glyphFor(c);
+      if (g === 0 || this.advances[g] !== width) return false;
+    }
+    return true;
+  }
+
+  /**
+   * A name of the name table, "" when the file has none. A Windows record
+   * (platform 3) is preferred, then a Unicode one (platform 0), then a
+   * Macintosh Roman one (platform 1, encoding 0). English is preferred among
+   * the Windows records and among the Macintosh ones.
+   */
+  #name(id: number): string {
     const e = this.#tables.get("name");
-    if (!e) return out;
+    if (!e) return "";
     const d = this.#d,
       n = e.off,
       count = d.getUint16(n + 2),
       strOff = n + d.getUint16(n + 4);
+    let best = 0,
+      at = 0,
+      len = 0;
     for (let i = 0; i < count; i++) {
       const r = n + 6 + i * 12;
+      if (d.getUint16(r + 6) !== id) continue;
       const pid = d.getUint16(r),
         eid = d.getUint16(r + 2),
-        lid = d.getUint16(r + 4),
-        nid = d.getUint16(r + 6);
-      const len = d.getUint16(r + 8),
-        off = d.getUint16(r + 10);
-      if (pid !== 3 || (eid !== 1 && eid !== 0) || (lid !== 0x409 && out.has(nid))) continue;
-      let s = "";
-      for (let k = 0; k + 1 < len; k += 2) s += String.fromCharCode(d.getUint16(strOff + off + k));
-      if (lid === 0x409 || !out.has(nid)) out.set(nid, s);
+        lid = d.getUint16(r + 4);
+      let rank = 0;
+      if (pid === 3 && (eid === 1 || eid === 0)) rank = lid === 0x409 ? 5 : 4;
+      else if (pid === 0) rank = 3;
+      else if (pid === 1 && eid === 0) rank = lid === 0 ? 2 : 1;
+      // The last English Windows record is taken, and the first of any other rank.
+      if (rank <= best && rank !== 5) continue;
+      best = rank;
+      len = d.getUint16(r + 8);
+      at = strOff + d.getUint16(r + 10);
     }
-    return out;
+    if (best <= 2) return new TextDecoder("macintosh").decode(this.bytes.subarray(at, at + len));
+    let s = "";
+    for (let k = 0; k + 1 < len; k += 2) s += String.fromCharCode(d.getUint16(at + k));
+    return s;
   }
 
-  #cmap(): [Map<number, number>, boolean] {
+  /** The character map, whether it is a symbol one, and whether it is a Windows one. */
+  #cmap(): [Map<number, number>, boolean, boolean] {
     const map = new Map<number, number>();
     const e = this.#tables.get("cmap");
-    if (!e) return [map, false];
+    if (!e) return [map, false, false];
     const d = this.#d,
       c = e.off,
       n = d.getUint16(c + 2);
-    const find = (pid: number, eid: number, fmt: number): number | null => {
+    // A null encoding takes any.
+    const find = (pid: number, eid: number | null, fmt: number): number | null => {
       for (let i = 0; i < n; i++) {
         const r = c + 4 + i * 8;
         const sub = c + d.getUint32(r + 4);
-        if (d.getUint16(r) === pid && d.getUint16(r + 2) === eid && d.getUint16(sub) === fmt) {
+        if (
+          d.getUint16(r) === pid &&
+          (eid === null || d.getUint16(r + 2) === eid) &&
+          d.getUint16(sub) === fmt
+        ) {
           return sub;
         }
       }
       return null;
     };
-    const f12 = find(3, 10, 12);
+    let f12 = find(3, 10, 12);
+    let symbol = false;
+    let sub = find(3, 1, 4);
+    if (sub === null) {
+      sub = find(3, 0, 4);
+      symbol = sub !== null;
+    }
+    const windows = f12 !== null || sub !== null;
+    if (!windows) {
+      f12 = find(0, null, 12);
+      sub = find(0, null, 4);
+    }
     if (f12 !== null) {
       const groups = d.getUint32(f12 + 12);
       for (let i = 0; i < groups; i++) {
@@ -227,12 +309,6 @@ export class FontFile {
           g = d.getUint32(f12 + 24 + i * 12);
         for (let cp = s; cp <= en; cp++) if (g + cp - s) map.set(cp, g + cp - s);
       }
-    }
-    let symbol = false;
-    let sub = find(3, 1, 4);
-    if (sub === null) {
-      sub = find(3, 0, 4);
-      symbol = sub !== null;
     }
     if (sub !== null) {
       const segX2 = d.getUint16(sub + 6);
@@ -257,7 +333,7 @@ export class FontFile {
         }
       }
     }
-    return [map, symbol];
+    return [map, symbol, windows];
   }
 
   #vdmx(): Map<number, VdmxEntry> | null {

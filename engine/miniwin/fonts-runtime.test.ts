@@ -3,15 +3,21 @@
 
 // Fonts at run time: the shipped fonts read from a store, the substitution
 // defaults taken from their roles, and the glyph source chosen for the
-// scope. The store here holds this machine's font files; a test whose fonts
-// are absent is skipped, naming them.
+// scope. The store here holds this machine's font files or invented ones; a
+// test whose fonts are absent is skipped, naming them.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Miniwindows } from "./engine.ts";
-import { glyphSourceFor, loadShippedFonts } from "./fonts-runtime.ts";
+import { E, Miniwindows } from "./engine.ts";
+import {
+  fontFolderStore,
+  glyphSourceFor,
+  loadLocalFonts,
+  loadShippedFonts,
+} from "./fonts-runtime.ts";
 import { OutlineGlyphSource } from "./glyphs.ts";
 import { fontFilesOf, fs } from "./node-support.test.ts";
+import { buildTtf } from "./ttf-build.test.ts";
 
 /** A store holding the machine's files of these families, under their paths. */
 function storeOf(families: Record<string, "proportional" | "fixed">) {
@@ -49,6 +55,25 @@ test("unreadable and non-font files are left out", () => {
     read: (p) => (p === "a" ? null : Uint8Array.from([1, 2, 3])),
   });
   assert.deepEqual(families, []);
+});
+
+test("a font file that names no family is not loaded", () => {
+  const nameless = buildTtf({ family: "unused", names: [] });
+  const files = { list: () => ["C:\\n.ttf"], read: () => nameless };
+  const m = new Miniwindows({ files: { ...files, write: () => 0 } });
+  const before = m.fontFamilies();
+  assert.deepEqual(
+    loadShippedFonts(
+      m,
+      fontFolderStore("C:\\", () => ["n.ttf"], files.read),
+    ),
+    [],
+  );
+  const failed: string[] = [];
+  loadLocalFonts(m, files, (path) => failed.push(path));
+  assert.deepEqual(failed, ["C:\\n.ttf"]);
+  assert.equal(m.AddFont("C:\\n.ttf"), E.eFileNotFound);
+  assert.deepEqual(m.fontFamilies(), before);
 });
 
 const verdana = fontFilesOf("Verdana"),

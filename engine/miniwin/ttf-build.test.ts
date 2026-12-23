@@ -17,6 +17,32 @@ export interface TtfSpec {
   readonly style?: string;
   /** Each glyph's advance in font units (1000 to the em). Default 1000. */
   readonly advance?: number;
+  /** The space's advance, when it differs from the other glyphs'. */
+  readonly spaceAdvance?: number;
+  /** The name table's records, in place of the Windows ones made from the family and style. */
+  readonly names?: readonly NameRecord[];
+  /** The character map's platform and encoding. Default 3 and 1, Windows Unicode. */
+  readonly cmap?: readonly [number, number];
+  /** False leaves the OS/2 table out. */
+  readonly os2?: boolean;
+  /** False has the post table say the font is not fixed pitch. */
+  readonly postFixed?: boolean;
+}
+
+/** One record of a name table, with the string as the file's bytes. */
+export interface NameRecord {
+  readonly platform: number;
+  readonly encoding: number;
+  readonly language: number;
+  readonly id: number;
+  readonly bytes: readonly number[];
+}
+
+/** A string as UTF-16BE bytes. */
+export function utf16be(s: string): number[] {
+  const out = new Out();
+  for (let i = 0; i < s.length; i++) out.u16(s.charCodeAt(i));
+  return out.bytes;
 }
 
 class Out {
@@ -186,7 +212,8 @@ export function buildTtf(spec: TtfSpec): Uint8Array {
     .u16(0x20)
     .u16(0).bytes;
   const hmtx = new Out();
-  for (let g = 0; g < numGlyphs; g++) hmtx.u16(adv).i16(g === 1 ? 100 : 0);
+  for (let g = 0; g < numGlyphs; g++)
+    hmtx.u16(g === 2 ? (spec.spaceAdvance ?? adv) : adv).i16(g === 1 ? 100 : 0);
   // cmap: format 4; the space to glyph 2, 0x21 to 0x7E each to glyph 1, then the end segment.
   const segs = 3;
   const sub = new Out()
@@ -213,7 +240,12 @@ export function buildTtf(spec: TtfSpec): Uint8Array {
   for (let c = 0x21; c <= 0x7e; c++) sub.u16(1);
   sub.bytes[2] = (sub.bytes.length >> 8) & 0xff;
   sub.bytes[3] = sub.bytes.length & 0xff;
-  const cmap = new Out().u16(0).u16(1).u16(3).u16(1).u32(12);
+  const cmap = new Out()
+    .u16(0)
+    .u16(1)
+    .u16(spec.cmap?.[0] ?? 3)
+    .u16(spec.cmap?.[1] ?? 1)
+    .u32(12);
   cmap.bytes.push(...sub.bytes);
   // name: family, subfamily, unique, full and PostScript names, Windows Unicode English.
   const postscript = `${spec.family}-${style}`.replace(/[^A-Za-z0-9-]/g, "");
@@ -224,29 +256,37 @@ export function buildTtf(spec: TtfSpec): Uint8Array {
     [4, style === "Regular" ? spec.family : `${spec.family} ${style}`],
     [6, postscript],
   ];
-  const strings = new Out();
+  const records =
+    spec.names ??
+    names.map(([id, s]) => ({
+      platform: 3,
+      encoding: 1,
+      language: 0x409,
+      id,
+      bytes: utf16be(s),
+    }));
+  const strings: number[] = [];
   const name = new Out()
     .u16(0)
-    .u16(names.length)
-    .u16(6 + names.length * 12);
-  for (const [id, s] of names) {
-    const off = strings.bytes.length;
-    for (let i = 0; i < s.length; i++) strings.u16(s.charCodeAt(i));
+    .u16(records.length)
+    .u16(6 + records.length * 12);
+  for (const r of records) {
     name
-      .u16(3)
-      .u16(1)
-      .u16(0x409)
-      .u16(id)
-      .u16(s.length * 2)
-      .u16(off);
+      .u16(r.platform)
+      .u16(r.encoding)
+      .u16(r.language)
+      .u16(r.id)
+      .u16(r.bytes.length)
+      .u16(strings.length);
+    strings.push(...r.bytes);
   }
-  name.bytes.push(...strings.bytes);
+  name.bytes.push(...strings);
   const post = new Out()
     .u32(0x00030000)
     .u32(0)
     .i16(-100)
     .i16(50)
-    .u32(1)
+    .u32(spec.postFixed === false ? 0 : 1)
     .u32(0)
     .u32(0)
     .u32(0)
@@ -254,7 +294,7 @@ export function buildTtf(spec: TtfSpec): Uint8Array {
 
   const tables: [string, number[]][] = (
     [
-      ["OS/2", os2],
+      ...(spec.os2 === false ? [] : [["OS/2", os2]]),
       ["cmap", cmap.bytes],
       ["glyf", glyf],
       ["head", head],

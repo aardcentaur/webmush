@@ -14,7 +14,7 @@ import type { NotepadMessage } from "../protocol/notepads.ts";
 import type { MiniwinScripts } from "./api/miniwin.ts";
 import type { WorldArg } from "./api/world.ts";
 import { MiniwinSession } from "./miniwin/session.ts";
-import { buildTtf } from "./ttf-build.test.ts";
+import { buildTtf } from "./miniwin/ttf-build.test.ts";
 import { NotepadStore } from "./worker-notepads.ts";
 import { createNotepadRegistry } from "./script/functions/notepads.ts";
 import { createUtilsPageRegistry, DEFAULT_MENU_FONT_SIZE } from "./script/functions/utils-page.ts";
