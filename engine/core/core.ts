@@ -270,16 +270,18 @@ interface QueuedCommand {
   readonly secret: boolean;
 }
 
-/** A trigger whose script runs after matching, with where it was found. */
+/** A trigger's script that runs after the line is omitted, with the owner it was found in. */
 interface PendingScript {
-  readonly owner: OwnerId;
+  readonly owner: OwnerImpl;
   readonly text: ByteString;
-  readonly source: ScriptSource;
+  readonly chunkName: ByteString;
+  readonly target: DeathTarget;
 }
 
-interface OneShot {
-  readonly owner: OwnerId;
-  readonly internalName: ByteString;
+/** A one-shot trigger or alias that matched, with the owner it was found in. */
+interface OneShot<T extends TriggerItem | AliasItem> {
+  readonly owner: OwnerImpl;
+  readonly item: T;
 }
 
 /** What to disable after the module died. */
@@ -287,6 +289,10 @@ interface DeathTarget {
   readonly owner: OwnerId;
   readonly type: "trigger" | "alias" | "timer" | "callback" | "script";
   readonly name: ByteString;
+  /** What error text and the page's notices call it, when that is not `name`. */
+  readonly description?: ByteString;
+  /** The line a trigger matched, for its error text. */
+  readonly line?: ByteString;
 }
 
 /** A data task in progress: the bytes from the wire and how far the decoder has had them. */
@@ -1907,7 +1913,7 @@ export class CoreImpl implements Core {
     this.#lineOmitted = false;
     const triggered: { item: TriggerItem; owner: OwnerId }[] = [];
     const deferred: PendingScript[] = [];
-    const oneShots: OneShot[] = [];
+    const oneShots: OneShot<TriggerItem>[] = [];
     let extraOutput = "";
 
     if (this.#dead === null) {
@@ -1991,12 +1997,13 @@ export class CoreImpl implements Core {
 
     this.#inSendToScript = false;
     for (const d of deferred) {
+      if (!this.#loaded(d.owner)) continue;
       const savedDepth = this.#executionDepth;
       this.#executionDepth = 0;
-      this.#current = d.owner;
-      this.#deps.scripts.setGlobal(d.owner, "TriggerStyleRuns", this.#stylesTable(styled));
+      this.#current = d.owner.id;
+      this.#deps.scripts.setGlobal(d.owner.id, "TriggerStyleRuns", this.#stylesTable(styled));
       this.withActionSource(ACTION_SOURCE.TRIGGER_FIRED, () =>
-        this.#runChunk(d.owner, d.text, d.source),
+        this.#runChunk(d.owner.id, d.text, d.chunkName, d.target),
       );
       this.#executionDepth = savedDepth;
     }
@@ -2009,14 +2016,19 @@ export class CoreImpl implements Core {
     }
     this.#inSendToScript = true;
 
-    for (const one of oneShots) {
-      const owner = this.#model.owner(one.owner);
-      const item = owner?.triggers.get(one.internalName);
-      if (owner === undefined || item === undefined || item.executing) continue;
-      owner.triggers.remove(one.internalName);
+    for (const { owner, item } of oneShots) {
+      if (!this.#loaded(owner) || item.executing) continue;
+      // A script may have replaced the item with another of the same name.
+      if (owner.triggers.get(item.internalName) !== item) continue;
+      owner.triggers.remove(item.internalName);
     }
     this.#current = savedOwner;
     return this.#lineOmitted;
+  }
+
+  /** Whether an owner is the world, or a plugin that has not been unloaded or reloaded. */
+  #loaded(owner: OwnerImpl): boolean {
+    return !(owner instanceof PluginImpl) || owner.listed;
   }
 
   /** The owner whose store still holds this trigger (world first, then enabled plugins). */
@@ -2144,7 +2156,7 @@ export class CoreImpl implements Core {
     } catch (error) {
       // PCRE lives in the module: if the module died, the task is abandoned.
       if (error instanceof Error && error.name === "VmDeadError") {
-        this.#moduleDied(error.message, { owner: owner.id, type, name: this.#itemLabel(item) });
+        this.#moduleDied(error.message, this.#itemTarget(owner, type, item));
       }
       throw error;
     }
@@ -2159,7 +2171,7 @@ export class CoreImpl implements Core {
       item.executionError = result.code;
       this.#deps.output.notify({
         notice: "regexLimit",
-        source: this.#source({ owner: owner.id, type, name: this.#itemLabel(item) }),
+        source: this.#source(this.#itemTarget(owner, type, item)),
       });
       return null;
     }
@@ -2171,6 +2183,21 @@ export class CoreImpl implements Core {
     readonly internalName: ByteString;
   }): ByteString {
     return item.fields.name !== "" ? item.fields.name : item.internalName;
+  }
+
+  /**
+   * The item a script runs for. Error text names a trigger or alias with no
+   * label by its match text, as Fiendish's MUSHclient does.
+   */
+  #itemTarget(
+    owner: OwnerImpl,
+    type: "trigger" | "alias" | "timer",
+    item: TriggerItem | AliasItem | TimerItem,
+  ): DeathTarget & { readonly description: ByteString } {
+    const name = this.#itemLabel(item);
+    const description =
+      item.fields.name === "" && "match" in item.fields ? item.fields.match : name;
+    return { owner: owner.id, type, name, description };
   }
 
   /**
@@ -2211,19 +2238,21 @@ export class CoreImpl implements Core {
           name: null,
           variable: (name) => owner.variables.get(name),
         });
-        if (item.regex !== null) this.#regex.free(item.regex);
-        item.regex = compileItemPattern(
+        const regex = compileItemPattern(
           this.#modelContext,
           expanded,
           item.fields.regexp,
           item.fields.ignore_case,
           item.fields.multi_line,
         );
+        // The old pattern is kept, and the next line tries the variables again.
+        if (regex === null) continue;
+        if (item.regex !== null) this.#regex.free(item.regex);
+        item.regex = regex;
         item.compiledFrom = expanded;
         // A new pattern object, with its own counts.
         item.matchAttempts = 0;
         item.executionError = 0;
-        if (item.regex === null) continue;
       }
       const state = this.#exec(item, owner, "trigger", target, 0);
       if (state === null) continue;
@@ -2316,7 +2345,7 @@ export class CoreImpl implements Core {
       pieces: PhysLine[];
       triggered: { item: TriggerItem; owner: OwnerId }[];
       deferred: PendingScript[];
-      oneShots: OneShot[];
+      oneShots: OneShot<TriggerItem>[];
       noLog: boolean;
       extra: string;
     },
@@ -2329,27 +2358,30 @@ export class CoreImpl implements Core {
       if (item.fields.match_style !== 0 && !item.fields.multi_line) {
         if (!this.#styleConditionsMet(item, this.#styleAt(pass.pieces, found.start))) continue;
       }
-      if (item.fields.sound !== "" && item.fields.sound !== "(No sound)") {
-        if (this.#model.options.on("enable_trigger_sounds")) this.#playSound(item.fields.sound);
-      }
-      if (item.fields.one_shot) {
-        pass.oneShots.push({ owner: owner.id, internalName: item.internalName });
-      }
-      item.matched++;
-      this.#triggersMatched++;
-      this.#triggersMatchedTotal++;
-      const description = `Trigger: ${item.internalName}`;
-      if (item.fields.send_to === SEND_TO.SCRIPT_AFTER_OMIT) {
-        pass.deferred.push({
-          owner: owner.id,
-          text: found.response,
-          source: this.#source({ owner: owner.id, type: "trigger", name: this.#itemLabel(item) }),
-        });
-      } else {
-        const savedDepth = this.#executionDepth;
-        this.#executionDepth = 0;
-        item.executing = true;
-        try {
+      const wasExecuting = item.executing;
+      item.executing = true;
+      try {
+        if (item.fields.sound !== "" && item.fields.sound !== "(No sound)") {
+          if (this.#model.options.on("enable_trigger_sounds")) this.#playSound(item.fields.sound);
+        }
+        if (item.fields.one_shot) {
+          pass.oneShots.push({ owner, item });
+        }
+        item.matched++;
+        this.#triggersMatched++;
+        this.#triggersMatchedTotal++;
+        const target = this.#itemTarget(owner, "trigger", item);
+        const description = `Trigger: ${item.internalName}`;
+        if (item.fields.send_to === SEND_TO.SCRIPT_AFTER_OMIT) {
+          pass.deferred.push({
+            owner,
+            text: found.response,
+            chunkName: description,
+            target,
+          });
+        } else {
+          const savedDepth = this.#executionDepth;
+          this.#executionDepth = 0;
           pass.extra = this.withActionSource(ACTION_SOURCE.TRIGGER_FIRED, () =>
             this.#sendTo(
               item.fields.send_to,
@@ -2357,40 +2389,41 @@ export class CoreImpl implements Core {
               item.fields.omit_from_output,
               item.fields.omit_from_log,
               description,
+              description,
               item.fields.variable,
               pass.extra,
-              { owner: owner.id, type: "trigger", name: this.#itemLabel(item) },
+              target,
             ),
           );
-        } finally {
-          item.executing = false;
+          this.#executionDepth = savedDepth;
         }
-        this.#executionDepth = savedDepth;
-      }
-      if (
-        (item.fields.custom_colour !== 0 || item.fields.new_style !== 0) &&
-        !item.fields.multi_line
-      ) {
-        let start = found.start;
-        let end = found.end;
-        for (;;) {
-          if (end - start <= 0) break;
-          this.#recolour(pass.pieces, item, start, end);
-          this.#recolourStyled(pass.styled, item, start, end);
-          if (!item.fields.regexp || !item.fields.repeat) break;
-          if (end > pass.text.length) break;
-          const again = this.#exec(item, owner, "trigger", pass.text, end);
-          if (again === null) break;
-          item.lastMatch = again;
-          start = again.offsets[0] ?? 0;
-          end = again.offsets[1] ?? 0;
+        if (
+          (item.fields.custom_colour !== 0 || item.fields.new_style !== 0) &&
+          !item.fields.multi_line
+        ) {
+          let start = found.start;
+          let end = found.end;
+          for (;;) {
+            if (end - start <= 0) break;
+            this.#recolour(pass.pieces, item, start, end);
+            this.#recolourStyled(pass.styled, item, start, end);
+            if (!item.fields.regexp || !item.fields.repeat) break;
+            if (end > pass.text.length) break;
+            const again = this.#exec(item, owner, "trigger", pass.text, end);
+            if (again === null) break;
+            item.lastMatch = again;
+            start = again.offsets[0] ?? 0;
+            end = again.offsets[1] ?? 0;
+          }
         }
+        if (item.fields.omit_from_log && !item.fields.multi_line) pass.noLog = true;
+        if (item.fields.omit_from_output && !item.fields.multi_line) this.#lineOmitted = true;
+        if (item.fields.script !== "") pass.triggered.push({ item, owner: owner.id });
+        if (!item.fields.keep_evaluating) break;
+        if (this.#stopEvaluation !== KEEP_EVALUATING) break;
+      } finally {
+        item.executing = wasExecuting;
       }
-      if (item.fields.omit_from_log && !item.fields.multi_line) pass.noLog = true;
-      if (item.fields.omit_from_output && !item.fields.multi_line) this.#lineOmitted = true;
-      if (item.fields.script !== "") pass.triggered.push({ item, owner: owner.id });
-      if (!item.fields.keep_evaluating) break;
-      if (this.#stopEvaluation !== KEEP_EVALUATING) break;
     }
   }
 
@@ -2506,7 +2539,8 @@ export class CoreImpl implements Core {
       this.#warnInactive("Trigger", name);
       return;
     }
-    const target: DeathTarget = { owner: owner.id, type: "trigger", name: this.#itemLabel(item) };
+    const target = { ...this.#itemTarget(owner, "trigger", item), line };
+    const wasExecuting = item.executing;
     item.executing = true;
     let outcome: ScriptOutcome;
     try {
@@ -2524,7 +2558,7 @@ export class CoreImpl implements Core {
         ),
       );
     } finally {
-      item.executing = false;
+      item.executing = wasExecuting;
     }
     this.#afterItemScript(owner, item, outcome, target, "trigger");
   }
@@ -2547,9 +2581,11 @@ export class CoreImpl implements Core {
         return;
       case "stopped":
         if (outcome.disable) {
-          if (kind === "trigger") owner.triggers.update(item.internalName, { enabled: false });
-          else if (kind === "alias") owner.aliases.update(item.internalName, { enabled: false });
-          else owner.timers.update(item.internalName, { enabled: false });
+          const store =
+            kind === "trigger" ? owner.triggers : kind === "alias" ? owner.aliases : owner.timers;
+          // The script may have replaced the item. The new one is left as it is.
+          if (store.get(item.internalName) !== item) return;
+          store.update(item.internalName, { enabled: false });
           this.#deps.output.notify({
             notice: "disabled",
             source: this.#source(target),
@@ -2573,7 +2609,7 @@ export class CoreImpl implements Core {
     const plugin = target.owner === null ? undefined : this.#model.plugin(target.owner);
     return {
       plugin: plugin === undefined ? null : { id: plugin.id, name: bytesValue(plugin.header.name) },
-      item: { type: target.type, name: bytesValue(target.name) },
+      item: { type: target.type, name: bytesValue(target.description ?? target.name) },
     };
   }
 
@@ -2594,25 +2630,12 @@ export class CoreImpl implements Core {
   #runChunk(
     owner: OwnerId,
     text: ByteString,
-    source: ScriptSource,
-    target?: DeathTarget,
+    chunkName: ByteString,
+    target: DeathTarget,
   ): ScriptOutcome {
     if (this.#dead !== null) return { kind: "died", description: "the module is being rebuilt" };
-    const t: DeathTarget = target ?? {
-      owner,
-      type: source.item.type,
-      name: fromBytes(source.item.name),
-    };
-    const chunkName =
-      (source.item.type === "trigger"
-        ? "Trigger: "
-        : source.item.type === "alias"
-          ? "Alias: "
-          : source.item.type === "timer"
-            ? "Timer: "
-            : "") + fromBytes(source.item.name);
     const outcome = this.runAs(owner, () => this.#deps.scripts.run(owner, text, chunkName));
-    this.#report(outcome, t, "");
+    this.#report(outcome, target, "");
     return outcome;
   }
 
@@ -2635,7 +2658,9 @@ export class CoreImpl implements Core {
         const calledBy =
           procedure === ""
             ? "Immediate execution"
-            : `Function/Sub: ${procedure} called by ${target.type}\r\nReason: processing ${target.type} "${target.name}"`;
+            : `Function/Sub: ${procedure} called by ${target.type}\r\n` +
+              `Reason: processing ${target.type} "${target.description ?? target.name}"` +
+              (target.line === undefined ? "" : ` when matching line: "${target.line}"`);
         for (const text of ["Run-time error", raisedBy, calledBy, outcome.message]) {
           this.#colourNote(text, ERROR_FORE, BLACK);
         }
@@ -3163,11 +3188,8 @@ export class CoreImpl implements Core {
         const script = text.slice(prefix.length);
         if (options.on("enable_scripts")) {
           this.#inSendToScript = false;
-          this.#runChunk(
-            null,
-            script,
-            this.#source({ owner: null, type: "script", name: "Command line" }),
-          );
+          const name = "Command line";
+          this.#runChunk(null, script, name, { owner: null, type: "script", name });
           this.#inSendToScript = true;
           return RESULT.OK;
         }
@@ -3251,7 +3273,7 @@ export class CoreImpl implements Core {
       return false;
     }
     const matched: AliasItem[] = [];
-    const oneShots: OneShot[] = [];
+    const oneShots: OneShot<AliasItem>[] = [];
     const echo = { pending: !secret && options.on("display_my_input") };
     if (options.on("enable_aliases")) {
       for (const owner of this.#model.matchingOrder()) {
@@ -3274,11 +3296,11 @@ export class CoreImpl implements Core {
       this.#executeAliasScript(owner, item, input);
       this.#current = null;
     }
-    for (const one of oneShots) {
-      const owner = this.#model.owner(one.owner);
-      const item = owner?.aliases.get(one.internalName);
-      if (owner === undefined || item === undefined || item.executing) continue;
-      owner.aliases.remove(one.internalName);
+    for (const { owner, item } of oneShots) {
+      if (!this.#loaded(owner) || item.executing) continue;
+      // A script may have replaced the item with another of the same name.
+      if (owner.aliases.get(item.internalName) !== item) continue;
+      owner.aliases.remove(item.internalName);
     }
     this.#current = null;
     return false;
@@ -3289,7 +3311,7 @@ export class CoreImpl implements Core {
     owner: OwnerImpl,
     line: ByteString,
     matched: AliasItem[],
-    oneShots: OneShot[],
+    oneShots: OneShot<AliasItem>[],
     echo: { pending: boolean },
     touched: AliasItem[] = [],
   ): boolean {
@@ -3304,73 +3326,75 @@ export class CoreImpl implements Core {
       item.kept = null;
       const state = this.#exec(item, owner, "alias", line, 0);
       if (state === null) continue;
-      item.kept = state;
-      this.#aliasesMatched++;
-      this.#aliasesMatchedTotal++;
-      if (item.fields.one_shot) oneShots.push({ owner: owner.id, internalName: item.internalName });
-      if (item.fields.omit_from_command_history) this.#omitFromHistory = true;
-      item.lastMatch = state;
-      touched.push(item);
-      // A matched alias starts a note line, which ends a waiting prompt.
-      const current = this.#buffer.current;
-      if (current !== undefined && (current.flags & LINE.NOTE_OR_COMMAND) !== LINE.COMMENT) {
-        this.#display("", LINE.COMMENT);
-      }
-      if (echo.pending && item.fields.echo_alias) {
-        const log = options.on("log_input");
-        this.#display(line + "\r\n", LINE.USER_INPUT | (log ? LINE.LOG_LINE : 0));
-        echo.pending = false;
-        if (log) this.#log.command(line);
-      }
-      item.matched++;
-      item.whenMatched = this.#deps.clock.now();
-      let sendText: ByteString;
-      try {
-        sendText = fixSendText(fixupEscapeSequences(item.fields.send), {
-          sendTo: item.fields.send_to,
-          match: state,
-          lowerWildcards: false,
-          expandVariables: item.fields.expand_variables,
-          expandWildcards: true,
-          fixRegexps: false,
-          isRegexp: false,
-          throwErrors: true,
-          name: this.#itemLabel(item),
-          variable: (name) => owner.variables.get(name),
-        });
-      } catch (error) {
-        if (!(error instanceof SendTextError)) throw error;
-        this.#colourNote(error.message, WHITE, RED);
-        return true;
-      }
-      matched.push(item);
-      const toMud = [
-        SEND_TO.WORLD,
-        SEND_TO.COMMAND_QUEUE,
-        SEND_TO.SPEEDWALK,
-        SEND_TO.IMMEDIATE,
-      ] as const;
-      if (sendText !== "" && (toMud as readonly number[]).includes(item.fields.send_to)) {
-        if (!this.#checkConnected()) return true;
-      }
+      const wasExecuting = item.executing;
       item.executing = true;
-      let extra = "";
       try {
-        extra = this.#sendTo(
+        item.kept = state;
+        this.#aliasesMatched++;
+        this.#aliasesMatchedTotal++;
+        if (item.fields.one_shot) oneShots.push({ owner, item });
+        if (item.fields.omit_from_command_history) this.#omitFromHistory = true;
+        item.lastMatch = state;
+        touched.push(item);
+        // A matched alias starts a note line, which ends a waiting prompt.
+        const current = this.#buffer.current;
+        if (current !== undefined && (current.flags & LINE.NOTE_OR_COMMAND) !== LINE.COMMENT) {
+          this.#display("", LINE.COMMENT);
+        }
+        if (echo.pending && item.fields.echo_alias) {
+          const log = options.on("log_input");
+          this.#display(line + "\r\n", LINE.USER_INPUT | (log ? LINE.LOG_LINE : 0));
+          echo.pending = false;
+          if (log) this.#log.command(line);
+        }
+        item.matched++;
+        item.whenMatched = this.#deps.clock.now();
+        let sendText: ByteString;
+        try {
+          sendText = fixSendText(fixupEscapeSequences(item.fields.send), {
+            sendTo: item.fields.send_to,
+            match: state,
+            lowerWildcards: false,
+            expandVariables: item.fields.expand_variables,
+            expandWildcards: true,
+            fixRegexps: false,
+            isRegexp: false,
+            throwErrors: true,
+            name: this.#itemLabel(item),
+            variable: (name) => owner.variables.get(name),
+          });
+        } catch (error) {
+          if (!(error instanceof SendTextError)) throw error;
+          this.#colourNote(error.message, WHITE, RED);
+          return true;
+        }
+        matched.push(item);
+        const toMud = [
+          SEND_TO.WORLD,
+          SEND_TO.COMMAND_QUEUE,
+          SEND_TO.SPEEDWALK,
+          SEND_TO.IMMEDIATE,
+        ] as const;
+        if (sendText !== "" && (toMud as readonly number[]).includes(item.fields.send_to)) {
+          if (!this.#checkConnected()) return true;
+        }
+        const target = this.#itemTarget(owner, "alias", item);
+        const extra = this.#sendTo(
           item.fields.send_to,
           sendText,
           item.fields.omit_from_output,
           item.fields.omit_from_log,
           `Alias: ${item.fields.name}`,
+          `Alias: ${target.description}`,
           item.fields.variable,
           "",
-          { owner: owner.id, type: "alias", name: this.#itemLabel(item) },
+          target,
         );
+        if (extra !== "") this.#display(extra, LINE.COMMENT);
+        if (!item.fields.keep_evaluating) break;
       } finally {
-        item.executing = false;
+        item.executing = wasExecuting;
       }
-      if (extra !== "") this.#display(extra, LINE.COMMENT);
-      if (!item.fields.keep_evaluating) break;
     }
     return false;
   }
@@ -3383,7 +3407,8 @@ export class CoreImpl implements Core {
       this.#warnInactive("Alias", name);
       return;
     }
-    const target: DeathTarget = { owner: owner.id, type: "alias", name: this.#itemLabel(item) };
+    const target = this.#itemTarget(owner, "alias", item);
+    const wasExecuting = item.executing;
     item.executing = true;
     let outcome: ScriptOutcome;
     try {
@@ -3394,7 +3419,7 @@ export class CoreImpl implements Core {
         target,
       );
     } finally {
-      item.executing = false;
+      item.executing = wasExecuting;
     }
     this.#afterItemScript(owner, item, outcome, target, "alias");
   }
@@ -3642,7 +3667,8 @@ export class CoreImpl implements Core {
     text: ByteString,
     omitFromOutput: boolean,
     omitFromLog: boolean,
-    description: ByteString,
+    notepadTitle: ByteString,
+    chunkName: ByteString,
     variable: ByteString,
     extra: ByteString,
     target: DeathTarget,
@@ -3675,13 +3701,13 @@ export class CoreImpl implements Core {
         break;
       }
       case SEND_TO.NOTEPAD:
-        this.#deps.output.notepad("new", description, text + "\r\n");
+        this.#deps.output.notepad("new", notepadTitle, text + "\r\n");
         break;
       case SEND_TO.APPEND_TO_NOTEPAD:
-        this.#deps.output.notepad("append", description, text + "\r\n");
+        this.#deps.output.notepad("append", notepadTitle, text + "\r\n");
         break;
       case SEND_TO.REPLACE_NOTEPAD:
-        this.#deps.output.notepad("replace", description, text + "\r\n");
+        this.#deps.output.notepad("replace", notepadTitle, text + "\r\n");
         break;
       case SEND_TO.OUTPUT:
         return extra + text + (text.endsWith("\r\n") ? "" : "\r\n");
@@ -3715,7 +3741,7 @@ export class CoreImpl implements Core {
       case SEND_TO.SCRIPT:
       case SEND_TO.SCRIPT_AFTER_OMIT:
         if (where === SEND_TO.SCRIPT) this.#inSendToScript = true;
-        this.#runChunk(this.#current, text, this.#source(target), target);
+        this.#runChunk(this.#current, text, chunkName, target);
         break;
       case SEND_TO.IMMEDIATE:
         this.#doSendMsg(text, echo, log);
@@ -3929,77 +3955,74 @@ export class CoreImpl implements Core {
 
   /**
    * `CheckTimerList`: every due timer of one owner, in byte order of their
-   * names; each is rescheduled before it runs (an overdue one from now, so
-   * it fires once); a one-shot is disabled before its action and removed
-   * after its script.
+   * names. A script may delete, replace, disable or reschedule a timer that
+   * is waiting its turn, so each is looked at again before it fires. Each is
+   * rescheduled before it runs (an overdue one from now, so it fires once).
+   * A one-shot is disabled before its action and removed after its script.
    */
   #checkTimerList(owner: OwnerImpl): void {
     const now = this.#deps.clock.now();
-    const due = owner.timers.names().filter((name) => {
-      const t = owner.timers.get(name);
-      if (t === undefined || !t.fields.enabled) return false;
-      if (!t.fields.active_closed && this.#connectPhase !== "connected") return false;
-      return t.fireTime <= now;
-    });
-    for (const name of due) {
-      const timer = owner.timers.get(name);
-      if (timer === undefined) continue;
-      timer.matched++;
-      timer.whenFired = now;
-      this.#timersFired++;
-      this.#timersFiredTotal++;
-      if (timer.fields.at_time) timer.fireTime = addOneDay(timer.fireTime);
-      else {
-        timer.fireTime += spanMs(
-          timer.fields.every_hour,
-          timer.fields.every_minute,
-          timer.fields.every_second,
-        );
-      }
-      if (timer.fireTime <= now) resetTimer(timer, now);
-      if (timer.fields.one_shot) timer.fields = { ...timer.fields, enabled: false };
-      const target: DeathTarget = { owner: owner.id, type: "timer", name: this.#itemLabel(timer) };
+    const ready = (t: TimerItem): boolean =>
+      t.fields.enabled &&
+      !t.executing &&
+      (t.fields.active_closed || this.#connectPhase === "connected") &&
+      t.fireTime <= now;
+    for (const timer of owner.timers.ordered().filter(ready)) {
+      if (!this.#loaded(owner)) return;
+      const name = timer.internalName;
+      if (owner.timers.get(name) !== timer || !ready(timer)) continue;
       timer.executing = true;
-      let extra = "";
       try {
-        extra = this.withActionSource(ACTION_SOURCE.TIMER_FIRED, () =>
+        timer.matched++;
+        timer.whenFired = now;
+        this.#timersFired++;
+        this.#timersFiredTotal++;
+        if (timer.fields.at_time) timer.fireTime = addOneDay(timer.fireTime);
+        else {
+          timer.fireTime += spanMs(
+            timer.fields.every_hour,
+            timer.fields.every_minute,
+            timer.fields.every_second,
+          );
+        }
+        if (timer.fireTime <= now) resetTimer(timer, now);
+        if (timer.fields.one_shot) timer.fields = { ...timer.fields, enabled: false };
+        const target = this.#itemTarget(owner, "timer", timer);
+        const extra = this.withActionSource(ACTION_SOURCE.TIMER_FIRED, () =>
           this.#sendTo(
             timer.fields.send_to,
             timer.fields.send,
             timer.fields.omit_from_output,
             timer.fields.omit_from_log,
             `Timer: ${timer.fields.name}`,
+            `Timer: ${target.description}`,
             timer.fields.variable,
             "",
             target,
           ),
         );
-      } finally {
-        timer.executing = false;
-      }
-      if (extra !== "") this.#display(extra, LINE.COMMENT);
-      if (timer.fields.script !== "") {
-        if (timer.scriptFailed) {
-          // The one-shot timer stays, disabled.
-          this.#warnInactive("Timer", timer.fields.script);
-          continue;
-        }
-        timer.executing = true;
-        let outcome: ScriptOutcome;
-        try {
-          outcome = this.withActionSource(ACTION_SOURCE.TIMER_FIRED, () =>
+        if (extra !== "") this.#display(extra, LINE.COMMENT);
+        // What it sent may have reloaded the plugin.
+        if (!this.#loaded(owner)) return;
+        if (timer.fields.script !== "") {
+          if (timer.scriptFailed) {
+            // The one-shot timer stays, disabled.
+            this.#warnInactive("Timer", timer.fields.script);
+            continue;
+          }
+          const outcome = this.withActionSource(ACTION_SOURCE.TIMER_FIRED, () =>
             this.#call(owner.id, timer.fields.script, [bytesValue(this.#itemLabel(timer))], target),
           );
-        } finally {
-          timer.executing = false;
+          this.#afterItemScript(owner, timer, outcome, target, "timer");
         }
-        this.#afterItemScript(owner, timer, outcome, target, "timer");
+      } finally {
+        timer.executing = false;
       }
       // Looked up again by name: if it went while its script ran, the rest
       // of this owner's due timers wait for the next check.
       const still = owner.timers.get(name);
       if (still === undefined) return;
-      if (still.fields.one_shot) owner.timers.remove(name);
+      if (still === timer && timer.fields.one_shot) owner.timers.remove(name);
     }
   }
 

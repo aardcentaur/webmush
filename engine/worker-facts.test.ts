@@ -340,6 +340,23 @@ test("OnPluginWorldOutputResized: once per change of the output's pixels, after 
   assert.deepEqual(callbacks(r, from), ["cb resized 0 640x400", "cb resized 0 640x300"]);
 });
 
+test("OnPluginWorldOutputResized: not called when the command window is given the height it has", async () => {
+  const r = await opened();
+  await page(r, FULL);
+  const from = r.lines().length;
+  const output = { ...FULL.output, height: 390 };
+  assert.deepEqual(await lua(r, `Note (SetCommandWindowHeight (40))`), ["0"]);
+  assert.deepEqual(callbacks(r, from), []);
+  await page(r, { ...FULL, output });
+  assert.deepEqual(callbacks(r, from), ["cb resized 0 800x390"]);
+  // The same height again leaves the page's sizes as they are.
+  for (let i = 0; i < 3; i++) {
+    assert.deepEqual(await lua(r, `Note (SetCommandWindowHeight (40))`), ["0"]);
+    await page(r, { ...FULL, output: { ...output } });
+  }
+  assert.deepEqual(callbacks(r, from), ["cb resized 0 800x390"]);
+});
+
 test("OnPluginCommandChanged: on each change of the text, never while echo is off", async () => {
   const r = await opened();
   const line = (text: string, start = text.length, end = start): PageToEngine => ({

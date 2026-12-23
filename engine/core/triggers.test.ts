@@ -640,3 +640,34 @@ test("a script function that is missing is noted each time the trigger fires", (
     2,
   );
 });
+
+test("a pattern whose variables make it invalid is tried again on the next line, and the last good pattern is kept", () => {
+  const h = harness({
+    world(core) {
+      core.model.variables.set("who", "orc");
+      core.model.triggers.add({
+        name: "v",
+        match: "^@!who$",
+        regexp: true,
+        expand_variables: true,
+        script: "f",
+      });
+    },
+  });
+  h.scripts.define(null, "f", () => {});
+  const matches = (line: string): number => {
+    h.take();
+    h.mud(`${line}\n`);
+    return calls(h.take()).length;
+  };
+  assert.equal(matches("orc"), 1);
+  h.core.model.variables.set("who", "(");
+  assert.equal(matches("orc"), 0);
+  assert.equal(matches("("), 0);
+  h.core.model.variables.set("who", "elf");
+  assert.equal(matches("elf"), 1);
+  h.core.model.variables.set("who", "(");
+  assert.equal(matches("elf"), 0);
+  h.core.model.triggers.update("v", { expand_variables: false });
+  assert.equal(matches("elf"), 1);
+});

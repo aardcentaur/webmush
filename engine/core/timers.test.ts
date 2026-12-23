@@ -88,7 +88,7 @@ test("EnableTimer does not reschedule: a timer enabled after its time fires at t
   assert.equal(bufferTexts(h.core).filter((t) => t === "late").length, 1);
 });
 
-test("a timer disabled by an earlier timer in the same check still fires", () => {
+test("a timer disabled by an earlier timer in the same check does not fire", () => {
   const h = harness({
     world(core) {
       core.model.timers.add({ name: "a", every_second: 1, script: "a", active_closed: true });
@@ -102,7 +102,8 @@ test("a timer disabled by an earlier timer in the same check still fires", () =>
     h.trace.push("fired b");
   });
   h.loop.advance(1050, 50);
-  assert.deepEqual(fired(h.take()), ["fired b"]);
+  assert.deepEqual(fired(h.take()), []);
+  assert.equal(h.core.model.timers.get("b")?.fields.enabled, false);
 });
 
 test("DoAfter makes a one-shot, temporary, active-when-closed timer for the current owner; bad times refused", () => {

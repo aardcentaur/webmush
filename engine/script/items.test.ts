@@ -619,3 +619,255 @@ test("group functions and temporary items", async () => {
     [0, 3, null, null, null, 0, 0],
   );
 });
+
+/** Two timers due together. The first runs `act` once, the second counts its firings in `fired`. */
+async function twoTimers(act: string, second = "1 + 32") {
+  const w = await testWorld({ connect: true });
+  w.lua(
+    null,
+    `fired = 0
+     function second () fired = fired + 1 end
+     function first () if not done then done = true; ${act} end end
+     AddTimer ("a", 0, 0, 1, "", 1 + 32, "first")
+     AddTimer ("b", 0, 0, 1, "", ${second}, "second")`,
+  );
+  return w;
+}
+
+test("a timer reset, changed or replaced by an earlier timer in the same check waits its own interval", async () => {
+  for (const [act, seconds, left] of [
+    [`ResetTimer ("b")`, 1, 0],
+    [`SetTimerOption ("b", "second", 3)`, 3, 0],
+    [`AddTimer ("b", 0, 0, 2, "", 1 + 32 + 1024, "second")`, 2, 0],
+    [`AddTimer ("b", 0, 0, 2, "", 1 + 4 + 32 + 1024, "second")`, 2, 30017],
+  ] as const) {
+    const w = await twoTimers(act);
+    const state = () => w.lua(null, `return done, fired, IsTimer ("b")`);
+    w.loop.advance(1200, 50);
+    assert.deepEqual(state(), [true, 0, 0], act);
+    w.loop.advance(seconds * 1000 - 250, 50);
+    assert.deepEqual(state(), [true, 0, 0], act);
+    w.loop.advance(400, 50);
+    assert.deepEqual(state(), [true, 1, left], act);
+  }
+});
+
+test("a timer deleted or disabled by an earlier timer in the same check does not fire", async () => {
+  for (const [act, left] of [
+    [`DeleteTimer ("b")`, 30017],
+    [`EnableTimer ("b", false)`, 0],
+  ] as const) {
+    const w = await twoTimers(act);
+    w.loop.advance(3000, 50);
+    assert.deepEqual(w.lua(null, `return done, fired, IsTimer ("b")`), [true, 0, left], act);
+  }
+});
+
+test("a timer not active when closed does not fire after an earlier timer in the same check disconnects", async () => {
+  const closed = await twoTimers("Disconnect ()", "1");
+  closed.loop.advance(1200, 50);
+  assert.deepEqual(closed.lua(null, `return done, fired, IsTimer ("b")`), [true, 0, 0]);
+  const active = await twoTimers("Disconnect ()");
+  active.loop.advance(1200, 50);
+  assert.deepEqual(active.lua(null, `return done, fired`), [true, 1]);
+});
+
+test("a timer whose script replaces it with a one-shot: the new one is kept and fires once", async () => {
+  for (const [flags, script] of [
+    ["1 + 4 + 32", true],
+    ["1 + 32", true],
+    ["1 + 4 + 32", false],
+  ] as const) {
+    const w = await testWorld({ connect: true });
+    w.lua(
+      null,
+      `fired = 0
+       function again ()
+         fired = fired + 1
+         if fired == 1 then AddTimer ("t", 0, 0, 1, "", 1 + 4 + 32 + 1024, "again") end
+       end
+       AddTimer ("t", 0, 0, 1, "${script ? "" : "again ()"}", ${flags}, "${script ? "again" : ""}")
+       ${script ? "" : `SetTimerOption ("t", "send_to", 12)`}`,
+    );
+    const state = () => w.lua(null, `return fired, IsTimer ("t")`);
+    w.loop.advance(1200, 50);
+    assert.deepEqual(state(), [1, 0], flags);
+    w.loop.advance(1200, 50);
+    assert.deepEqual(state(), [2, 30017], flags);
+    w.loop.advance(2000, 50);
+    assert.deepEqual(state(), [2, 30017], flags);
+  }
+});
+
+test("when a timer reloads its own plugin through Execute, the timers due with it do not fire in the new copy", async () => {
+  const w = await testWorld({
+    files: {
+      "worlds\\test.mcl": worldXml({ plugins: ["ticking.xml"] }),
+      "worlds\\plugins\\ticking.xml": pluginXml({
+        name: "Ticking",
+        id: P,
+        script: `
+Note ("loaded")
+function after () Note ("after") end
+function tick () Note ("tick") end
+AddTimer ("a", 0, 0, 1, "reload it", 1 + 32, "after")
+SetTimerOption ("a", "send_to", 10)
+AddTimer ("b", 0, 0, 1, "", 1 + 32, "tick")`,
+      }),
+    },
+    worldFile: "worlds\\test.mcl",
+    connect: true,
+  });
+  w.lua(
+    null,
+    `AddAlias ("r", "reload it", "code = ReloadPlugin ('${P}')", 1)
+     SetAliasOption ("r", "send_to", 12)`,
+  );
+  w.loop.advance(1200, 50);
+  assert.deepEqual(w.lua(null, "return code"), [0]);
+  assert.deepEqual(
+    w.lines().filter((l) => ["loaded", "after", "tick"].includes(l)),
+    ["loaded", "loaded"],
+  );
+});
+
+test("an error names the item: the label, else the match text or a timer's internal name", async () => {
+  const w = await testWorld({ connect: true });
+  w.lua(
+    null,
+    `SetOption ("wrap_column", 200)
+     SetOption ("script_errors_to_output_window", 1)
+     function bad () error ("oops", 0) end`,
+  );
+  const m = w.core.model;
+  const long = "a rather long pattern with no label, more than Lua shows *";
+  for (const name of ["Lab_T", ""]) {
+    for (const [what, how] of [
+      ["function", { script: "bad" }],
+      ["chunk", { send_to: 12, send: "error ('oops')" }],
+      ["late", { send_to: 14, send: "error ('oops')" }],
+    ] as const) {
+      const label = name === "" ? "" : `${name}_${what}`;
+      m.triggers.add({ name: label, match: `${what}${name} *`, ...how });
+      if (what === "late") continue;
+      m.aliases.add({ name: label, match: `${what}${name} *`, ...how });
+      m.timers.add({ name: label, every_second: 1, one_shot: true, active_closed: true, ...how });
+    }
+  }
+  m.aliases.add({ match: long, send_to: 12, send: "error ('oops')" });
+  const internal = (names: readonly string[]): string[] => names.filter((n) => n.startsWith("*"));
+  const triggers = new Map(
+    m.triggers.ordered().map((t) => [t.fields.match, t.internalName] as const),
+  );
+  const [functionTimer, chunkTimer] = internal(m.timers.names());
+
+  /** What `act` adds to the output about errors, and the page's notices. */
+  const seen = (act: () => void): { notes: string[]; notices: string[] } => {
+    const from = w.lines().length;
+    w.output.notices.length = 0;
+    act();
+    return {
+      notes: w
+        .lines()
+        .slice(from - 1)
+        .filter((l) => /^(Function|Reason|Immediate|\[string)/.test(l)),
+      notices: w.output.notices.flatMap((n) =>
+        n.notice === "scriptError"
+          ? [`${n.source.item.type} ${String.fromCharCode(...n.source.item.name)}`]
+          : [],
+      ),
+    };
+  };
+  const inFunction = (type: string, reason: string) => [
+    `Function/Sub: bad called by ${type}`,
+    `Reason: processing ${type} ${reason}`,
+  ];
+  const inChunk = (chunk: string) => ["Immediate execution", `[string "${chunk}"]:1: oops`];
+
+  assert.deepEqual(
+    seen(() => feed(w, "functionLab_T one\r\n")),
+    {
+      notes: inFunction("trigger", '"Lab_T_function" when matching line: "functionLab_T one"'),
+      notices: ["trigger Lab_T_function"],
+    },
+  );
+  assert.deepEqual(
+    seen(() => feed(w, "function two\r\n")),
+    {
+      notes: inFunction("trigger", '"function *" when matching line: "function two"'),
+      notices: ["trigger function *"],
+    },
+  );
+  for (const what of ["chunk", "late"]) {
+    assert.deepEqual(
+      seen(() => feed(w, `${what}Lab_T one\r\n`)),
+      { notes: inChunk(`Trigger: lab_t_${what}`), notices: [`trigger Lab_T_${what}`] },
+    );
+    assert.deepEqual(
+      seen(() => feed(w, `${what} two\r\n`)),
+      {
+        notes: inChunk(`Trigger: ${triggers.get(`${what} *`)}`),
+        notices: [`trigger ${what} *`],
+      },
+    );
+  }
+  assert.deepEqual(
+    seen(() => w.type("functionLab_T one")),
+    { notes: inFunction("alias", '"Lab_T_function"'), notices: ["alias Lab_T_function"] },
+  );
+  assert.deepEqual(
+    seen(() => w.type("function two")),
+    { notes: inFunction("alias", '"function *"'), notices: ["alias function *"] },
+  );
+  assert.deepEqual(
+    seen(() => w.type("chunkLab_T one")),
+    { notes: inChunk("Alias: Lab_T_chunk"), notices: ["alias Lab_T_chunk"] },
+  );
+  assert.deepEqual(
+    seen(() => w.type("chunk two")),
+    { notes: inChunk("Alias: chunk *"), notices: ["alias chunk *"] },
+  );
+  // Lua shows the start of a long chunk name.
+  assert.deepEqual(
+    seen(() => w.type(long.replace("*", "one"))).notes,
+    inChunk("Alias: a rather long pattern with no label,..."),
+  );
+  assert.deepEqual(
+    seen(() => w.loop.advance(1200, 50)),
+    {
+      notes: [
+        ...inFunction("timer", `"${functionTimer}"`),
+        ...inChunk(`Timer: ${chunkTimer}`),
+        ...inChunk("Timer: Lab_T_chunk"),
+        ...inFunction("timer", '"Lab_T_function"'),
+      ],
+      notices: [
+        `timer ${functionTimer}`,
+        `timer ${chunkTimer}`,
+        "timer Lab_T_chunk",
+        "timer Lab_T_function",
+      ],
+    },
+  );
+});
+
+test("a multi-line trigger's error quotes the last line only", async () => {
+  const w = await testWorld({ connect: true });
+  w.lua(
+    null,
+    `SetOption ("wrap_column", 200)
+     SetOption ("script_errors_to_output_window", 1)
+     function bad () error ("oops", 0) end`,
+  );
+  w.core.model.triggers.add({
+    match: "one\\ntwo\\n$",
+    regexp: true,
+    multi_line: true,
+    lines_to_match: 2,
+    script: "bad",
+  });
+  feed(w, "one\r\ntwo\r\n");
+  assert.ok(
+    w.lines().includes('Reason: processing trigger "one\\ntwo\\n$" when matching line: "two"'),
+  );
+});
