@@ -427,15 +427,16 @@ export class Gdi {
    * GradientFill, horizontal (mode 1) or vertical (2): 16-bit channels
    * (colour << 8), a 16.16 fixed-point step floor(delta * 65536 / n), value
    * start + floor(i * step / 65536), then >> 8. This gives
-   * GDI's pixels, where plain division gives some that differ.
+   * GDI's pixels, where plain division gives some that differ. The channels
+   * are the low three bytes of a color number, whatever its top byte.
    */
   gradient(
     l: number,
     t: number,
     r: number,
     b: number,
-    start: Colorref,
-    end: Colorref,
+    start: number,
+    end: number,
     mode: 1 | 2,
   ): void {
     const ch = (c: number, s: number): number => ((c >>> s) & 0xff) << 8;

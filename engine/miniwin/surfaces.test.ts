@@ -202,6 +202,22 @@ test("transparent windows: the background colour has alpha 0 (not when tiled)", 
   assert.deepEqual([...px[1]!.rgba], [0, 255, 0, 255]);
 });
 
+test("a transparent window hides the color its background number draws", () => {
+  const { m, task, changes } = setup();
+  task(() => {
+    // Palette entry 9 is 0xf0caa6.
+    m.WindowCreate("palette", 0, 0, 2, 1, 12, 4, 0x01000009);
+    m.WindowSetPixel("palette", 1, 0, 0x000009);
+    m.WindowShow("palette", true);
+    m.WindowCreate("negative", 0, 0, 2, 1, 12, 4, -1);
+    m.WindowSetPixel("negative", 1, 0, 0xffffff);
+    m.WindowShow("negative", true);
+  });
+  const px = changes.filter((c) => c.op === "pixels") as Extract<SurfaceChange, { op: "pixels" }>[];
+  assert.deepEqual([...px[0]!.rgba], [0xa6, 0xca, 0xf0, 0, 9, 0, 0, 255]);
+  assert.deepEqual([...px[1]!.rgba], [0, 0, 0, 0, 255, 255, 255, 255]);
+});
+
 test("hotspots go with the pixels, in id order; a hotspot change sends pixels again", () => {
   const { m, task, changes } = setup();
   task(() => {

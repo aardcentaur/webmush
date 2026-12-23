@@ -44,6 +44,103 @@ test("a right or bottom of zero or less counts from the edge", () => {
   assert.equal(s.get(5, 3), 0);
 });
 
+/** Every function that takes a color number, and the color it draws. */
+const PAINTERS: [string, (m: Miniwindows, color: number) => void][] = [
+  ["create", (m, c) => m.WindowCreate("w", 0, 0, 12, 12, 12, 0, c)],
+  ["resize", (m, c) => (m.WindowResize("w", 2, 2, 0), m.WindowResize("w", 12, 12, c))],
+  ["set pixel", (m, c) => m.WindowSetPixel("w", 5, 5, c)],
+  ["fill", (m, c) => m.WindowRectOp("w", 2, 0, 0, 12, 12, c)],
+  ["frame", (m, c) => m.WindowRectOp("w", 1, 5, 5, 12, 12, c)],
+  ["3D frame", (m, c) => m.WindowRectOp("w", 4, 5, 5, 12, 12, c, c)],
+  ["flood fill", (m, c) => m.WindowRectOp("w", 7, 5, 5, 0, 0, 0x604020, c)],
+  ["line", (m, c) => m.WindowLine("w", 0, 5, 12, 5, c, 0, 1)],
+  ["brush", (m, c) => m.WindowCircleOp("w", 2, 0, 0, 12, 12, 0, 5, 1, c, 0)],
+  ["polygon", (m, c) => m.WindowPolygon("w", "0,0,12,0,12,12,0,12", 0, 5, 1, c, 0, true)],
+];
+
+/** The pixel at 5, 5 after a painter has drawn with a color number. */
+function painted(paint: (m: Miniwindows, color: number) => void, color: number): number {
+  const m = new Miniwindows();
+  m.WindowCreate("w", 0, 0, 12, 12, 12, 0, 0x604020);
+  paint(m, color);
+  return m.WindowGetPixel("w", 5, 5);
+}
+
+test("a color number's top byte chooses the palette or the low three bytes", () => {
+  const cases: [number, number][] = [
+    [0x00123456, 0x123456],
+    [0x02123456, 0x123456],
+    [0x04123456, 0x123456],
+    [0x10123456, 0x123456],
+    // An odd top byte picks a palette entry, black past the last one.
+    [0x01000009, 0xf0caa6],
+    [0x03000009, 0xf0caa6],
+    [0x7f000009, 0xf0caa6],
+    [0x03000013, 0xffffff],
+    [0x03000014, 0],
+    [0x7f123456, 0],
+    [0x10ffffff, 0],
+    [-1, 0],
+    [-2, 0],
+  ];
+  for (const [name, paint] of PAINTERS) {
+    for (const [color, want] of cases) {
+      assert.equal(painted(paint, color), want, `${name} with ${color}`);
+    }
+  }
+});
+
+test("a color number outside the 32-bit range is black", () => {
+  const texture = (m: Miniwindows, c: number) => m.WindowGradient("w", 4, 0, 12, 12, c, 0, 3);
+  const gradient = (m: Miniwindows, c: number) => m.WindowGradient("w", 0, 0, 12, 12, c, c, 1);
+  // The texture's pixel at 5, 5 multiplies the color by 7.
+  assert.equal(painted(texture, 0x01), 7);
+  for (const [name, paint] of [
+    ...PAINTERS,
+    ["texture", texture] as const,
+    ["gradient", gradient] as const,
+  ]) {
+    assert.equal(painted(paint, 255.7), name === "texture" ? 0xf9 : 0xff, `${name} with 255.7`);
+    for (const color of [2 ** 31 + 255, 2 ** 32 - 1, 2 ** 32 + 255, 2 ** 32 + 0xff00, 1e15]) {
+      assert.equal(painted(paint, color), 0, `${name} with ${color}`);
+    }
+  }
+});
+
+test("a number outside the 32-bit range is the lowest 32-bit number", () => {
+  const m = new Miniwindows();
+  m.WindowCreate("w", 0, 0, 12, 12, 12, 0, 0);
+  for (const n of [2 ** 32 + 5, 2 ** 31, -(2 ** 31) - 1, 1e15, Infinity, Number.NaN]) {
+    assert.equal(m.WindowPosition("w", n, 7.9, 12, 0), E.eOK);
+    assert.equal(m.WindowInfo("w", 1), -(2 ** 31), `left ${n}`);
+    assert.equal(m.WindowInfo("w", 2), 7);
+    assert.equal(m.WindowCreate("v", 0, 0, n, 12, 12, 0, 0), E.eBadParameter, `width ${n}`);
+  }
+  // A 16-bit argument takes the low 16 bits, which are 0.
+  assert.equal(m.WindowRectOp("w", 2 ** 32 + 2, 0, 0, 12, 12, 0xffffff), E.eUnknownOption);
+  assert.equal(m.WindowGetPixel("w", 5, 5), 0);
+});
+
+test("WindowGradient takes the low three bytes of a color number", () => {
+  for (const mode of [1, 2]) {
+    for (const top of [0x00, 0x01, 0x02, 0x03, 0x04, 0x10, 0x7f]) {
+      for (const low of [0x000009, 0x123456, 0xffffff]) {
+        const color = top * 0x1000000 + low;
+        const paint = (m: Miniwindows) => m.WindowGradient("w", 0, 0, 12, 12, color, color, mode);
+        assert.equal(painted(paint, color), low, `mode ${mode} with ${color}`);
+      }
+    }
+  }
+});
+
+test("only the brush color -1 leaves a hatch's gaps alone", () => {
+  // Hatch 2 is horizontal lines, and pixel 5, 5 is between two of them.
+  const hatch = (m: Miniwindows, c: number) =>
+    m.WindowCircleOp("w", 2, 0, 0, 12, 12, 0xffffff, 5, 1, c, 2);
+  assert.equal(painted(hatch, -1), 0x604020);
+  assert.equal(painted(hatch, 2 ** 32 - 1), 0);
+});
+
 test("DrawEdge's arguments are checked as MUSHclient checks them", () => {
   const m = new Miniwindows();
   m.WindowCreate("w", 0, 0, 6, 4, 12, 0, 0);

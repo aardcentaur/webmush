@@ -26,18 +26,18 @@ const SYSTEM_PALETTE: readonly number[] = [
 ];
 
 /**
- * A COLORREF as GDI interprets it on a 24-bit surface: 0x00bbggrr and
- * 0x02bbggrr (PALETTERGB) are the colour; 0x01iiiiii (PALETTEINDEX) picks an
- * entry of the default palette (beyond it, black); anything else, such as -1
- * (CLR_INVALID), comes out black.
+ * A COLORREF as GDI interprets it on a 24-bit surface. With bit 24 set
+ * (PALETTEINDEX) the low 16 bits pick an entry of the default palette, and
+ * black beyond it. Otherwise the low three bytes are the color. Numbers with
+ * the top bit set, such as -1 (CLR_INVALID), and 0x10ffiiii (DIBINDEX) come
+ * out black.
  */
 export function colorref(c: number): Colorref {
   if (!Number.isFinite(c)) return 0;
   const v = c >>> 0;
-  const hi = v >>> 24;
-  if (hi === 0 || hi === 2) return v & 0xffffff;
-  if (hi === 1) return SYSTEM_PALETTE[v & 0xffff] ?? 0;
-  return 0;
+  if (v >= 0x80000000 || v >>> 16 === 0x10ff) return 0;
+  if (v & 0x01000000) return SYSTEM_PALETTE[v & 0xffff] ?? 0;
+  return v & 0xffffff;
 }
 
 /** A rectangle of COLORREF pixels, row by row, top row first. */

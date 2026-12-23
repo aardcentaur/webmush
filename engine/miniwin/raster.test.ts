@@ -41,11 +41,13 @@ const pen = (over: Partial<Pen> = {}): Pen => ({
   ...over,
 });
 
-test("colorref: plain, PALETTERGB, PALETTEINDEX, invalid", () => {
+test("colorref: plain, PALETTERGB, PALETTEINDEX, DIBINDEX, invalid", () => {
   assert.equal(colorref(0x123456), 0x123456);
   assert.equal(colorref(0x02123456), 0x123456);
   assert.equal(colorref(0x0100000d), 0x0000ff); // palette entry 13
   assert.equal(colorref(0x01ffffff), 0); // beyond the palette: black
+  assert.equal(colorref(0x10ffffff), 0);
+  assert.equal(colorref(0x80000000), 0);
   assert.equal(colorref(-1), 0);
 });
 

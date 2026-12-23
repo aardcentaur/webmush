@@ -76,11 +76,9 @@ export const E = {
 } as const;
 
 // --- C conversions of Lua numbers, as MUSHclient's C++ receives them
-/** double to long: truncation, then wrapped to 32 bits. */
-const L = (d: number): number => {
-  const t = Math.trunc(d);
-  return Number.isFinite(t) ? t | 0 : 0;
-};
+/** double to long. The fraction is dropped. A number that does not fit
+ * becomes the lowest long, as the Windows compiler converts it. */
+const L = (d: number): number => (fitsLong(d) ? Math.trunc(d) | 0 : -2147483648);
 /** double to short. */
 const H = (d: number): number => (L(d) << 16) >> 16;
 /** double to float. */
@@ -461,7 +459,7 @@ export class Miniwindows implements MiniwinEngine {
       height: w.height,
       position: w.position,
       flags: w.flags,
-      backgroundColour: w.background,
+      backgroundColour: colorref(w.background),
       show: w.show,
       zOrder: w.zOrder,
       plugin: w.plugin,
@@ -952,7 +950,7 @@ export class Miniwindows implements MiniwinEngine {
     if (Mode === 3) {
       w.gdi.texture(Left, Top, R, B, L(startColour));
     } else if (Mode === 1 || Mode === 2) {
-      w.gdi.gradient(Left, Top, R, B, colorref(L(startColour)), colorref(L(endColour)), Mode);
+      w.gdi.gradient(Left, Top, R, B, L(startColour), L(endColour), Mode);
     } else return E.eUnknownOption;
     this.#changed(name, "pixels");
     return E.eOK;

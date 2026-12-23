@@ -159,10 +159,7 @@ function value(v: MiniwinValue): WorldReturn {
 }
 
 /** C's double to long and to short, as the source's parameters take them. */
-const long = (d: number): number => {
-  const t = Math.trunc(d);
-  return Number.isFinite(t) ? t | 0 : 0;
-};
+const long = (d: number): number => (fitsLong(d) ? Math.trunc(d) | 0 : -2147483648);
 const short = (d: number): number => (long(d) << 16) >> 16;
 
 /** CMiniWindow's ValidateBrushStyle: brush styles 0..12. */
