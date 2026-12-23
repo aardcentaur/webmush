@@ -368,6 +368,11 @@ export interface CoreForScripts {
    * is returned after the recovery.
    */
   callFunction(owner: OwnerId, name: ByteString, args: readonly LuaValue[]): ScriptOutcome;
+  /**
+   * `OnPluginMouseMoved` in every enabled plugin: the position in the output
+   * area, and the miniwindow under the mouse or "".
+   */
+  mouseMoved(x: number, y: number, window: ByteString): void;
   /** `SetNoteColour` and its relatives: changes the note colour state. */
   setNoteColours(change: Partial<NoteColours>): void;
   /** `SetUnseenLines`: sets the count of lines not yet seen (`facts.unseenLines`). */
@@ -506,7 +511,7 @@ export interface CoreForScripts {
   pluginListChanged(): void;
   /** `EnablePlugin`, with `OnPluginEnable` or `OnPluginDisable`. */
   enablePlugin(id: string, enable: boolean): ResultCode;
-  /** `BroadcastPlugin`: `OnPluginBroadcast` in every other enabled plugin; returns how many have it. */
+  /** `BroadcastPlugin`: `OnPluginBroadcast` in every other enabled plugin; returns how many have it and did not fail. */
   broadcastPlugin(message: number, text: ByteString): number;
   /** `SaveState` of the current plugin: `OnPluginSaveState` then its state file. */
   saveState(id: string): ResultCode;

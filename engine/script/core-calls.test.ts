@@ -113,6 +113,43 @@ function broken () error ("bad hotspot") end`,
   assert.ok(w.output.notices.some((n) => n.notice === "scriptError"));
 });
 
+test("the mouse moving calls OnPluginMouseMoved in each plugin; one that fails is not called again", async () => {
+  let scripts: MiniwinScripts | null = null;
+  const w = await testWorld({
+    files: {
+      "worlds\\w.mcl": worldXml({ plugins: ["a.xml", "b.xml"] }),
+      "worlds\\plugins\\a.xml": pluginXml({
+        name: "Broken",
+        id: A,
+        script: `calls = 0
+function OnPluginMouseMoved () calls = calls + 1 error ("bad move") end`,
+      }),
+      "worlds\\plugins\\b.xml": pluginXml({
+        name: "Good",
+        id: B,
+        script: `function OnPluginMouseMoved (...)
+  heard = (heard or "") .. table.concat ({...}, ",") .. "/" .. select ("#", ...) .. " "
+end`,
+      }),
+    },
+    worldFile: "worlds\\w.mcl",
+    setup: {
+      sessionRegistries: (parts) => {
+        scripts = parts.miniwinScripts;
+        return [];
+      },
+    },
+  });
+  const s = scripts as MiniwinScripts | null;
+  assert.ok(s !== null);
+  s.submit(() => s.mouseMoved?.(12, 34, "win"));
+  s.submit(() => s.mouseMoved?.(-1, -1, ""));
+  w.loop.run();
+  assert.deepEqual(w.lua(A, "return calls"), [1]);
+  assert.equal(w.output.notices.filter((n) => n.notice === "scriptError").length, 1);
+  assert.deepEqual(w.lua(B, "return heard"), ["12,34,win/3 -1,-1,/3 "]);
+});
+
 test("Connect asks the wire; Disconnect when closed is 30002", async () => {
   const w = await testWorld({
     worldFile: "worlds\\w.mcl",

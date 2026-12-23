@@ -14,6 +14,7 @@ import {
   type Harness,
   harness,
   header,
+  PLAIN,
   type PluginSpec,
   str,
 } from "./testing.test.ts";
@@ -139,6 +140,97 @@ test("BroadcastPlugin reaches every other enabled plugin that has OnPluginBroadc
   h.type("bc");
   assert.equal(count, 1);
   assert.ok(h.take().includes('call x OnPluginBroadcast(7, "caller", "caller", "hi")'));
+});
+
+test("BroadcastPlugin does not count a plugin whose OnPluginBroadcast fails", () => {
+  const failing = (kind: "error" | "missing"): ScriptOutcome =>
+    kind === "error" ? { kind, message: "oops", traceback: null } : { kind };
+  const h = harness({
+    plugins: [
+      { id: "a", setup: (_c, _p, s) => s.define("a", "OnPluginBroadcast", () => failing("error")) },
+      {
+        id: "b",
+        setup: (_c, _p, s) => s.define("b", "OnPluginBroadcast", () => failing("missing")),
+      },
+      { id: "c", setup: (_c, _p, s) => s.define("c", "OnPluginBroadcast", () => [false]) },
+      { id: "d" },
+    ],
+  });
+  h.take();
+  const counts: number[] = [];
+  const send = (): void => void counts.push(h.core.broadcastPlugin(1, "x"));
+  task(h, send);
+  assert.equal(calls(h.take()).length, 3);
+  task(h, send);
+  assert.equal(calls(h.take()).length, 1);
+  assert.deepEqual(counts, [1, 1]);
+});
+
+/** A plugin that writes the note "noted" in `name`, and one whose telnet handler runs `inside`. */
+function noting(name: string, inside: (h: Harness) => void = () => {}): Harness {
+  const h: Harness = harness({
+    plugins: [
+      {
+        id: "outer",
+        setup: (_c, _p, s) => s.define("outer", "OnPluginTelnetSubnegotiation", () => inside(h)),
+      },
+    ],
+  });
+  h.scripts.define("p", name, () => h.core.note("noted", PLAIN));
+  h.core.beginPlugin(header("p", "p"));
+  if (name !== "OnPluginInstall") h.core.commitPlugin("p");
+  return h;
+}
+
+for (const [name, act] of [
+  ["OnPluginBroadcast", (h: Harness): void => void h.core.broadcastPlugin(1, "x")],
+  ["OnPluginInstall", (h: Harness): void => void h.core.commitPlugin("p")],
+] as const) {
+  test(`a note written in ${name} ends a half received line at once`, () => {
+    const h = noting(name);
+    h.mud("half");
+    task(h, () => act(h));
+    h.mud(" done\n");
+    assert.deepEqual(bufferTexts(h.core).slice(-4), ["half", "noted", " done", ""]);
+  });
+
+  test(`a note written in ${name} inside another callback waits for the line's end`, () => {
+    const h = noting(name, act);
+    h.mud("half");
+    h.mud("\xff\xfa\xc9x\xff\xf0");
+    h.mud(" done\n");
+    const texts = bufferTexts(h.core);
+    const at = texts.indexOf("half done");
+    assert.ok(at >= 0);
+    assert.equal(texts[at + 1], "noted");
+  });
+}
+
+test("a trigger's note on a line simulated in OnPluginBroadcast comes straight after that line", () => {
+  const h = harness({
+    world(core, s) {
+      core.model.triggers.add({ name: "t", match: "hit", script: "f" });
+      s.define(null, "f", () => core.note("noted", PLAIN));
+    },
+    plugins: [
+      {
+        id: "p",
+        setup: (core, _p, s) => s.define("p", "OnPluginBroadcast", () => core.simulate("hit\r\n")),
+      },
+    ],
+  });
+  task(h, () => h.core.broadcastPlugin(1, "x"));
+  const texts = bufferTexts(h.core);
+  assert.equal(texts[texts.indexOf("hit") + 1], "noted");
+});
+
+test("OnPluginMouseMoved holds notes until a half received line ends", () => {
+  const h = noting("OnPluginMouseMoved");
+  h.mud("half");
+  task(h, () => h.core.mouseMoved(3, 4, "w"));
+  h.mud(" done\n");
+  const texts = bufferTexts(h.core);
+  assert.equal(texts[texts.indexOf("half done") + 1], "noted");
 });
 
 test("a disabled plugin gets no callbacks; EnablePlugin calls OnPluginEnable and OnPluginDisable", () => {
@@ -438,6 +530,7 @@ const ROUNDS: readonly { name: string; raise: (h: Harness) => void }[] = [
   { name: "OnPluginSend", raise: (h) => queue(h, () => h.core.send("x")) },
   { name: "OnPluginTabComplete", raise: (h) => queue(h, () => h.core.pluginTabComplete("x")) },
   { name: "OnPluginTelnetRequest", raise: (h) => h.mud("\xff\xfb\xc9") },
+  { name: "OnPluginMouseMoved", raise: (h) => queue(h, () => h.core.mouseMoved(3, 4, "w")) },
   { name: "OnPluginBroadcast", raise: (h) => queue(h, () => h.core.broadcastPlugin(1, "x")) },
 ];
 

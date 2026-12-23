@@ -11,8 +11,9 @@
 // that plugin. In a `veto` callback the call that failed counts as false, and
 // in the other kinds the plugin is passed over. A plugin that is unloaded or
 // reloaded while a callback is being called in each plugin is not called for
-// that event. While any dispatcher runs, a `Note` written while a MUD line is
-// half received is held back until that line has been processed.
+// that event. While a callback is being called in each plugin, a `Note` written
+// while a MUD line is half received is held back until that line has been
+// processed. `OnPluginBroadcast` and the `one` callbacks do not hold notes.
 //
 // The world's own script gets none of these; it has the `on_world_*`
 // handlers named in the world's options instead (`WORLD_HANDLERS`), called

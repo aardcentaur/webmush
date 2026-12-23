@@ -492,16 +492,13 @@ export class CoreImpl implements Core {
   #executionDepth = 0;
   /** What started the script now running (`m_iCurrentActionSource`); see `ACTION_SOURCE`. */
   #actionSource: number = ACTION_SOURCE.UNKNOWN;
-  #processingCommand = false;
-  #processingSend = false;
-  #processingSent = false;
-  #inScreendraw = false;
+  /** The callbacks in progress that are not called again from inside themselves (`#notInside`). */
+  readonly #inProgress = new Set<string>();
   #inListChanged = false;
   /** The plugin list changed while `OnPluginListChanged` was being called. The plugins are owed one more call. */
   #listChangedPending = false;
   /** How many times in a row the plugins have been called again for that reason. */
   #listChangedRepeats = 0;
-  #inCommandSelectionChanged = false;
   /**
    * The MUD has turned echo off (telnet's WILL ECHO): what is typed is a
    * password, and WebMUSH's rules for a secret line apply.
@@ -565,14 +562,11 @@ export class CoreImpl implements Core {
   #lastGoAheadLine = 0;
   /** No reconnect is wanted: true until a connection is asked for, and after one is closed or fails (`m_bDisconnectOK`). */
   #disconnectOk = true;
-  /** Packet debugging (`m_bDebugIncomingPackets`), and a dump in progress (not re-entered). */
+  /** Packet debugging (`m_bDebugIncomingPackets`). */
   #debugPackets = false;
-  #dumping = false;
   /** Lines started while the world had no focus, since it last had it (`m_new_lines`). */
   #unseenLines = 0;
   #wasFocused = true;
-  /** Inside `OnPluginPlaySound` (`m_bInPlaySoundFilePlugin`). */
-  #inPlaySound = false;
 
   // Timers and saving.
   #lastTimerCheck: number;
@@ -588,7 +582,6 @@ export class CoreImpl implements Core {
   readonly #entities = new Map<ByteString, ByteString>();
 
   // The module's death.
-  readonly #runningStack: DeathTarget[] = [];
   #dead: { target: DeathTarget | null } | null = null;
   #lastSaved: number | null = null;
   readonly #mapper = new Mapper();
@@ -876,13 +869,9 @@ export class CoreImpl implements Core {
    * not offered to plugins again. True when a plugin took it.
    */
   playSoundByPlugin(file: ByteString): boolean {
-    if (this.#inPlaySound) return false;
-    this.#inPlaySound = true;
-    try {
-      return this.#firstCallback("OnPluginPlaySound", [bytesValue(file)]);
-    } finally {
-      this.#inPlaySound = false;
-    }
+    return this.#notInside("OnPluginPlaySound", false, () =>
+      this.#firstCallback("OnPluginPlaySound", [bytesValue(file)]),
+    );
   }
 
   /** A sound the world plays itself (a trigger's, the bell's, new activity): a plugin's, or the page's. */
@@ -910,9 +899,8 @@ export class CoreImpl implements Core {
    * when the packet goes (a queued line may go after echo is back on).
    */
   #dumpPacket(caption: string, data: ByteString, number: number, secret = false): void {
-    if (this.#dumping || this.#dead !== null) return;
-    this.#dumping = true;
-    try {
+    if (this.#dead !== null) return;
+    this.#notInside("OnPluginPacketDebug", undefined, () => {
       const now = this.#deps.clock.now();
       const shown = secret
         ? [secretPacketHeading(caption, number, now)]
@@ -923,9 +911,7 @@ export class CoreImpl implements Core {
           this.#deps.output.notepad("append", title, piece);
         }
       }
-    } finally {
-      this.#dumping = false;
-    }
+    });
   }
 
   /**
@@ -1027,13 +1013,9 @@ export class CoreImpl implements Core {
         this.#allCallback("OnPluginCommandChanged", []);
         return;
       case "commandSelectionChanged":
-        if (this.#inCommandSelectionChanged) return;
-        this.#inCommandSelectionChanged = true;
-        try {
-          this.#allCallback("OnPluginCommandSelectionChanged", []);
-        } finally {
-          this.#inCommandSelectionChanged = false;
-        }
+        this.#notInside("OnPluginCommandSelectionChanged", undefined, () =>
+          this.#allCallback("OnPluginCommandSelectionChanged", []),
+        );
         return;
       case "selectionChanged":
         if (this.#model.options.on("enable_scripts")) {
@@ -1047,6 +1029,10 @@ export class CoreImpl implements Core {
         this.#allCallback("OnPluginWorldSettingsChanged", []);
         return;
     }
+  }
+
+  mouseMoved(x: number, y: number, window: ByteString): void {
+    this.#allCallback("OnPluginMouseMoved", [x, y, bytesValue(window)]);
   }
 
   /**
@@ -1456,7 +1442,7 @@ export class CoreImpl implements Core {
   #telnetRequest(option: number, request: TelnetRequest): boolean {
     const args = [option, bytesValue(request)];
     if (request === "WILL" || request === "DO") {
-      return this.#dead === null && this.#stopCallback("OnPluginTelnetRequest", args, true);
+      return this.#firstTrueCallback("OnPluginTelnetRequest", args);
     }
     this.#allCallback("OnPluginTelnetRequest", args);
     return false;
@@ -1840,19 +1826,14 @@ export class CoreImpl implements Core {
 
   /** `SendLineToPlugin`: `OnPluginPartialLine` with the physical line's text. */
   #partialLine(line: PhysLine): void {
-    if (this.#dead !== null) return;
     this.#allCallback("OnPluginPartialLine", [bytesValue(line.text)]);
   }
 
   /** `OnPluginScreendraw`, not re-entered. */
   #screendraw(type: number, log: boolean, text: ByteString): void {
-    if (this.#inScreendraw || this.#dead !== null) return;
-    this.#inScreendraw = true;
-    try {
-      this.#allCallback("OnPluginScreendraw", [type, log ? 1 : 0, bytesValue(text)]);
-    } finally {
-      this.#inScreendraw = false;
-    }
+    this.#notInside("OnPluginScreendraw", undefined, () =>
+      this.#allCallback("OnPluginScreendraw", [type, log ? 1 : 0, bytesValue(text)]),
+    );
   }
 
   /**
@@ -2604,13 +2585,7 @@ export class CoreImpl implements Core {
     target: DeathTarget,
   ): ScriptOutcome {
     if (this.#dead !== null) return { kind: "died", description: "the module is being rebuilt" };
-    this.#runningStack.push(target);
-    let outcome: ScriptOutcome;
-    try {
-      outcome = this.runAs(owner, () => this.#deps.scripts.call(owner, name, args));
-    } finally {
-      this.#runningStack.pop();
-    }
+    const outcome = this.runAs(owner, () => this.#deps.scripts.call(owner, name, args));
     this.#report(outcome, target, name);
     return outcome;
   }
@@ -2628,8 +2603,6 @@ export class CoreImpl implements Core {
       type: source.item.type,
       name: fromBytes(source.item.name),
     };
-    this.#runningStack.push(t);
-    let outcome: ScriptOutcome;
     const chunkName =
       (source.item.type === "trigger"
         ? "Trigger: "
@@ -2638,11 +2611,7 @@ export class CoreImpl implements Core {
           : source.item.type === "timer"
             ? "Timer: "
             : "") + fromBytes(source.item.name);
-    try {
-      outcome = this.runAs(owner, () => this.#deps.scripts.run(owner, text, chunkName));
-    } finally {
-      this.#runningStack.pop();
-    }
+    const outcome = this.runAs(owner, () => this.#deps.scripts.run(owner, text, chunkName));
     this.#report(outcome, t, "");
     return outcome;
   }
@@ -2723,7 +2692,11 @@ export class CoreImpl implements Core {
     }
   }
 
-  /** The dispatchers hold notes back while they run. One inside another leaves them held for the outer one. */
+  /**
+   * Holds notes back while a callback is called in one plugin after another.
+   * One inside another leaves them held for the outer one. `BroadcastPlugin`
+   * and the callbacks of a single plugin do not hold them.
+   */
   #dispatch<T>(run: () => T): T {
     const saved = this.#notesNotWanted;
     this.#notesNotWanted = true;
@@ -2736,7 +2709,6 @@ export class CoreImpl implements Core {
 
   /** Every enabled plugin, in list order; return values ignored. */
   #allCallback(name: string, args: readonly LuaValue[]): void {
-    if (this.#dead !== null) return;
     this.#dispatch(() => {
       for (const p of [...this.#model.plugins]) this.#pluginCall(p, name, args);
     });
@@ -2744,7 +2716,6 @@ export class CoreImpl implements Core {
 
   /** Every plugin is called; false if any said false. A call that did not finish says false. */
   #vetoCallback(name: string, args: readonly LuaValue[]): boolean {
-    if (this.#dead !== null) return true;
     return this.#dispatch(() => {
       let result = true;
       for (const p of [...this.#model.plugins]) {
@@ -2758,7 +2729,6 @@ export class CoreImpl implements Core {
 
   /** Each plugin may replace the text the next one gets. */
   #chainCallback(name: string, text: ByteString): ByteString {
-    if (this.#dead !== null) return text;
     return this.#dispatch(() => {
       let result = text;
       for (const p of [...this.#model.plugins]) {
@@ -2776,7 +2746,6 @@ export class CoreImpl implements Core {
    * the function and it ran; true if one did.
    */
   #firstCallback(name: string, args: readonly LuaValue[]): boolean {
-    if (this.#dead !== null) return false;
     return this.#dispatch(() => {
       for (const p of [...this.#model.plugins]) {
         if (this.#pluginCall(p, name, args)?.kind === "ok") return true;
@@ -2785,30 +2754,48 @@ export class CoreImpl implements Core {
     });
   }
 
-  /** Stops at the first plugin that has the function and returns `wanted`. */
-  #stopCallback(name: string, args: readonly LuaValue[], wanted: boolean): boolean {
-    if (this.#dead !== null) return !wanted;
+  /** Stops at the first plugin whose function says true; true if one did. */
+  #firstTrueCallback(name: string, args: readonly LuaValue[]): boolean {
     return this.#dispatch(() => {
       for (const p of [...this.#model.plugins]) {
         const outcome = this.#pluginCall(p, name, args);
-        if (outcome?.kind !== "ok") continue;
-        if (luaTruth(outcome.values) === wanted) return wanted;
+        if (outcome?.kind === "ok" && luaTruth(outcome.values)) return true;
       }
-      return !wanted;
+      return false;
     });
   }
 
   /** One plugin's own callback (install, close, save state, enable, disable). */
   #oneCallback(plugin: PluginImpl, name: string, evenIfDisabled = false): void {
-    if (this.#dead !== null) return;
     if (!plugin.callbacks.has(name)) return;
     const wasEnabled = plugin.enabled;
     if (evenIfDisabled) plugin.enabled = true;
     try {
-      this.#dispatch(() => this.#pluginCall(plugin, name, []));
+      this.#pluginCall(plugin, name, []);
     } finally {
       if (evenIfDisabled && plugin.enabled) plugin.enabled = wasEnabled;
     }
+  }
+
+  /**
+   * Runs `run`, which calls the callback `name`, and gives its result. From
+   * inside that callback nothing is run and the result is `nested`.
+   */
+  #notInside<T>(name: string, nested: T, run: () => T): T {
+    if (this.#inProgress.has(name)) return nested;
+    this.#inProgress.add(name);
+    try {
+      return run();
+    } finally {
+      this.#inProgress.delete(name);
+    }
+  }
+
+  /** `OnPluginCommand` for one line of a command: false if the line is to be skipped. */
+  #commandWanted(line: ByteString): boolean {
+    return this.#notInside("OnPluginCommand", true, () =>
+      this.#vetoCallback("OnPluginCommand", [bytesValue(line)]),
+    );
   }
 
   /**
@@ -2833,9 +2820,9 @@ export class CoreImpl implements Core {
   // ================================================================ notes
 
   /**
-   * `Tell`: text in a note style, without ending the line. Held back if a
-   * callback is running while a MUD line is half received, or while the
-   * world is loading.
+   * `Tell`: text in a note style, without ending the line. Held back while
+   * the world is loading, or if a MUD line is half received while `#dispatch`
+   * holds notes.
    */
   #tell(text: ByteString, style: NoteStyle): void {
     if (text.length === 0) return;
@@ -3033,16 +3020,7 @@ export class CoreImpl implements Core {
       this.#executionDepth = 1;
       this.#current = null;
       const line = cString(entered);
-      if (!this.#processingCommand) {
-        this.#processingCommand = true;
-        let wanted: boolean;
-        try {
-          wanted = this.#vetoCallback("OnPluginCommand", [bytesValue(line)]);
-        } finally {
-          this.#processingCommand = false;
-        }
-        if (!wanted) return;
-      }
+      if (!this.#commandWanted(line)) return;
       if (line === "") {
         if (this.#checkConnected()) this.#sendMsg("\r\n", false, false, false);
         return;
@@ -3214,18 +3192,8 @@ export class CoreImpl implements Core {
       text = text.split("\r\n").join("\n");
       const lines = text === "" ? [""] : text.split("\n");
       for (const raw of lines) {
-        let line = raw;
-        if (!this.#processingCommand) {
-          this.#processingCommand = true;
-          let wanted: boolean;
-          try {
-            wanted = this.#vetoCallback("OnPluginCommand", [bytesValue(line)]);
-          } finally {
-            this.#processingCommand = false;
-          }
-          if (!wanted) continue;
-        }
-        line = cString(line);
+        if (!this.#commandWanted(raw)) continue;
+        const line = cString(raw);
         if (line === "") {
           if (!this.#checkConnected()) return RESULT.WORLD_CLOSED;
           this.#sendMsg("\r\n", options.on("display_my_input"), false, options.on("log_input"));
@@ -3436,7 +3404,7 @@ export class CoreImpl implements Core {
    * queued when asked or when the queue already holds something.
    */
   #sendMsg(text: ByteString, echo: boolean, queue: boolean, log: boolean): void {
-    if (this.#processingSent) return;
+    if (this.#inProgress.has("OnPluginSent")) return;
     // Secret as it is sent: echo off now, or part of handling a secret line.
     // A queued line keeps this flag until it goes.
     const secret = this.#noEcho || this.#secretLine > 0;
@@ -3533,20 +3501,14 @@ export class CoreImpl implements Core {
     log: boolean,
     secret = this.#noEcho || this.#secretLine > 0,
   ): void {
-    if (this.#processingSent || this.#connectPhase !== "connected") return;
+    if (this.#inProgress.has("OnPluginSent") || this.#connectPhase !== "connected") return;
     const options = this.#model.options;
     let str = text.endsWith("\r\n") ? text : text + "\r\n";
     const bare = str.slice(0, -2);
-    if (!this.#processingSend) {
-      this.#processingSend = true;
-      let wanted: boolean;
-      try {
-        wanted = this.#vetoCallback("OnPluginSend", [bytesValue(bare)]);
-      } finally {
-        this.#processingSend = false;
-      }
-      if (!wanted) return;
-    }
+    const wanted = this.#notInside("OnPluginSend", true, () =>
+      this.#vetoCallback("OnPluginSend", [bytesValue(bare)]),
+    );
+    if (!wanted) return;
     if (secret) {
       this.#lastCommandSent = "";
       this.#lastCommandCount = 0;
@@ -3567,14 +3529,9 @@ export class CoreImpl implements Core {
         this.#lastCommandCount = 1;
       }
     }
-    if (!this.#processingSent) {
-      this.#processingSent = true;
-      try {
-        this.#allCallback("OnPluginSent", [bytesValue(bare)]);
-      } finally {
-        this.#processingSent = false;
-      }
-    }
+    this.#notInside("OnPluginSent", undefined, () =>
+      this.#allCallback("OnPluginSent", [bytesValue(bare)]),
+    );
     if (echo) this.#display(str, LINE.USER_INPUT | (log ? LINE.LOG_LINE : 0));
     if (log) this.#log.command(str);
     // The built-in mapper follows what is sent (a secret line is kept nowhere).
@@ -3598,7 +3555,7 @@ export class CoreImpl implements Core {
 
   #sendGuard(): ResultCode | null {
     if (this.#connectPhase !== "connected") return RESULT.WORLD_CLOSED;
-    if (this.#processingSent) return RESULT.ITEM_IN_USE;
+    if (this.#inProgress.has("OnPluginSent")) return RESULT.ITEM_IN_USE;
     return null;
   }
 
@@ -4196,18 +4153,17 @@ export class CoreImpl implements Core {
   broadcastPlugin(message: number, text: ByteString): number {
     const caller = this.#current === null ? undefined : this.#model.plugin(this.#current);
     let count = 0;
-    this.#dispatch(() => {
-      for (const p of [...this.#model.plugins]) {
-        if (p === caller || !p.active || !p.callbacks.has("OnPluginBroadcast")) continue;
-        count++;
-        this.#pluginCall(p, "OnPluginBroadcast", [
-          message,
-          bytesValue(caller?.id ?? ""),
-          bytesValue(caller?.header.name ?? ""),
-          bytesValue(text),
-        ]);
-      }
-    });
+    for (const p of [...this.#model.plugins]) {
+      if (p === caller || !p.active) continue;
+      this.#pluginCall(p, "OnPluginBroadcast", [
+        message,
+        bytesValue(caller?.id ?? ""),
+        bytesValue(caller?.header.name ?? ""),
+        bytesValue(text),
+      ]);
+      // A call that fails takes the callback away, so it is not counted.
+      if (p.callbacks.has("OnPluginBroadcast")) count++;
+    }
     return count;
   }
 
@@ -4523,13 +4479,9 @@ export class CoreImpl implements Core {
   #recoverFromAbandon(): void {
     this.#current = null;
     this.#executionDepth = 0;
-    this.#processingCommand = false;
-    this.#processingSend = false;
-    this.#processingSent = false;
+    this.#inProgress.clear();
     this.#notesNotWanted = false;
     this.#inSendToScript = true;
-    this.#inScreendraw = false;
-    this.#runningStack.length = 0;
     // The line that was being processed is shown once, as it stands.
     for (const line of this.#buffer.lines) {
       if (line.hardReturn) this.#buffer.finishIfNew(line.id);
