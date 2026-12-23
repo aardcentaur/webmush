@@ -3,8 +3,8 @@
 
 // Fonts at run time: the shipped fonts read from a store, the substitution
 // defaults taken from their roles, and the glyph source chosen for the
-// scope. WebMUSH ships no font yet, so the store here holds this machine's
-// font files; a test whose fonts are absent is skipped, naming them.
+// scope. The store here holds this machine's font files; a test whose fonts
+// are absent is skipped, naming them.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";

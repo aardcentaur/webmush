@@ -85,7 +85,8 @@ export const FONT_SUBSTITUTES = {
     windows: "Arial",
   },
   // With pitch and family FF_MODERN | FIXED_PITCH (49), Windows substitutes
-  // Courier New. WebMUSH takes either one alone as asking for fixed pitch too.
+  // Courier New. Either one alone asks for fixed pitch too (17 and 48). With
+  // FF_MODERN | VARIABLE_PITCH (50), Windows substitutes Arial.
   fixed: {
     families: ["Courier New"],
     windows: "Courier New",
@@ -98,10 +99,11 @@ export const FONT_SUBSTITUTES = {
   },
 } as const;
 
-/** True when a request asks for fixed pitch: FIXED_PITCH in the low bits,
- * or the FF_MODERN family. */
+/** True when a request asks for fixed pitch: FIXED_PITCH (1) in the low bits,
+ * or the FF_MODERN family without VARIABLE_PITCH (2) there. */
 export function wantsFixedPitch(pitchAndFamily: number): boolean {
-  return (pitchAndFamily & 3) === 1 || (pitchAndFamily & 0xf0) === 0x30;
+  const pitch = pitchAndFamily & 3;
+  return pitch === 1 || (pitch !== 2 && (pitchAndFamily & 0xf0) === 0x30);
 }
 
 /**
@@ -651,8 +653,8 @@ export class FontLibrary {
     return this.create(req).face;
   }
 
-  /** Families WebMUSH ships, tried after Windows' own substitute (which fonts
-   * ship is not yet settled). */
+  /** The shipped fonts' families of each kind, tried after Windows' own
+   * substitute. */
   proportionalDefaults: string[] = [];
   fixedDefaults: string[] = [];
 }

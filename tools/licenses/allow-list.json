@@ -119,6 +119,13 @@
       "version": "3.57.0",
       "license": "MIT",
       "use": "toolbar and menu icons, as path data in ui/icons.ts"
+    },
+    {
+      "name": "Liberation Fonts",
+      "version": "2.1.5",
+      "license": "OFL-1.1",
+      "approved": "SIL Open Font License 1.1: grants use, copying, embedding, modification and redistribution, bundled with any software, when the copyright notice and the license go with each copy and the fonts are not sold by themselves. A modified version may not use the reserved font names; the files ship unmodified under those names. The license is reproduced in THIRD_PARTY_NOTICES.txt. Accepted for this project.",
+      "use": "Liberation Mono and Liberation Sans, eight TrueType files, in the font folder of every bundle (tools/bundle/fonts.mjs). Source in external/liberation-fonts-ttf-2.1.5, outside version control."
     }
   ]
 }

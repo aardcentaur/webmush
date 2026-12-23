@@ -139,6 +139,11 @@
       "name": "lua5.1-tests",
       "archive": "https://www.lua.org/tests/lua5.1-tests.tar.gz",
       "sha256": "49e4ca6561f82ea605908c5041ab5fad66ed9930fa0686675bd51b02767f18ad"
+    },
+    {
+      "name": "liberation-fonts-ttf-2.1.5",
+      "archive": "https://github.com/liberationfonts/liberation-fonts/files/7261482/liberation-fonts-ttf-2.1.5.tar.gz",
+      "sha256": "7191c669bf38899f73a2094ed00f7b800553364f90e2637010a69c0e268f25d0"
     }
   ]
 }

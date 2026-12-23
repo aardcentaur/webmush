@@ -507,6 +507,7 @@ test("the repository's own external.json is valid and agrees with vm/sources.sha
     "LuaBitOp-1.0.3",
     "luasocket-3.1.0",
     "lua5.1-tests",
+    "liberation-fonts-ttf-2.1.5",
   ]);
   const sums = new Map();
   for (const line of readFileSync(SOURCES_SHA256, "utf8").split("\n")) {

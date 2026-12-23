@@ -45,7 +45,8 @@
 //     "keep"       paths kept although their extension is left out or they
 //                  lie under a folder "exclude" names
 //     "add"        [{ "from": ..., "to": ... }]: files from elsewhere in the
-//                  input, put at "to" in the bundle
+//                  input, put at "to" in the bundle, which is a path in the
+//                  install folder or a full path ("C:\Windows\Fonts\x.ttf")
 //   "notices": [{ "name": "...", "texts": ["path", ...] }, ...]
 //       the license files in the bundle, by the software they belong to.
 //       Rows of one name are merged, and the notices show each name once, in

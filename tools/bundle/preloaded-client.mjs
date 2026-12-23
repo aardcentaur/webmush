@@ -6,9 +6,10 @@
 // with it the same way). From a rules file (midgaard.json, for one; the
 // format is in rules.mjs) it lays the layers into one
 // bundle, adds a new world file when the rules ask for one and no layer has
-// it, puts a copy of the built client with that bundle in place of the test
-// one into its own output folder, writes the bundle's notices beside it and,
-// for a named build (`edition`), a copy of the build's license text
+// it, adds each font WebMUSH ships (fonts.mjs) that no layer has, puts a copy
+// of the built client with that bundle in place of the test one into its own
+// output folder, writes the bundle's notices beside it and, for a named
+// build (`edition`), a copy of the build's license text
 // (`edition.licenseFile`, as bundle/COPYING.txt), makes the proxy
 // configuration the first time, and prints the one address to open. `make`
 // then runs the proxy itself in the foreground, so Ctrl-C reaches it
@@ -18,10 +19,11 @@
 //       exits 1, naming what is wrong, when the rules file fails its check
 //       (rules.mjs: rulesProblems, which also refuses a copyright line not
 //       filled in, a source address that is not https:// and a malformed
-//       list of files never replaced), when a layer's source is absent, or
-//       when an input is not a clean checkout of the commit its list pins;
-//       with --distributed (a build given to others) also when there is no
-//       source address or the icon file the rules name is absent. The build
+//       list of files never replaced), when a layer's source or a font
+//       WebMUSH ships is absent, or when an input is not a clean checkout of
+//       the commit its list pins; with --distributed (a build given to
+//       others) also when there is no source address or the icon file the
+//       rules name is absent. The build
 //       takes --distributed too; without it a missing source address is a
 //       warning and the source line is left out, and a missing icon file a
 //       warning and WebMUSH's own icon is kept.
@@ -96,6 +98,7 @@ import { fileURLToPath } from "node:url";
 import { parse } from "smol-toml";
 import { bundleTree, unpackBundle } from "../../engine/storage/bundle.ts";
 import { targetAddress } from "../serve/client.mjs";
+import { shippedFonts } from "./fonts.mjs";
 import { lanConfig, lanNotice, machineNames, portOf } from "./lan.mjs";
 import { writeAboutModule } from "../build/about-files.mjs";
 import { OWN_LIST } from "../external/fetch.mjs";
@@ -492,7 +495,8 @@ function sourcesOf(lists) {
  * What stops a build before anything is laid, one message each: the rules'
  * icon file absent from a build given to others, a list of outside sources
  * that cannot be read, a layer's input no list names, a layer's source
- * absent, and an input that is not a clean checkout of its pinned commit.
+ * absent, a font WebMUSH ships absent, and an input that is not a clean
+ * checkout of its pinned commit.
  * `say` gets the warnings a local build carries on after.
  */
 function inputsProblems(rules, rulesName, rulesFile, argv, say) {
@@ -523,7 +527,13 @@ function inputsProblems(rules, rulesName, rulesFile, argv, say) {
     const where = [...new Set(rules.layers.map((l) => shownPath(folders.get(l.input))))];
     return { problems: missing.map((m) => `missing: ${m} (in ${where.join(", ")})`), missing };
   }
-  return { problems: inputProblems(rules, sources, external), icon, external, sources };
+  let fonts;
+  try {
+    fonts = shippedFonts();
+  } catch (e) {
+    return { problems: [e.message] };
+  }
+  return { problems: inputProblems(rules, sources, external), icon, external, sources, fonts };
 }
 
 const USAGE =
@@ -601,7 +611,9 @@ function main(argv) {
     return fail(`${checked.problems.join("; ")}. Nothing was built.`);
   }
   const { external, sources } = checked;
-  // Without problems the check gives the icon, or null for WebMUSH's own.
+  // Without problems the check gives the shipped fonts, and the icon or null
+  // for WebMUSH's own.
+  const fonts = /** @type {ReturnType<typeof shippedFonts>} */ (checked.fonts);
   const icon = /** @type {ReturnType<typeof iconFor>} */ (checked.icon);
   if (rules.edition !== undefined && sourceAddress(rules) === null) {
     say(
@@ -618,6 +630,11 @@ function main(argv) {
   if (world !== null && "problem" in world) return fail(`${world.problem}; nothing was built`);
   if (world !== null) {
     addGenerated(laid, world.path, world.data, "a new world, as WebMUSH's New world makes it");
+  }
+  for (const f of fonts) {
+    if (absent(laid, [f.path]).length > 0) {
+      addGenerated(laid, f.path, f.data, "a font WebMUSH ships");
+    }
   }
   const noWorld = absent(laid, [client.world]);
   if (noWorld.length > 0) return fail(`the bundle has no world file ${client.world}`);

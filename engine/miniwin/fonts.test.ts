@@ -7,7 +7,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ansiUnits, FontLibrary, lfHeightFor, utf8Units } from "./fonts.ts";
+import { ansiUnits, FontLibrary, lfHeightFor, utf8Units, wantsFixedPitch } from "./fonts.ts";
 import { fontFilesOf, fs } from "./node-support.test.ts";
 
 test("point sizes: cut to whole points, then 96 dpi, MulDiv rounding", () => {
@@ -46,6 +46,18 @@ test("a library with no files still makes a font (built-in fallback font)", () =
   });
   assert.equal(f.substitute, true);
   assert.equal(f.ppem, 13);
+});
+
+test("a request is fixed pitch by its pitch bits, or by the modern family when they are 0", () => {
+  const wants = [16, 17, 18, 48, 49, 50].map((v) => [v, wantsFixedPitch(v)]);
+  assert.deepEqual(wants, [
+    [16, false],
+    [17, true],
+    [18, false],
+    [48, true],
+    [49, true],
+    [50, false],
+  ]);
 });
 
 const courierFiles = fontFilesOf("Courier New");

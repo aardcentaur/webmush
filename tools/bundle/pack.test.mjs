@@ -3,13 +3,15 @@
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { packBundle, unpackBundle } from "../../engine/storage/bundle.ts";
+import { shippedFonts } from "./fonts.mjs";
 import { folderEntries, packEntries, packFolder } from "./pack.mjs";
+import { NO_FONTS, runWithoutExternal } from "./test-layers.mjs";
 
 const PACK = fileURLToPath(new URL("./pack.mjs", import.meta.url));
 const byteString = (u8) => String.fromCharCode(...u8);
@@ -113,13 +115,31 @@ test("damage is detected by the reader's checksums", () => {
   }
 });
 
-test("the command line packs a folder into a file, making its folder", () => {
+test("the command line packs a folder and the shipped fonts into a file, making its folder", {
+  skip: NO_FONTS,
+}, () => {
   const { dir, root } = sampleFolder();
   try {
     const out = path.join(dir, "out", "deeper", "x.bundle");
     const said = execFileSync(process.execPath, [PACK, root, out], { encoding: "utf8" });
-    assert.match(said, /5 files, 3 folders/);
-    assert.deepEqual(new Uint8Array(readFileSync(out)), packFolder(root));
+    assert.match(said, /13 files, 3 folders/);
+    const packed = new Uint8Array(readFileSync(out));
+    assert.deepEqual(packed, packFolder(root, shippedFonts()));
+    const entries = unpackBundle(packed);
+    assert.ok(Array.isArray(entries));
+    assert.deepEqual(
+      entries.filter((e) => e.path.startsWith("C:\\")).map((e) => e.path),
+      [
+        "C:\\Windows\\Fonts\\LiberationMono-Bold.ttf",
+        "C:\\Windows\\Fonts\\LiberationMono-BoldItalic.ttf",
+        "C:\\Windows\\Fonts\\LiberationMono-Italic.ttf",
+        "C:\\Windows\\Fonts\\LiberationMono-Regular.ttf",
+        "C:\\Windows\\Fonts\\LiberationSans-Bold.ttf",
+        "C:\\Windows\\Fonts\\LiberationSans-BoldItalic.ttf",
+        "C:\\Windows\\Fonts\\LiberationSans-Italic.ttf",
+        "C:\\Windows\\Fonts\\LiberationSans-Regular.ttf",
+      ],
+    );
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -129,7 +149,7 @@ test("an empty path is refused", () => {
   assert.throws(() => packEntries([{ path: new Uint8Array(0), kind: "folder" }]), /1 to 65535/);
 });
 
-test("--notices copies a text file beside the bundle as NOTICES.txt", () => {
+test("--notices copies a text file beside the bundle as NOTICES.txt", { skip: NO_FONTS }, () => {
   const { dir, root } = sampleFolder();
   try {
     const out = path.join(dir, "out", "x.bundle");
@@ -137,7 +157,20 @@ test("--notices copies a text file beside the bundle as NOTICES.txt", () => {
     writeFileSync(notes, "what is in it\n");
     execFileSync(process.execPath, [PACK, root, out, "--notices", notes], { encoding: "utf8" });
     assert.equal(readFileSync(path.join(dir, "out", "NOTICES.txt"), "utf8"), "what is in it\n");
-    assert.deepEqual(new Uint8Array(readFileSync(out)), packFolder(root));
+    assert.deepEqual(new Uint8Array(readFileSync(out)), packFolder(root, shippedFonts()));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("an absent font file stops the command line, which says to run make external", () => {
+  const { dir, root } = sampleFolder();
+  try {
+    const out = path.join(dir, "out", "x.bundle");
+    const r = runWithoutExternal(path.join(dir, "repo"), "pack.mjs", [root, out]);
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.match(r.stderr, /no font file at .*LiberationMono-Bold\.ttf.*\. Run make external/);
+    assert.ok(!existsSync(out));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

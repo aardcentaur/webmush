@@ -2,6 +2,7 @@ FILES PRELOADED IN THIS BUILD
 =============================
 
 This is a development build of WebMUSH. Its bundle (the files preloaded into
-the client's read-only install folder) holds only WebMUSH's own test world,
-which is part of WebMUSH's source and under the MIT license, like the rest of
-WebMUSH's own source. No third-party plugins or MUSHclient files are bundled.
+the client's read-only files) holds WebMUSH's own test world, which is part of
+WebMUSH's source and under the MIT license, like the rest of WebMUSH's own
+source, and the Liberation fonts, whose license is in THIRD_PARTY_NOTICES.txt.
+No third-party plugins or MUSHclient files are bundled.

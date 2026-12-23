@@ -8,6 +8,7 @@
 // clock and event loop the test drives.
 
 import assert from "node:assert/strict";
+import * as fs from "node:fs";
 import { test } from "node:test";
 import { ANSWER_STATUS, ANSWER_WINDOW } from "../protocol/ask.ts";
 import { requestStop, STOP_SIGNAL } from "../protocol/stop.ts";
@@ -2817,6 +2818,45 @@ test("the install folder's font files: loaded when the world opens, before its p
   assert.deepEqual((await ask(r, { op: "fontFamilies" }))["result"], {
     families: [{ name: "Tiny Fixed", fixedPitch: true }],
   });
+});
+
+const LIBERATION = new URL("external/liberation-fonts-ttf-2.1.5/", new URL("../", import.meta.url));
+test("the shipped fonts in the bundle's font folder answer for the fonts a script lacks", {
+  skip: fs.existsSync(LIBERATION) ? false : "external/liberation-fonts-ttf-2.1.5 is absent",
+}, async () => {
+  const names = fs.readdirSync(LIBERATION).filter((n) => /^Liberation(Mono|Sans)-/.test(n));
+  assert.equal(names.length, 8);
+  const r = await scripted({
+    files: Object.fromEntries(
+      names.map((n) => [
+        `C:\\Windows\\Fonts\\${n}`,
+        fs.readFileSync(new URL(n, LIBERATION), "latin1"),
+      ]),
+    ),
+  });
+  const said = await lua(
+    r,
+    `WindowCreate ("w", 0, 0, 40, 20, 12, 0, 0)
+     local function face (name, pitch)
+       WindowFont ("w", "f", name, 10, false, false, false, false, 1, pitch)
+       Note (WindowFontInfo ("w", "f", 21))
+     end
+     face ("Arial", 0) face ("Courier New", 0) face ("Lucida Console", 0) face ("Consolas", 0)
+     face ("No Such Font", 0) face ("No Such Font", 49)
+     local names = {}
+     for name in pairs (utils.getfontfamilies ()) do table.insert (names, name) end
+     table.sort (names)
+     Note (table.concat (names, ","))`,
+  );
+  assert.deepEqual(said, [
+    "Liberation Sans",
+    "Liberation Mono",
+    "Liberation Mono",
+    "Liberation Mono",
+    "Liberation Sans",
+    "Liberation Mono",
+    "Liberation Mono,Liberation Sans",
+  ]);
 });
 
 test("the install folder's font files: the page is sent one for the output font it lacks", async () => {

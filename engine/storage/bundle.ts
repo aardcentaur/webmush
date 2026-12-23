@@ -20,7 +20,8 @@
 //         u8 kind (1 file, 2 folder)   u8 flags   u16 path length
 //         f64 modified (ms since 1970)
 //         u32 offset of the data in the data area   u32 data length
-//         the path's bytes (relative to the install folder, `\` separators)
+//         the path's bytes (relative to the install folder or a full path,
+//         `\` separators)
 //   24 + index length: the data area, the files' bytes one after another
 //
 // The flags byte: bit 0 is `keep` (a file never replaced by a newer

@@ -6,9 +6,44 @@
 // folder of outside sources (its "stock" and "pkg" folders are the inputs).
 
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { shippedFonts } from "./fonts.mjs";
+
+/** Why a test that builds a bundle is skipped, or false when the shipped fonts are here. */
+export const NO_FONTS = (() => {
+  try {
+    shippedFonts();
+    return false;
+  } catch (e) {
+    return e.message;
+  }
+})();
+
+/**
+ * Runs the tool `script` of this folder as in a repository without
+ * external/, which is laid at `dir` as links to this one's folders.
+ */
+export function runWithoutExternal(dir, script, args) {
+  const root = fileURLToPath(new URL("../..", import.meta.url));
+  mkdirSync(dir);
+  for (const name of ["engine", "node_modules", "protocol", "tools", "ui"]) {
+    symlinkSync(path.join(root, name), path.join(dir, name));
+  }
+  return spawnSync(
+    process.execPath,
+    [
+      "--disable-warning=ExperimentalWarning",
+      "--preserve-symlinks",
+      "--preserve-symlinks-main",
+      path.join(dir, "tools/bundle", script),
+      ...args,
+    ],
+    { encoding: "utf8" },
+  );
+}
 
 export function put(root, rel, data) {
   const full = path.join(root, ...rel.split("/"));

@@ -6,7 +6,7 @@
 // store (what the MUD's owner ships: worlds, plugins, Lua modules, images).
 // The folder stands for the MUSHclient install folder, so `worlds/x.mcl` in
 // it is `worlds\x.mcl` to scripts. The engine fetches the packed file before
-// its store starts.
+// its store starts. The fonts WebMUSH ships (fonts.mjs) are added.
 //
 //   node tools/bundle/pack.mjs <folder> <output file> [--notices <text file>]
 //
@@ -26,7 +26,8 @@
 //         u8 kind (1 file, 2 folder)   u8 flags   u16 path length
 //         f64 modified (ms since 1970)
 //         u32 offset of the data in the data area   u32 data length
-//         the path's bytes (relative to the install folder, `\` separators)
+//         the path's bytes (relative to the install folder or a full path,
+//         `\` separators)
 //   then the data area, the files' bytes one after another
 //
 // The flags byte: bit 0 marks a file a newer build's file never replaces
@@ -49,6 +50,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
+import { shippedFonts } from "./fonts.mjs";
 
 const MAGIC = "MDBUNDL1";
 const FIXED = 24;
@@ -70,8 +72,8 @@ const FLAG_KEEP = 1;
 /**
  * Packs entries into one bundle file.
  * @param {readonly { path: Uint8Array, kind: "file" | "folder", data?: Uint8Array, modifiedMs?: number, keep?: boolean }[]} entries
- *   paths as bytes, relative to the install folder, `\` separators; `keep`
- *   marks a file never replaced by a newer build's (ignored on a folder)
+ *   paths as bytes, relative to the install folder or full, `\` separators;
+ *   `keep` marks a file never replaced by a newer build's (ignored on a folder)
  * @returns {Uint8Array}
  */
 export function packEntries(entries) {
@@ -120,10 +122,13 @@ function compareBytes(a, b) {
 }
 
 /**
- * The entries for every file and folder under `dir` (not `dir` itself).
+ * The entries for every file and folder under `dir` (not `dir` itself) and
+ * for each of `fonts`, which have a modified time of 0.
  * @param {string} dir
+ * @param {ReturnType<typeof shippedFonts>} [fonts]
  */
-export function folderEntries(dir) {
+export function folderEntries(dir, fonts = []) {
+  /** @type {{ path: Uint8Array, kind: "file" | "folder", data?: Uint8Array, modifiedMs: number }[]} */
   const entries = [];
   const walk = (abs, rel) => {
     for (const name of readdirSync(abs)) {
@@ -143,12 +148,15 @@ export function folderEntries(dir) {
   };
   if (!statSync(dir).isDirectory()) throw new Error(`${dir} is not a folder`);
   walk(dir, null);
+  for (const f of fonts) {
+    entries.push({ path: utf8.encode(f.path), kind: "file", data: f.data, modifiedMs: 0 });
+  }
   return entries.sort((a, b) => compareBytes(a.path, b.path));
 }
 
-/** Packs the folder `dir`. */
-export function packFolder(dir) {
-  return packEntries(folderEntries(dir));
+/** Packs the folder `dir` and `fonts` (see `folderEntries`). */
+export function packFolder(dir, fonts = []) {
+  return packEntries(folderEntries(dir, fonts));
 }
 
 function main() {
@@ -160,7 +168,14 @@ function main() {
     console.error("usage: node tools/bundle/pack.mjs <folder> <output file> [--notices <file>]");
     process.exit(2);
   }
-  const entries = folderEntries(dir);
+  let fonts;
+  try {
+    fonts = shippedFonts();
+  } catch (e) {
+    console.error(`bundle: ${e.message}. Nothing was packed.`);
+    process.exit(1);
+  }
+  const entries = folderEntries(dir, fonts);
   const packed = packEntries(entries);
   mkdirSync(path.dirname(path.resolve(out)), { recursive: true });
   writeFileSync(out, packed);

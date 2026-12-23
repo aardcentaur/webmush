@@ -137,8 +137,9 @@ export interface WholeFileOptions {
 /** A file or folder of the read-only bundle, or of an export or import. */
 export interface BundleEntry {
   /**
-   * The path, relative to the install folder for a bundle and to the chosen
-   * folder for an export or import; `\` or `/` separators.
+   * The path. A bundle's is relative to the install folder or is a full
+   * path. An export's or import's is relative to the chosen folder. The
+   * separators are `\` or `/`.
    */
   readonly path: ByteString;
   readonly kind: "file" | "folder";

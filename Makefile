@@ -61,7 +61,8 @@ export NO_COLOR := 1
 # ui/, bench/ and tools/ (the files biome.json names). vm/ checks its own files.
 BIOME := node_modules/.bin/biome
 TEST_GLOBS := 'protocol/**/*.test.ts' 'engine/**/*.test.ts' 'ui/**/*.test.ts' 'bench/**/*.test.ts'
-# The bundle the engine fetches before its store starts: the test world.
+# The bundle the engine fetches before its store starts: the test world and the
+# shipped fonts.
 BUNDLE_SOURCE := ui/dev/skeleton/world
 pack_bundle = $(NODE) tools/bundle/pack.mjs $(BUNDLE_SOURCE) $(1)/bundle/webmush.bundle \
                 --notices tools/bundle/test-bundle-notices.txt

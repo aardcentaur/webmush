@@ -68,7 +68,7 @@ Without it, that stage is skipped.
 
 ```bash
 make deps                     # pinned npm packages into node_modules/
-make external                 # pinned MUSHclient, bc and Lua 5.1 sources into external/
+make external                 # pinned MUSHclient, bc and Lua 5.1 sources and fonts into external/
 make toolchain                # pinned Emscripten into .toolchain/emsdk
 (cd proxy && cargo fetch)     # cargo itself runs with --offline --locked
 ```
