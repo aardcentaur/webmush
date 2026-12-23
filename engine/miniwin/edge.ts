@@ -56,6 +56,7 @@ interface Ring {
 
 /** What DrawEdge needs of a pixel surface. */
 export interface EdgeTarget {
+  readonly width: number;
   /** Fills [l, r) x [t, b), clipped. */
   fill(l: number, t: number, r: number, b: number, colour: number): void;
   set(x: number, y: number, colour: number): void;
@@ -183,7 +184,10 @@ function drawDiagonalEdge(
     ring ? (B ? ring.bottomRight : ring.topLeft) : null;
   const outerColour = colourOf(outer),
     innerColour = colourOf(inner);
-  for (let k = 0; k < side; k++) {
+  // The inner line is one pixel to either side, so the walk goes one past the
+  // target's left and right.
+  const last = Math.min(side, s.width - l + 1);
+  for (let k = Math.max(0, -l - 1); k < last; k++) {
     const x = l + k,
       y = rising ? t + side - 1 - k : t + k;
     if (outerColour !== null) s.set(x, y, outerColour);

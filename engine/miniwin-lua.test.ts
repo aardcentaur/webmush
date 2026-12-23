@@ -6,7 +6,8 @@
 // (engine/miniwin/registry.ts), every function called at least once with
 // its return code; argument errors as MUSHclient gives them; the calling
 // plugin recorded; a hotspot callback run in the plugin's own state;
-// WindowMenu's request and answers; Repaint sending at once.
+// WindowMenu's request and answers; Repaint and BufferedRepaint sending at
+// once, and BufferedRepaint's and SetBufferedRepaintPaused's arguments.
 //
 // It sits directly in engine/ because it needs both engine/script and
 // engine/miniwin, which only files here may import together.
@@ -51,6 +52,7 @@ async function world() {
     },
   };
   let end: () => void = () => undefined;
+  const clock = { ms: 1_000_000 };
   const session = new MiniwinSession({
     page: { surface: (c) => changes.push(c), effect: () => undefined },
     tasks: {
@@ -68,12 +70,13 @@ async function world() {
     },
     files: {
       read: (p) => files.get(p) ?? null,
-      write: (p, bytes) => (files.set(p, bytes.slice()), true),
+      write: (p, bytes) => (files.set(p, bytes.slice()), 0),
     },
     decodeImage: (image, swapAlpha) => host.decodeImage(image, swapAlpha),
     blendScaled: (blend) => host.blendScaled(blend),
     glyphs: new BoxGlyphSource(),
     worldOwner: "world",
+    now: () => clock.ms,
   });
   session.setOutputArea({ width: 800, height: 600, columns: 100, rows: 40 });
   bindWorldFunctions(host, { registries: [session.registry], log: () => undefined });
@@ -99,6 +102,7 @@ async function world() {
     answers,
     files,
     endTask: () => end(),
+    clock,
   };
 }
 
@@ -531,4 +535,95 @@ test("a window deleted and created again during WindowAddHotspot does not keep i
   // The add on "A" replays the move, which is over "B" in front.
   assert.equal(w.results(), "0,0,0");
   assert.equal(w.value("world", `return WindowAddHotspot("A", "x", 40, 40, 50, 50)`), 0);
+});
+
+/** One line of Lua that calls `call` and gives its error or how many values it returned. */
+const outcome = (call: string): string =>
+  `(function () local r local ok, e = pcall (function () r = select ("#", ${call}) end) if ok then return r end return e end) ()`;
+
+/** What each call of `calls` gives, by `outcome`. */
+function outcomes(w: Awaited<ReturnType<typeof world>>, calls: readonly string[]): unknown[] {
+  return calls.map((call) => w.value("world", `return ${outcome(call)}`));
+}
+
+test("BufferedRepaint takes an optional number, 0.1 by default, and returns nothing", async () => {
+  const w = await world();
+  assert.deepEqual(
+    outcomes(w, [
+      "BufferedRepaint ()",
+      "BufferedRepaint (nil)",
+      "BufferedRepaint (0)",
+      "BufferedRepaint (2.5)",
+      'BufferedRepaint ("0.25")',
+      "world.BufferedRepaint (1)",
+    ]),
+    [0, 0, 0, 0, 0, 0],
+  );
+  const signature = WORLD_SIGNATURES.find((g) => g.name === "BufferedRepaint");
+  assert.deepEqual(signature?.args, [{ kind: "optional number", default: 0.1 }]);
+});
+
+test("BufferedRepaint refuses what is not a finite nonnegative number", async () => {
+  const w = await world();
+  const range =
+    "bad argument #1 to 'BufferedRepaint' (min_interval must be a finite nonnegative number)";
+  const type = (got: string) =>
+    `bad argument #1 to 'BufferedRepaint' (number expected, got ${got})`;
+  assert.deepEqual(
+    outcomes(w, [
+      "BufferedRepaint (-1)",
+      'BufferedRepaint ("-2")',
+      "BufferedRepaint (0/0)",
+      "BufferedRepaint (math.huge)",
+      "BufferedRepaint (-math.huge)",
+      'BufferedRepaint ("x")',
+      "BufferedRepaint (true)",
+      "BufferedRepaint ({})",
+    ]),
+    [range, range, range, range, range, type("string"), type("boolean"), type("table")].map(
+      (m) => `test:1: ${m}`,
+    ),
+  );
+});
+
+test("SetBufferedRepaintPaused takes an optional boolean and returns nothing", async () => {
+  const w = await world();
+  const type = (got: string) =>
+    `test:1: bad argument #1 to 'SetBufferedRepaintPaused' (number expected, got ${got})`;
+  assert.deepEqual(
+    outcomes(w, [
+      "SetBufferedRepaintPaused ()",
+      "SetBufferedRepaintPaused (nil)",
+      "SetBufferedRepaintPaused (true)",
+      "SetBufferedRepaintPaused (false)",
+      "SetBufferedRepaintPaused (0)",
+      'SetBufferedRepaintPaused ("1")',
+      'SetBufferedRepaintPaused ("x")',
+      "SetBufferedRepaintPaused ({})",
+    ]),
+    [0, 0, 0, 0, 0, 0, type("string"), type("table")],
+  );
+  const signature = WORLD_SIGNATURES.find((g) => g.name === "SetBufferedRepaintPaused");
+  assert.deepEqual(signature?.args, [{ kind: "optional boolean", default: false }]);
+});
+
+test("BufferedRepaint from Lua sends in the middle of a script, as Repaint does", async () => {
+  const w = await world();
+  w.value("world", `WindowCreate ("w", 0, 0, 4, 4, 12, 0, 0) WindowShow ("w", true)`);
+  w.endTask();
+  const sent = (src: string): string[] => {
+    w.changes.length = 0;
+    w.value("world", src);
+    return w.changes.map((c) => c.op);
+  };
+  w.clock.ms += 100;
+  assert.deepEqual(sent(`WindowSetPixel ("w", 0, 0, 1) BufferedRepaint ()`), ["pixels"]);
+  assert.deepEqual(sent(`WindowSetPixel ("w", 0, 0, 2) BufferedRepaint ()`), []);
+  assert.deepEqual(sent(`Repaint ()`), ["pixels"]);
+  w.clock.ms += 500;
+  assert.deepEqual(
+    sent(`WindowSetPixel ("w", 0, 0, 3) SetBufferedRepaintPaused (true) BufferedRepaint ()`),
+    [],
+  );
+  assert.deepEqual(sent(`SetBufferedRepaintPaused (false)`), ["pixels"]);
 });

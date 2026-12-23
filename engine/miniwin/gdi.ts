@@ -7,6 +7,7 @@
 // over from one call to the next. DrawEdge is in edge.ts.
 
 import type { Bitmap } from "./images.ts";
+import { textureColour } from "./pixelops.ts";
 import {
   bezierPoints,
   type Cap,
@@ -26,6 +27,7 @@ import {
   polygonSpans,
   type Sampler,
   type Span,
+  stepsInside,
   type Surface,
   wideStroke,
 } from "./raster.ts";
@@ -216,9 +218,13 @@ export class Gdi {
     m.paint(this.s, pen.colour);
   }
 
+  #fillPolygon(pts: readonly Point[], mode: "alternate" | "winding", sampler: Sampler): void {
+    fillSpans(this.s, polygonSpans([pts], mode, 0, 0, 0, this.s.height), sampler);
+  }
+
   polygon(pts: readonly Point[], pen: Pen, brush: Brush, mode: "alternate" | "winding"): void {
     const sampler = this.samplerFor(brush);
-    if (sampler) fillSpans(this.s, polygonSpans([pts], mode), sampler);
+    if (sampler) this.#fillPolygon(pts, mode, sampler);
     this.stroke(pts, pen, true);
   }
 
@@ -329,7 +335,9 @@ export class Gdi {
           fr = R - (pw >> 1),
           fb = B - (pw >> 1);
         const spans: Span[] = [];
-        for (let y = ft; y < fb; y++) if (fr > fl) spans.push([y, fl, fr]);
+        for (let y = Math.max(ft, 0); y < Math.min(fb, this.s.height); y++) {
+          if (fr > fl) spans.push([y, fl, fr]);
+        }
         fillSpans(this.s, spans, sampler);
       }
       return;
@@ -366,7 +374,7 @@ export class Gdi {
                 Math.min(b - 1 - t, e1),
               );
         fillSpans(this.s, Gdi.rowSpans(small), sampler);
-      } else fillSpans(this.s, polygonSpans([pts], "alternate"), sampler);
+      } else this.#fillPolygon(pts, "alternate", sampler);
     }
     this.stroke(pts, pen, true);
   }
@@ -448,6 +456,17 @@ export class Gdi {
     }
   }
 
+  /** Gradient mode 3 on [l, r) x [t, b). MakeTexture's rows count up from the
+   * bottom. */
+  texture(l: number, t: number, r: number, b: number, multiplier: number): void {
+    const s = this.s;
+    for (let y = Math.max(t, 0); y < Math.min(b, s.height); y++) {
+      for (let x = Math.max(l, 0); x < Math.min(r, s.width); x++) {
+        s.px[y * s.width + x] = textureColour(multiplier, x - l, b - 1 - y);
+      }
+    }
+  }
+
   // ------------------------------------------------------------ blits
 
   /** BitBlt (SRCCOPY), or DrawImage mode 3's transparent copy: pixels equal
@@ -465,12 +484,15 @@ export class Gdi {
     const raw = (xx: number, yy: number): number =>
       bm.bits ? (bm.bits[yy * bm.width + xx] ? 0xffffff : 0) : bm.rgb[yy * bm.width + xx]!;
     const key = transparent && bm.width > 0 && bm.height > 0 ? raw(0, 0) : -1;
-    for (let j = 0; j < h; j++) {
+    // Only the pixels inside both the image and the window are walked.
+    const top = Math.max(0, -y, -sy),
+      bottom = Math.min(h, this.s.height - y, bm.height - sy);
+    const left = Math.max(0, -x, -sx),
+      right = Math.min(w, this.s.width - x, bm.width - sx);
+    for (let j = top; j < bottom; j++) {
       const yy = sy + j;
-      if (yy < 0 || yy >= bm.height) continue;
-      for (let i = 0; i < w; i++) {
+      for (let i = left; i < right; i++) {
         const xx = sx + i;
-        if (xx < 0 || xx >= bm.width) continue;
         if (transparent && raw(xx, yy) === key) continue;
         this.s.set(x + i, y + j, bitmapColour(bm, xx, yy, this.dc));
       }
@@ -502,24 +524,37 @@ export class Gdi {
     const aw = Math.abs(w),
       ah = Math.abs(h);
     const average = aw < sw && ah < sh;
-    const axis = (d: number, s: number, i: number): [number, number][] => {
+    // The source pixels that destination pixel i of d is made from, counted
+    // from the source rectangle's edge, with their weights. `start` is where
+    // that edge is in the image and `size` is the image's extent. An average
+    // leaves out the pixels outside the image.
+    const axis = (
+      d: number,
+      s: number,
+      i: number,
+      start: number,
+      size: number,
+    ): [number, number][] => {
       if (d >= s) return [[Math.floor((2 * i * s + s - 1) / (2 * d)), 1]];
       if (!average) return [[Math.floor((2 * i * s + s) / (2 * d)), 1]];
       const a0 = (i * s) / d,
         a1 = ((i + 1) * s) / d,
         out: [number, number][] = [];
-      for (let k = Math.floor(a0); k < Math.ceil(a1); k++) {
+      const last = Math.min(Math.ceil(a1), size - start);
+      for (let k = Math.max(Math.floor(a0), -start); k < last; k++) {
         const wgt = Math.min(k + 1, a1) - Math.max(k, a0);
         if (wgt > 0) out.push([k, wgt]);
       }
       return out;
     };
-    for (let j = 0; j < ah; j++) {
+    const [top, bottom] = stepsInside(h > 0 ? y : y - 1, Math.sign(h), this.s.height);
+    const [left, right] = stepsInside(w > 0 ? x : x - 1, Math.sign(w), this.s.width);
+    for (let j = Math.max(top, 0); j < Math.min(bottom, ah); j++) {
       const dy = h > 0 ? y + j : y - 1 - j;
-      const ys = axis(ah, sh, j);
-      for (let i = 0; i < aw; i++) {
+      const ys = axis(ah, sh, j, sy, bm.height);
+      for (let i = Math.max(left, 0); i < Math.min(right, aw); i++) {
         const dx = w > 0 ? x + i : x - 1 - i;
-        const xs = axis(aw, sw, i);
+        const xs = axis(aw, sw, i, sx, bm.width);
         let R = 0,
           G = 0,
           B = 0,

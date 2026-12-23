@@ -133,7 +133,7 @@ import { PRODUCTION_MODULES } from "./modules/index.ts";
 import { withDefaultExtension } from "./core/logging.ts";
 import { SEND_TO } from "./core/results.ts";
 import { unpackBundle } from "./storage/bundle.ts";
-import { ENOENT, isError, plainReason } from "./storage/errors.ts";
+import { EIO, ENOENT, ENOSPC, isError, plainReason } from "./storage/errors.ts";
 import { globalOption } from "./storage/global-options.ts";
 import { createLogWriter } from "./storage/log-writer.ts";
 import {
@@ -1258,7 +1258,14 @@ export class EngineWorker {
               const f = storage.readFile(p);
               return f instanceof Uint8Array ? f : null;
             },
-            write: (p, data) => storage.writeFile(p, data) === undefined,
+            write: (p, data) => {
+              const failed = storage.writeFile(p, data);
+              if (failed === undefined) return MiniwinError.eOK;
+              // One of these means the browser refused the bytes or had no room for them.
+              return failed.errno === ENOSPC || failed.errno === EIO
+                ? MiniwinError.eLogFileBadWrite
+                : MiniwinError.eCouldNotOpenFile;
+            },
             installFolder: storage.installFolder,
             fullPath: (p) => {
               const full = storage.fullPath(p);
@@ -1304,7 +1311,8 @@ export class EngineWorker {
               },
             blendScaled: (blend) => parts.session.scripts.host?.blendScaled(blend) ?? false,
             ...(glyphs === undefined ? {} : { glyphs }),
-            now: () => Math.floor(this.edge.clock.now() / 1000),
+            now: () => this.edge.clock.now(),
+            random: parts.session.random,
             onTextRectangle: () => (core as CoreImpl).textRectangleChanged(),
           });
           const surfaces = (miniwin as MiniwinSession).surfaces;

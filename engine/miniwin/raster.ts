@@ -161,9 +161,9 @@ export function linePixels(
   return out;
 }
 
-/** The steps [from, to) that land in [0, size), for a major axis that starts
- * at `start` and moves by `step` (1 or -1). */
-function stepsInside(start: number, step: number, size: number): [number, number] {
+/** The steps [from, to) that land in [0, size), for an axis that starts at
+ * `start` and moves by `step` (1 or -1). `from` can be negative. */
+export function stepsInside(start: number, step: number, size: number): [number, number] {
   return step > 0 ? [-start, size - start] : [start - size + 1, start + 1];
 }
 
@@ -250,13 +250,16 @@ interface Edge {
 /**
  * Spans of the inside of one or more polygons (points may be fractional).
  * Pixel (x, y) is inside when the point (x + ox, y + oy) is; edges are
- * half-open so that shared edges are filled once.
+ * half-open so that shared edges are filled once. Only the rows [top, bottom)
+ * are worked out.
  */
 export function polygonSpans(
   polys: readonly (readonly Point[])[],
   mode: "alternate" | "winding",
   ox = 0,
   oy = 0,
+  top = -Infinity,
+  bottom = Infinity,
 ): Span[] {
   let ymin = Infinity,
     ymax = -Infinity;
@@ -267,17 +270,17 @@ export function polygonSpans(
         b = pts[(i + 1) % pts.length]!;
       if (a[1] === b[1]) continue;
       const dir = b[1] > a[1] ? 1 : -1;
-      const top = dir > 0 ? a : b,
-        bot = dir > 0 ? b : a;
-      edges.push({ x0: top[0], y0: top[1], x1: bot[0], y1: bot[1], dir });
-      ymin = Math.min(ymin, top[1]);
-      ymax = Math.max(ymax, bot[1]);
+      const upper = dir > 0 ? a : b,
+        lower = dir > 0 ? b : a;
+      edges.push({ x0: upper[0], y0: upper[1], x1: lower[0], y1: lower[1], dir });
+      ymin = Math.min(ymin, upper[1]);
+      ymax = Math.max(ymax, lower[1]);
     }
   }
   const spans: Span[] = [];
   if (!edges.length) return spans;
   const xs: [number, number][] = [];
-  for (let y = Math.ceil(ymin - oy); y + oy < ymax; y++) {
+  for (let y = Math.max(Math.ceil(ymin - oy), top); y + oy < ymax && y < bottom; y++) {
     const sy = y + oy;
     xs.length = 0;
     for (const e of edges) {
@@ -328,7 +331,7 @@ export class Mask {
   }
 
   addPolygon(pts: readonly Point[]): void {
-    this.addSpans(polygonSpans([pts], "winding"));
+    this.addSpans(polygonSpans([pts], "winding", 0, 0, 0, this.height));
   }
 
   paint(s: Surface, c: Colorref): void {

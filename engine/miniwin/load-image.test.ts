@@ -18,7 +18,7 @@ const host = await loadVmHost();
 /** A window of `width` x `height` with the files as its store. */
 function windowWith(width: number, height: number, files: Record<string, Uint8Array>): Miniwindows {
   const m = new Miniwindows({
-    files: { read: (p) => files[p] ?? null, write: () => true },
+    files: { read: (p) => files[p] ?? null, write: () => 0 },
     decodeImage: (image, swapAlpha) => host.decodeImage(image, swapAlpha),
   });
   assert.equal(m.WindowCreate("w", 0, 0, width, height, 12, 0, 0x123456), E.eOK);
@@ -409,7 +409,7 @@ test("a relative .bmp name is also looked for in the install folder", () => {
     "C:\\MUSHclient\\solo.bmp": red,
   };
   const m = new Miniwindows({
-    files: { read: (p) => files[p] ?? null, write: () => true, installFolder: "C:\\MUSHclient\\" },
+    files: { read: (p) => files[p] ?? null, write: () => 0, installFolder: "C:\\MUSHclient\\" },
     decodeImage: (image, swapAlpha) => host.decodeImage(image, swapAlpha),
   });
   assert.equal(m.WindowCreate("w", 0, 0, 1, 1, 12, 0, 0), E.eOK);
@@ -429,7 +429,7 @@ test("a relative .bmp name is also looked for in the install folder", () => {
 
 test("without the host's decoder every image is eUnableToLoadImage", () => {
   const picture = bmp({ width: 1, height: 1, bits: 24, rows: [[0, 0, 255, 0]] });
-  const m = new Miniwindows({ files: { read: () => picture, write: () => true } });
+  const m = new Miniwindows({ files: { read: () => picture, write: () => 0 } });
   m.WindowCreate("w", 0, 0, 2, 2, 12, 0, 0);
   assert.equal(m.WindowLoadImage("w", "a", "a.bmp"), E.eUnableToLoadImage);
   assert.equal(m.WindowLoadImageMemory("w", "b", picture), E.eUnableToLoadImage);

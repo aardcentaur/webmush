@@ -126,7 +126,7 @@ test("images: BMP round trip, mono rows top-down, missing files", () => {
   assert.deepEqual([...bitmapFromImage(back).rgb], [...px]);
   const files = new Map<string, Uint8Array>([["a.bmp", bmp]]);
   const m = new Miniwindows({
-    files: { read: (p) => files.get(p) ?? null, write: () => true },
+    files: { read: (p) => files.get(p) ?? null, write: () => 0 },
     decodeImage: (image, swapAlpha) => host.decodeImage(image, swapAlpha),
   });
   m.WindowCreate("w", 0, 0, 4, 4, 12, 0, 0);
@@ -195,4 +195,175 @@ test("text with Courier New: widths and ink inside the cell", {
   }
   assert.ok(ink > 100, `ink ${ink}`);
   assert.equal(outside, 0);
+});
+
+test("a window with a side of 0 keeps a bitmap of at least one pixel", () => {
+  const m = new Miniwindows();
+  m.WindowCreate("w", 0, 0, 0, 0, 12, 0, 0xffffff);
+  assert.deepEqual([m.WindowInfo("w", 3), m.WindowInfo("w", 4)], [0, 0]);
+  assert.equal(m.WindowGetPixel("w", 0, 0), 0); // the background fills no area
+  assert.equal(m.WindowSetPixel("w", 0, 0, 255), E.eOK);
+  assert.equal(m.WindowGetPixel("w", 0, 0), 255);
+  assert.equal(m.WindowGetPixel("w", 1, 0), -1);
+  // what the page gets, and what an image of the window holds, has no pixels
+  assert.deepEqual(m.pixels("w"), { width: 0, height: 0, rgba: new Uint8Array(0) });
+  m.WindowImageFromWindow("w", "i", "w");
+  assert.deepEqual([m.WindowImageInfo("w", "i", 2), m.WindowImageInfo("w", "i", 3)], [0, 0]);
+  // a blend takes its size from the window, so it draws nothing
+  m.WindowCreateImage("w", "b", 255, 255, 255, 255, 255, 255, 255, 255);
+  assert.equal(m.WindowBlendImage("w", "b", 0, 0, 0, 0, 1), E.eOK);
+  assert.equal(m.WindowGetPixel("w", 0, 0), 255);
+  // the extra pixel is not part of the window, so a larger size does not keep it
+  assert.equal(m.WindowResize("w", 2, 2, 7), E.eOK);
+  assert.equal(m.WindowGetPixel("w", 0, 0), 7);
+  // a smaller size keeps what still fits the bitmap
+  m.WindowSetPixel("w", 0, 1, 9);
+  assert.equal(m.WindowResize("w", 0, 2, 5), E.eOK);
+  assert.deepEqual([m.WindowGetPixel("w", 0, 0), m.WindowGetPixel("w", 0, 1)], [7, 9]);
+  assert.deepEqual(m.pixels("w"), { width: 0, height: 2, rgba: new Uint8Array(0) });
+});
+
+test("WindowWrite and WindowLoadImage open the name as given, and WindowWrite passes on its code", () => {
+  const read: string[] = [];
+  const written: string[] = [];
+  let code = 0;
+  const m = new Miniwindows({
+    files: {
+      read: (p) => (read.push(p), null),
+      write: (p) => (written.push(p), code),
+    },
+  });
+  m.WindowCreate("w", 0, 0, 2, 2, 12, 0, 0);
+  assert.equal(m.WindowWrite("w", " x.bmp"), E.eOK);
+  assert.equal(m.WindowWrite("w", "x.png\t"), E.eOK);
+  assert.deepEqual(written, [" x.bmp", "x.png\t"]);
+  // the checks leave the white space out
+  assert.equal(m.WindowWrite("w", "   "), E.eNoNameSpecified);
+  assert.equal(m.WindowWrite("w", "  .bmp"), E.eBadParameter);
+  code = 30013;
+  assert.equal(m.WindowWrite("w", "x.bmp"), E.eCouldNotOpenFile);
+  code = 30016;
+  assert.equal(m.WindowWrite("w", "x.png"), E.eLogFileBadWrite);
+  assert.equal(new Miniwindows().WindowWrite("w", "x.png"), E.eNoSuchWindow);
+
+  assert.equal(m.WindowLoadImage("w", "i", " x.bmp "), E.eFileNotFound);
+  assert.deepEqual(read, [" x.bmp "]);
+  assert.equal(m.WindowLoadImage("w", "i", "  "), E.eOK); // an empty name
+  assert.equal(read.length, 1);
+});
+
+/** A window of `width` x `height` with an image `i` to draw. */
+function drawing(width: number, height: number): Miniwindows {
+  const m = new Miniwindows();
+  m.WindowCreate("w", 0, 0, width, height, 12, 0, 0x203040);
+  m.WindowCreate("s", 0, 0, 9, 7, 12, 0, 0);
+  for (let y = 0; y < 7; y++) {
+    for (let x = 0; x < 9; x++) m.WindowSetPixel("s", x, y, x * 25 + y * 9000 + x * y * 70000);
+  }
+  m.WindowImageFromWindow("w", "i", "s");
+  return m;
+}
+
+test("WindowDrawImage refuses a rectangle wider or taller than an int holds", () => {
+  const m = drawing(4, 4);
+  const draw = (mode: number, l: number, r: number, sl: number, sr: number): number =>
+    m.WindowDrawImage("w", "i", l, 0, r, 4, mode, sl, 0, sr, 0);
+  for (const mode of [1, 2, 3]) {
+    assert.equal(draw(mode, 0, 4, -2, 2147483645), E.eOK);
+    assert.equal(draw(mode, 0, 4, -2, 2147483646), E.eBadParameter);
+    assert.equal(m.WindowDrawImage("w", "i", 0, 0, 4, 4, mode, 0, -2, 0, 2147483646), 30046);
+  }
+  // mode 2 checks the rectangle it fills too; the other modes do not use its right edge
+  assert.equal(draw(2, -2, 2147483645, 0, 0), E.eOK);
+  assert.equal(draw(2, -2, 2147483646, 0, 0), E.eBadParameter);
+  assert.equal(draw(1, -2, 2147483646, 0, 0), E.eOK);
+  assert.equal(draw(2, 4, 0, 0, 0), E.eOK); // no width: nothing is drawn
+});
+
+test("a partly visible drawing gives the same pixels as the whole one", () => {
+  const W = 12,
+    H = 10,
+    OFF = 50;
+  type Draw = (m: Miniwindows, dx: number, dy: number) => number;
+  const small = [-7, -5, 8, 6] as const,
+    large = [-20, -15, 30, 25] as const;
+  const cases: [string, Draw][] = [];
+  for (const [l, t, r, b] of [small, large]) {
+    const image =
+      (mode: number, ...source: number[]): Draw =>
+      (m, dx, dy) =>
+        m.WindowDrawImage("w", "i", l + dx, t + dy, r + dx, b + dy, mode, ...source);
+    if (l === small[0]) {
+      cases.push(
+        ["copy", image(1)],
+        ["copy past the image", image(1, -4, -3, 40, 40)],
+        ["transparent copy", image(3, 1, 1)],
+      );
+    }
+    cases.push(
+      ["stretch", image(2)],
+      ["shrink", image(2, -20, -15, 20, 15)],
+      ["texture", (m, x, y) => m.WindowGradient("w", l + x, t + y, r + x, b + y, 0x30507, 0, 3)],
+      [
+        "polygon",
+        (m, x, y) =>
+          m.WindowPolygon(
+            "w",
+            `${l + x},${t + y},${r + x},${t + 3 + y},${l + 9 + x},${b + y}`,
+            0xff,
+            0,
+            1,
+            0xff00,
+            0,
+            true,
+          ),
+      ],
+      [
+        "rectangle",
+        (m, x, y) => m.WindowCircleOp("w", 2, l + x, t + y, r + x, b + y, 0xff, 0, 3, 0xff00, 0),
+      ],
+      ["diagonal edge", (m, x, y) => m.WindowRectOp("w", 5, l + x, t + y, r + x, b + y, 5, 0x13)],
+    );
+  }
+  for (const [name, draw] of cases) {
+    const part = drawing(W, H),
+      whole = drawing(W + 2 * OFF, H + 2 * OFF);
+    assert.equal(draw(part, 0, 0), E.eOK, name);
+    assert.equal(draw(whole, OFF, OFF), E.eOK, name);
+    let changed = 0;
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        const c = part.WindowGetPixel("w", x, y);
+        assert.equal(c, whole.WindowGetPixel("w", x + OFF, y + OFF), `${name} at ${x}, ${y}`);
+        if (c !== 0x203040) changed++;
+      }
+    }
+    assert.ok(changed > 0, `${name} drew nothing`);
+  }
+});
+
+test("a huge size is drawn at once", () => {
+  const B = 1_000_000_000;
+  const m = drawing(20, 10);
+  const calls: [string, () => number][] = [
+    ["copy", () => m.WindowDrawImage("w", "i", 0, 0, 0, 0, 1, 0, 0, 2 * B, 2 * B)],
+    ["transparent copy", () => m.WindowDrawImage("w", "i", 0, 0, 0, 0, 3, 0, 0, 2 * B, 2 * B)],
+    ["stretch", () => m.WindowDrawImage("w", "i", -B, -B, B, B, 2)],
+    ["shrink", () => m.WindowDrawImage("w", "i", 0, 0, 5, 5, 2, 0, 0, 2 * B, 2 * B)],
+    ["texture", () => m.WindowGradient("w", -B, -B, B, B, 0x10203, 0, 3)],
+    ["gradient", () => m.WindowGradient("w", -B, -B, B, B, 0, 0xffffff, 1)],
+    ["rectangle", () => m.WindowCircleOp("w", 2, -B, -B, B, B, 0xff, 0, 1, 0xff00, 0)],
+    ["image rectangle", () => m.WindowImageOp("w", 2, -B, -B, B, B, 0xff, 0, 1, 0, "i")],
+    [
+      "polygon",
+      () => m.WindowPolygon("w", `${-B},${-B},${B},${-B},0,${B}`, 0xff, 0, 1, 0xff00, 0, true),
+    ],
+    ["wide polygon", () => m.WindowPolygon("w", `${-B},${-B},${B},${-B},0,${B}`, 0xff, 0, 9, 1)],
+    ["diagonal edge", () => m.WindowRectOp("w", 5, -B, -B, B, B, 5, 0x1f)],
+  ];
+  for (const [name, call] of calls) {
+    const began = performance.now();
+    assert.equal(call(), E.eOK, name);
+    assert.ok(performance.now() - began < 1000, name);
+  }
 });

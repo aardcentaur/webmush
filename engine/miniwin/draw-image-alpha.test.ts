@@ -58,12 +58,14 @@ function windowWith(
   height: number,
   background: number,
   images: Record<string, Uint8Array>,
+  random?: () => number,
 ): Miniwindows {
   const files = new Map(Object.entries(images).map(([id, bytes]) => [`${id}.bmp`, bytes]));
   const m = new Miniwindows({
-    files: { read: (p) => files.get(p) ?? null, write: () => true },
+    files: { read: (p) => files.get(p) ?? null, write: () => 0 },
     decodeImage: (image, swapAlpha) => host.decodeImage(image, swapAlpha),
     blendScaled: (blend) => host.blendScaled(blend),
+    ...(random ? { random: { real: random } } : {}),
   });
   assert.equal(m.WindowCreate("w", 0, 0, width, height, 12, 0, background), E.eOK);
   for (const id of Object.keys(images)) {
@@ -337,7 +339,7 @@ test("without the rectangle a copy of a window, which has no alpha, draws nothin
 test("without the module's blending nothing that needs blending is drawn", () => {
   const files = new Map([["i.bmp", bmp32(1, 1, opaque(WHITE))]]);
   const m = new Miniwindows({
-    files: { read: (p) => files.get(p) ?? null, write: () => true },
+    files: { read: (p) => files.get(p) ?? null, write: () => 0 },
     decodeImage: (image, swapAlpha) => host.decodeImage(image, swapAlpha),
   });
   m.WindowCreate("w", 0, 0, 2, 2, 12, 0, BLACK);
@@ -412,12 +414,33 @@ test("WindowBlendImage at opacity 0 leaves the window as it is, in every mode", 
 
 test("the random numbers dissolve draws are the same at opacity 0", () => {
   const image = encodeBmp(3, 2, new Uint32Array(6).fill(WHITE));
-  const after = (first: number): number[] => {
-    const m = windowWith(3, 2, BLACK, { i: image });
-    m.WindowBlendImage("w", "i", 0, 0, 0, 0, 4, first);
-    m.WindowRectOp("w", 2, 0, 0, 0, 0, BLACK);
-    m.WindowBlendImage("w", "i", 0, 0, 0, 0, 4, 0.5);
-    return pixels(m).flat();
+  const draws = (opacity: number): number => {
+    let calls = 0;
+    const m = windowWith(3, 2, BLACK, { i: image }, () => {
+      calls++;
+      return 0.5;
+    });
+    m.WindowBlendImage("w", "i", 0, 0, 0, 0, 4, opacity);
+    return calls;
   };
-  assert.deepEqual(after(0), after(1));
+  assert.equal(draws(1), 8);
+  assert.equal(draws(0), 8);
+});
+
+test("an opacity that is not a number draws as opacity 1", () => {
+  const image = encodeBmp(2, 1, Uint32Array.from([0x102030, WHITE]));
+  for (let mode = 1; mode <= 64; mode++) {
+    const drawn = (opacity: number): number[][] => {
+      const m = windowWith(2, 1, 0x405060, { i: image }, () => 0.5);
+      assert.equal(m.WindowBlendImage("w", "i", 0, 0, 0, 0, mode, opacity), E.eOK);
+      return pixels(m);
+    };
+    assert.deepEqual(drawn(Number.NaN), drawn(1), `mode ${mode}`);
+  }
+  const merged = (opacity: number): number[][] => {
+    const m = windowWith(2, 1, 0x405060, { i: image });
+    assert.equal(m.WindowMergeImageAlpha("w", "i", "i", 0, 0, 0, 0, 0, opacity), E.eOK);
+    return pixels(m);
+  };
+  assert.deepEqual(merged(Number.NaN), merged(1));
 });

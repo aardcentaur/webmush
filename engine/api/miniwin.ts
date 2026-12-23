@@ -34,9 +34,10 @@ export type MiniwinValue = number | boolean | ByteString | readonly ByteString[]
 export interface MiniwinFiles {
   /** The whole file, or null if there is no such file. */
   read(path: ByteString): Uint8Array | null;
-  /** Writes the whole file; false if it could not be opened (for example
-   * its folder does not exist). */
-  write(path: ByteString, bytes: Uint8Array): boolean;
+  /** Writes the whole file. 0 when written, eCouldNotOpenFile (30013) if it
+   * could not be opened (for example its folder does not exist), or
+   * eLogFileBadWrite (30016) if the bytes could not be written to it. */
+  write(path: ByteString, bytes: Uint8Array): number;
   /** Where WindowLoadImage also looks for a bitmap with a relative name
    * (`readImageFile` in engine/miniwin/images.ts). Without it there is no
    * search. */
@@ -183,7 +184,7 @@ export interface MiniwinOptions {
   /** Unix seconds, for WindowInfo 21 (creation time). */
   readonly now?: () => number;
   /** MUSHclient's one Mersenne Twister, shared with MtSrand and MtRand, for
-   * the dissolve blend and the noise filters. Default: the engine's own. */
+   * the dissolve blend and the noise filters. Default: Math.random. */
   readonly random?: { real(): number };
 }
 

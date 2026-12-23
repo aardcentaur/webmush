@@ -1,20 +1,17 @@
 // Copyright (c) 2026 aardcentaur
 // SPDX-License-Identifier: MIT
 // Portions ported from MUSHclient, Copyright Nick Gammon.
-// The Mersenne Twister is ported from mt19937ar.c, Copyright (C) 1997 - 2002,
-// Makoto Matsumoto and Takuji Nishimura, BSD licence.
 
 // MUSHclient's own pixel arithmetic: the blend modes, the filters, the
-// texture gradient, the Mersenne Twister its random modes use, and the
-// world functions BlendPixel and FilterPixel.
+// texture gradient, and the world functions BlendPixel and FilterPixel.
 //
 // Ported from MUSHclient (external/mushclient; its notice is in
 // external/mushclient/licences):
-//   blending.h                                  the blend macros
+//   blending.h                                  the blend macros, and the opacity
+//                                               check of Fiendish's MUSHclient
 //   miniwindow.cpp                              BlendImage, Filter, GeneralFilter,
 //                                               MakeTexture
 //   Color.cpp                                   CColor (HSL conversions)
-//   scripting/mt19937ar.c                       the Mersenne Twister and genrand()
 //   scripting/methods/methods_miniwindows.cpp   BlendPixel, FilterPixel
 //
 // Every buffer here is a Windows device-independent bitmap as MUSHclient's
@@ -37,68 +34,6 @@ const clamp = (x: number): number => (x < 0 ? 0 : x > 255 ? 255 : x);
 /** `((nWidth * nBitsPerPixel + 31) & ~31) / 8` (miniwindow.cpp BytesPerLine). */
 export function bytesPerLine(width: number, bitsPerPixel: number): number {
   return ((width * bitsPerPixel + 31) & ~31) / 8;
-}
-
-// ---------------------------------------------------------------------------
-// The Mersenne Twister (scripting/mt19937ar.c, Matsumoto and Nishimura's
-// reference code, BSD licence, as MUSHclient ships it).
-// ---------------------------------------------------------------------------
-const MT_N = 624;
-const MT_M = 397;
-
-/** One generator. MUSHclient has a single global one, shared by `MtSrand`,
- * `MtRand`, the dissolve blend mode and the noise filters. */
-export class MersenneTwister {
-  readonly #mt = new Uint32Array(MT_N);
-  #mti = MT_N + 1;
-
-  /** init_genrand (mt19937ar.c line 57). */
-  seed(s: number): void {
-    const mt = this.#mt;
-    mt[0] = s >>> 0;
-    for (let i = 1; i < MT_N; i++) {
-      const p = mt[i - 1]! ^ (mt[i - 1]! >>> 30);
-      // 1812433253 * p + i, modulo 2^32, without losing precision
-      mt[i] = ((((p & 0xffff0000) >>> 16) * 1812433253) << 16) + (p & 0x0000ffff) * 1812433253 + i;
-    }
-    this.#mti = MT_N;
-  }
-
-  /** genrand_int32: the next 32-bit value. */
-  int32(): number {
-    const mt = this.#mt;
-    let y: number;
-    if (this.#mti >= MT_N) {
-      // init_genrand not called: the default seed (mt19937ar.c line 112)
-      if (this.#mti === MT_N + 1) this.seed(5489);
-      let kk = 0;
-      for (; kk < MT_N - MT_M; kk++) {
-        y = (mt[kk]! & 0x80000000) | (mt[kk + 1]! & 0x7fffffff);
-        mt[kk] = mt[kk + MT_M]! ^ (y >>> 1) ^ (y & 1 ? 0x9908b0df : 0);
-      }
-      for (; kk < MT_N - 1; kk++) {
-        y = (mt[kk]! & 0x80000000) | (mt[kk + 1]! & 0x7fffffff);
-        mt[kk] = mt[kk + (MT_M - MT_N)]! ^ (y >>> 1) ^ (y & 1 ? 0x9908b0df : 0);
-      }
-      y = (mt[MT_N - 1]! & 0x80000000) | (mt[0]! & 0x7fffffff);
-      mt[MT_N - 1] = mt[MT_M - 1]! ^ (y >>> 1) ^ (y & 1 ? 0x9908b0df : 0);
-      this.#mti = 0;
-    }
-    y = mt[this.#mti++]!;
-    y ^= y >>> 11;
-    y ^= (y << 7) & 0x9d2c5680;
-    y ^= (y << 15) & 0xefc60000;
-    y ^= y >>> 18;
-    return y >>> 0;
-  }
-
-  /** MUSHclient's genrand() (mt19937ar.c line 177): a 53-bit double in [0, 1)
-   * from a = int32 >> 5 and b = int32 >> 6, as a | b << 27. */
-  real(): number {
-    const a = this.int32() >>> 5;
-    const b = this.int32() >>> 6;
-    return (a + b * 134217728) * (1.0 / 9007199254740992.0);
-  }
 }
 
 /** What the random modes need of a generator: MUSHclient's genrand(). */
@@ -164,6 +99,13 @@ const or: Blend = (a, b) => (a | b) & 0xff;
 /** Blend_Opacity (blending.h line 43). */
 const blendOpacity = (a: number, b: number, f: Blend, o: number): number =>
   u8(o * f(a, b) + (1 - o) * b + 0.5);
+/** NormalizeBlendOpacity (blending.h in Fiendish's MUSHclient). An opacity that
+ * is not a number is 1. One below 0 or above 1 is null, which the functions
+ * refuse. */
+export function normalizeOpacity(opacity: number): number | null {
+  if (opacity < 0.0 || opacity > 1.0) return null;
+  return opacity >= 0.0 ? opacity : 1.0;
+}
 /** Simple_Opacity (blending.h line 45). */
 export const simpleOpacity = (b: number, x: number, o: number): number =>
   u8(o * x + (1 - o) * b + 0.5);
@@ -265,7 +207,7 @@ function colourChannel(f: Channel, b: number, o: number, withOpacity: boolean): 
 // ---------------------------------------------------------------------------
 // CColor (Color.cpp): RGB <-> HLS, as MUSHclient converts.
 // ---------------------------------------------------------------------------
-class CColor {
+export class CColor {
   #isRgb = true;
   #isHls = false;
   #r = 0;
@@ -748,7 +690,7 @@ export function blendPixel(
   blend: number,
   base: number,
   mode: number,
-  opacity: number,
+  givenOpacity: number,
   rng: RandomSource,
 ): number {
   const rA = getR(blend),
@@ -757,11 +699,15 @@ export function blendPixel(
   const rB = getR(base),
     gB = getG(base),
     bB = getB(base);
-  if (opacity < 0.0 || opacity > 1.0) return -2;
+  const opacity = normalizeOpacity(givenOpacity);
+  if (opacity === null) return -2;
   // At opacity 0 Fiendish's MUSHclient returns the base colour for every mode,
   // modes 42..50 included, where the macro expansion (see colourChannel) would
-  // not.
-  if (opacity === 0 && mode >= 1 && mode <= 64) return base & 0xffffff;
+  // not. Dissolve still uses its random number.
+  if (opacity === 0 && mode >= 1 && mode <= 64) {
+    if (mode === 4) rng.real();
+    return base & 0xffffff;
+  }
   let r: number, g: number, b: number;
   const op = CHANNEL_MODES.get(mode);
   const cop = COLOUR_MODES.get(mode);
@@ -909,26 +855,14 @@ export function filterPixel(
   return rgb(clamp(r), clamp(g), clamp(b));
 }
 
-/** MakeTexture (miniwindow.cpp line 2555), gradient mode 3: columns in the
- * outer loop, each byte `(col ^ row) * channel` cast to a byte; rows are DIB
- * rows (bottom-up). */
-export function makeTexture(
-  multiplier: number,
-  buf: Uint8Array,
-  width: number,
-  height: number,
-): void {
-  const rv = getR(multiplier),
-    gv = getG(multiplier),
-    bv = getB(multiplier);
-  const inc = bytesPerLine(width, 24);
-  for (let col = 0; col < width; col++) {
-    let p = col * 3;
-    for (let row = 0; row < height; row++, p += inc) {
-      const c = col ^ row;
-      buf[p] = (c * bv) & 0xff;
-      buf[p + 1] = (c * gv) & 0xff;
-      buf[p + 2] = (c * rv) & 0xff;
-    }
-  }
+/** The colour of one pixel of gradient mode 3 (MakeTexture, miniwindow.cpp line
+ * 2555). Each channel is `(col ^ row) * channel` cast to a byte. Row 0 is the
+ * bottom row of the rectangle. */
+export function textureColour(multiplier: number, col: number, row: number): number {
+  const c = col ^ row;
+  return (
+    ((c * getR(multiplier)) & 0xff) |
+    (((c * getG(multiplier)) & 0xff) << 8) |
+    (((c * getB(multiplier)) & 0xff) << 16)
+  );
 }

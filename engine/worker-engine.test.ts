@@ -4880,3 +4880,71 @@ test("threads: without shared memory the page is asked for nothing and join fail
   assert.ok(r.lines().includes("thread true false false"), JSON.stringify(r.lines()));
   assert.equal(r.posted.filter((m) => m.kind === "threadStart").length, 0);
 });
+
+// --- Miniwindows: the random numbers, WindowWrite's codes, BufferedRepaint --------
+
+test("the noise filters, dissolve, BlendPixel and FilterPixel draw from MtRand's generator", async () => {
+  const r = await scripted();
+  const draws = async (count: number, run: string): Promise<void> => {
+    // after MtSrand (1), `run` moves MtRand on by `count` numbers
+    assert.deepEqual(
+      await lua(
+        r,
+        `MtSrand (1) for i = 1, ${count} do MtRand () end local expected = MtRand ()
+         MtSrand (1) ${run} Note (tostring (MtRand () == expected))`,
+      ),
+      ["true"],
+      run,
+    );
+  };
+  await lua(
+    r,
+    `WindowCreate ("n", 0, 0, 3, 2, 12, 0, 0x808080) WindowImageFromWindow ("n", "i", "n")
+     WindowCreate ("z", 0, 0, 3, 2, 12, 0, 0x808080)`,
+  );
+  await draws(24, `WindowFilter ("n", 0, 0, 0, 0, 1, 50)`);
+  await draws(6, `WindowFilter ("n", 0, 0, 0, 0, 2, 50)`);
+  await draws(8, `WindowBlendImage ("n", "i", 0, 0, 0, 0, 4, 0.5)`);
+  await draws(8, `WindowBlendImage ("n", "i", 0, 0, 0, 0, 4, 0)`);
+  await draws(1, `BlendPixel (1, 2, 4, 0.5)`);
+  await draws(1, `BlendPixel (1, 2, 4, 0)`);
+  await draws(0, `BlendPixel (1, 2, 1, 0)`);
+  await draws(3, `FilterPixel (0x808080, 1, 50)`);
+  await draws(1, `FilterPixel (0x808080, 2, 50)`);
+  // the noise itself follows the seed
+  const noise = async (seed: number): Promise<string[]> =>
+    await lua(
+      r,
+      `WindowRectOp ("z", 2, 0, 0, 0, 0, 0x808080) MtSrand (${seed})
+       WindowFilter ("z", 0, 0, 0, 0, 1, 50)
+       Note (WindowGetPixel ("z", 0, 0) .. " " .. WindowGetPixel ("z", 1, 1))`,
+    );
+  const first = await noise(1);
+  assert.deepEqual(await noise(1), first);
+  assert.notDeepEqual(await noise(2), first);
+});
+
+test("WindowWrite: 30013 where the file cannot be opened, 30016 where the store is full", async () => {
+  const backend = new MemoryBackend();
+  const r = await scripted({ backend });
+  await lua(r, `WindowCreate ("w", 0, 0, 40, 40, 12, 0, 0)`);
+  assert.deepEqual(await lua(r, `Note (WindowWrite ("w", "none\\\\x.bmp"))`), ["30013"]);
+  assert.deepEqual(await lua(r, `Note (WindowWrite ("w", "x.bmp"))`), ["0"]);
+  backend.quotaBytes = backend.bytes();
+  assert.deepEqual(await lua(r, `Note (WindowWrite ("w", "y.bmp"))`), ["30016"]);
+});
+
+test("BufferedRepaint: a picture in the middle of a script once the interval has passed", async () => {
+  const r = await scripted();
+  await lua(r, `WindowCreate ("b", 0, 0, 4, 4, 12, 0, 0) WindowShow ("b", true)`);
+  const pictures = async (code: string): Promise<number> => {
+    const before = r.posted.length;
+    await lua(r, code);
+    return r.posted.slice(before).filter((m) => m.kind === "surface" && m.change.op === "pixels")
+      .length;
+  };
+  const twice = `WindowSetPixel ("b", 0, 0, 1) BufferedRepaint () WindowSetPixel ("b", 0, 0, 2)`;
+  assert.equal(await pictures(twice), 1); // only the end of the task
+  r.clock.time += 100;
+  assert.equal(await pictures(twice), 2);
+});

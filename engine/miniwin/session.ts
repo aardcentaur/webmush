@@ -23,6 +23,8 @@
 //     localFonts, // MiniwinLocalFonts: the install folder's font files,
 //                // loaded next as AddFont loads a file
 //     localFontFailed, // told the path of each of those that does not load
+//     random,    // the world's random generator, for the noise filters and
+//                // the dissolve blend
 //     glyphs,    // glyphSourceFor(self, []) from fonts-runtime.ts
 //     worldOwner // the label the world's own Lua state was created with
 //   });
@@ -68,8 +70,10 @@ export interface MiniwinSessionOptions {
   /** The owner label of the world's own Lua state (`VmState.owner`);
    * every other owner is a plugin's ID. Default "world". */
   readonly worldOwner?: string;
-  /** Unix seconds (WindowInfo 21). */
+  /** The clock, in milliseconds since 1970 (WindowInfo 21, BufferedRepaint). */
   readonly now?: () => number;
+  /** The generator MtSrand and MtRand use in this world. */
+  readonly random?: MiniwinOptions["random"];
   /**
    * Called after each `TextRectangle` call, inside the script's run: the
    * worker has the core work out the wrap column again and send the window
@@ -96,12 +100,14 @@ export class MiniwinSession {
   constructor(options: MiniwinSessionOptions) {
     this.#worldOwner = options.worldOwner ?? "world";
     this.#onTextRectangle = options.onTextRectangle ?? null;
+    const now = options.now ?? (() => Date.now());
     this.engine = new Miniwindows({
       ...(options.decodeImage ? { decodeImage: options.decodeImage } : {}),
       ...(options.blendScaled ? { blendScaled: options.blendScaled } : {}),
       ...(options.glyphs ? { glyphs: options.glyphs } : {}),
       ...(options.files ? { files: options.files } : {}),
-      ...(options.now ? { now: options.now } : {}),
+      ...(options.random ? { random: options.random } : {}),
+      now: () => Math.floor(now() / 1000),
       currentPlugin: () => this.#current,
     });
     this.fontFamilies = options.fonts ? loadShippedFonts(this.engine, options.fonts) : [];
@@ -110,7 +116,7 @@ export class MiniwinSession {
       loadLocalFonts(this.engine, options.localFonts, (path) => failed?.(path));
     }
     this.asker = options.asker ?? null;
-    this.surfaces = new SurfacePublisher(this.engine, options.page, options.tasks);
+    this.surfaces = new SurfacePublisher(this.engine, options.page, options.tasks, now);
     this.mouse = new MiniwinMouse(this.engine, options.scripts, this.surfaces);
     this.registry = createMiniwinRegistry(this);
   }
@@ -142,7 +148,7 @@ export class MiniwinSession {
     this.#onTextRectangle?.();
   }
 
-  /** Sends what changed now (Repaint, and before any wait for the page). */
+  /** Sends what changed now, before any wait for the page. */
   flush(): void {
     this.surfaces.flush();
   }

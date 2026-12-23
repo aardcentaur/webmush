@@ -28,13 +28,19 @@ function setup() {
     },
   };
   let end: (() => void) | null = null;
+  const clock = { ms: 1_000_000 };
   const m = new Miniwindows();
-  const pub = new SurfacePublisher(m, page, {
-    onTaskEnd(l) {
-      end = l;
-      return () => (end = null);
+  const pub = new SurfacePublisher(
+    m,
+    page,
+    {
+      onTaskEnd(l) {
+        end = l;
+        return () => (end = null);
+      },
     },
-  });
+    () => clock.ms,
+  );
   pub.setOutputArea({ width: 800, height: 600, columns: 100, rows: 40 });
   const task = (run: () => void): string[] => {
     trace.length = 0;
@@ -42,7 +48,7 @@ function setup() {
     end?.();
     return [...trace];
   };
-  return { m, pub, task, changes, effects, trace };
+  return { m, pub, task, changes, effects, trace, clock };
 }
 
 test("a hidden window sends no pixels until it is shown; then once", () => {
@@ -298,4 +304,184 @@ test("ignoreMouse in the layer: only for the ignore-mouse flag, and re-sent when
     ["layer 2"],
   );
   assert.deepEqual(changes[0], { op: "layer", surface: 2, layer: { underneath: false, order: 1 } });
+});
+
+test("a window with a side of 0 reaches the page with that size and no pixels", () => {
+  const { m, task, changes } = setup();
+  task(() => {
+    m.WindowCreate("w", 0, 0, 0, 5, 12, 2, 0xff);
+    m.WindowSetPixel("w", 0, 0, 0xffffff);
+    m.WindowShow("w", true);
+  });
+  for (const c of changes) {
+    if (c.op !== "create" && c.op !== "pixels") continue;
+    assert.deepEqual([c.width, c.height], [0, 5]);
+    if (c.op === "pixels") assert.equal(c.rgba.length, 0);
+  }
+  assert.ok(changes.some((c) => c.op === "pixels"));
+});
+
+/** A shown window whose pixels were just sent, and a way to draw in it. */
+function shown() {
+  const s = setup();
+  s.task(() => {
+    s.m.WindowCreate("w", 0, 0, 4, 2, 12, 0, 0);
+    s.m.WindowShow("w", true);
+  });
+  let colour = 0;
+  /** Draws, runs `ask`, and says how many pictures that sent. */
+  const sent = (ask: () => void): number => {
+    s.m.WindowSetPixel("w", 0, 0, ++colour);
+    const before = s.trace.length;
+    ask();
+    return s.trace.length - before;
+  };
+  return { ...s, sent };
+}
+
+test("BufferedRepaint sends at once when its interval has passed since surfaces were sent", () => {
+  const { pub, clock, task, sent } = shown();
+  const t = task(() => {
+    clock.ms += 99;
+    assert.equal(
+      sent(() => pub.requestRepaint(0.1)),
+      0,
+    );
+    clock.ms += 1;
+    assert.equal(
+      sent(() => pub.requestRepaint(0.1)),
+      1,
+    );
+    // the time runs from that send, then from a Repaint
+    assert.equal(
+      sent(() => pub.requestRepaint(0.1)),
+      0,
+    );
+    assert.equal(
+      sent(() => pub.requestRepaint(0)),
+      1,
+    );
+    clock.ms += 60;
+    assert.equal(
+      sent(() => pub.repaint()),
+      1,
+    );
+    clock.ms += 60;
+    assert.equal(
+      sent(() => pub.requestRepaint(0.1)),
+      0,
+    );
+  });
+  assert.equal(t.length, 4, "the end of the task sends what was left");
+  // and from the end of a task that sent something
+  clock.ms += 60;
+  task(() =>
+    assert.equal(
+      sent(() => pub.requestRepaint(0.1)),
+      0,
+    ),
+  );
+  clock.ms += 60;
+  task(() => undefined); // sends nothing
+  clock.ms += 60;
+  task(() =>
+    assert.equal(
+      sent(() => pub.requestRepaint(0.1)),
+      1,
+    ),
+  );
+});
+
+test("BufferedRepaint: the smallest interval asked for counts until a repaint or the task's end", () => {
+  const { pub, clock, task, sent } = shown();
+  task(() => {
+    assert.equal(
+      sent(() => pub.requestRepaint(0.1)),
+      0,
+    );
+    clock.ms += 200;
+    assert.equal(
+      sent(() => pub.requestRepaint(5)),
+      1,
+    );
+    clock.ms += 200;
+    assert.equal(
+      sent(() => pub.requestRepaint(5)),
+      0,
+    );
+    assert.equal(
+      sent(() => pub.repaint()),
+      1,
+    );
+    assert.equal(
+      sent(() => pub.requestRepaint(0.1)),
+      0,
+    );
+  });
+  clock.ms += 200;
+  task(() =>
+    assert.equal(
+      sent(() => pub.requestRepaint(5)),
+      0,
+    ),
+  );
+});
+
+test("a paused BufferedRepaint sends when the pause ends, if its interval has passed", () => {
+  const { pub, clock, task, sent } = shown();
+  clock.ms += 1000;
+  task(() => {
+    pub.pauseRepaints(true);
+    assert.equal(
+      sent(() => pub.requestRepaint(0.1)),
+      0,
+    );
+    assert.equal(
+      sent(() => pub.pauseRepaints(false)),
+      1,
+    );
+    // no request, so nothing to send
+    clock.ms += 1000;
+    pub.pauseRepaints(true);
+    assert.equal(
+      sent(() => pub.pauseRepaints(false)),
+      0,
+    );
+    // the interval has not passed
+    pub.repaint();
+    pub.pauseRepaints(true);
+    pub.requestRepaint(0.1);
+    assert.equal(
+      sent(() => pub.pauseRepaints(false)),
+      0,
+    );
+    // Repaint sends while paused, and answers the request
+    pub.pauseRepaints(true);
+    pub.requestRepaint(0.1);
+    assert.equal(
+      sent(() => pub.repaint()),
+      1,
+    );
+    clock.ms += 1000;
+    assert.equal(
+      sent(() => pub.pauseRepaints(false)),
+      0,
+    );
+  });
+  // a pause does not hold back the end of the task, and the request is kept past it
+  const t = task(() => {
+    pub.pauseRepaints(true);
+    assert.equal(
+      sent(() => pub.requestRepaint(0.1)),
+      0,
+    );
+  });
+  assert.deepEqual(t, ["pixels 1"]);
+  clock.ms += 1000;
+  task(() =>
+    assert.equal(
+      sent(() => pub.pauseRepaints(false)),
+      1,
+    ),
+  );
 });

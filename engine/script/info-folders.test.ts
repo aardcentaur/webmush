@@ -3,12 +3,11 @@
 
 // GetInfo's folder and file selectors as a MUSHclient installed in the
 // install folder answers them, selectors another part of the engine
-// answers, and ANSI, Save and SetBufferedRepaintPaused.
+// answers, and ANSI and Save.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { INSTALL, pluginXml, testWorld, worldXml } from "./world-testing.test.ts";
-import { WORLD_SIGNATURES } from "./world-table.ts";
 import { bytes, text } from "./bytes.ts";
 import { createStorageRegistry } from "../storage/registry.ts";
 
@@ -138,34 +137,4 @@ test("Save writes the world and the plugins that save state, and answers false",
 test("Save of a world never saved needs the save dialog: not saved", async () => {
   const w = await world({ worldFile: false });
   assert.deepEqual(w.lua(null, `return Save ()`), [true]);
-});
-
-test("SetBufferedRepaintPaused takes an optional boolean and returns nothing", async () => {
-  const w = await world();
-  const outcome = (call: string): string =>
-    `(function () local r local ok, e = pcall (function () r = select ("#", ${call}) end) if ok then return r end return e end) ()`;
-  const calls = [
-    "SetBufferedRepaintPaused ()",
-    "SetBufferedRepaintPaused (nil)",
-    "SetBufferedRepaintPaused (true)",
-    "SetBufferedRepaintPaused (false)",
-    "SetBufferedRepaintPaused (0)",
-    'SetBufferedRepaintPaused ("1")',
-    'SetBufferedRepaintPaused ("x")',
-    "SetBufferedRepaintPaused ({})",
-  ];
-  const type = (got: string) =>
-    `test:1: bad argument #1 to 'SetBufferedRepaintPaused' (number expected, got ${got})`;
-  assert.deepEqual(w.lua(null, `return ${calls.map(outcome).join(", ")}`), [
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    type("string"),
-    type("table"),
-  ]);
-  const signature = WORLD_SIGNATURES.find((g) => g.name === "SetBufferedRepaintPaused");
-  assert.deepEqual(signature?.args, [{ kind: "optional boolean", default: false }]);
 });

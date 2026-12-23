@@ -523,7 +523,7 @@ test("GetInfo (76): the first font file AddFont added, in the order MUSHclient's
     ["c:\\fonts\\a.fon", fon],
   ]);
   const m = new Miniwindows({
-    files: { read: (p: string) => files.get(p.toLowerCase()) ?? null, write: () => false },
+    files: { read: (p: string) => files.get(p.toLowerCase()) ?? null, write: () => 30013 },
   });
   assert.equal(m.firstAddedFont(), "");
   assert.equal(m.AddFont("C:\\Fonts\\B.fon"), E.eOK);

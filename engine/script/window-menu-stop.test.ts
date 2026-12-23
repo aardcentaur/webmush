@@ -36,7 +36,7 @@ async function menuWorld(
               return answer(world!);
             },
           },
-          files: { read: () => null, write: () => true },
+          files: { read: () => null, write: () => 0 },
           decodeImage: () => {
             throw new Error("no images here");
           },

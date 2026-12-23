@@ -35,7 +35,7 @@ function store(files: Record<string, Uint8Array>) {
       reads.push(p);
       return map.get(p.toLowerCase()) ?? null;
     },
-    write: () => false,
+    write: () => 30013,
   };
 }
 

@@ -24,6 +24,10 @@
 // - the text rectangle, if TextRectangle was called or the output area's
 //   size changed.
 //
+// BufferedRepaint sends at once too, but only when the interval it is given
+// has passed since surfaces were last sent. SetBufferedRepaintPaused holds
+// that back. Neither delays what is sent when the task ends.
+//
 // Where each window goes is computed by placement.ts at every flush, as
 // MUSHclient computes it at every paint. Visible means shown and not hidden
 // for lack of room. Layers: `underneath` from the draw-underneath flag,
@@ -84,13 +88,33 @@ export class SurfacePublisher {
   #text: TextRectangleSettings = NO_TEXT_RECTANGLE;
   #textDirty = false;
   readonly #stop: (() => void)[] = [];
+  /** The clock, in milliseconds. */
+  readonly #now: () => number;
+  /** When a surface message was last sent, by that clock. */
+  #sentAt = -Infinity;
+  /** The smallest interval of the BufferedRepaint calls not yet answered by a
+   * repaint, in seconds, or null when there are none. */
+  #interval: number | null = null;
+  #paused = false;
 
-  constructor(engine: Miniwindows, page: MiniwinPage, tasks?: MiniwinTaskEnd) {
+  constructor(
+    engine: Miniwindows,
+    page: MiniwinPage,
+    tasks?: MiniwinTaskEnd,
+    now: () => number = () => Date.now(),
+  ) {
     this.#engine = engine;
-    this.#page = page;
+    this.#page = {
+      surface: (change) => {
+        this.#sentAt = now();
+        page.surface(change);
+      },
+      effect: (effect) => page.effect(effect),
+    };
+    this.#now = now;
     for (const n of engine.names()) this.#tracked.set(n, { sent: null, dirty: true });
     this.#stop.push(engine.onChanged((name, kind) => this.#changed(name, kind)));
-    if (tasks) this.#stop.push(tasks.onTaskEnd(() => this.flush()));
+    if (tasks) this.#stop.push(tasks.onTaskEnd(() => this.#taskEnded()));
   }
 
   /** Stops listening. */
@@ -147,6 +171,37 @@ export class SurfacePublisher {
       if (t.sent?.surface === surface) return { name, placement: t.sent.placement };
     }
     return null;
+  }
+
+  /** What Repaint does. It sends the changes now, which answers every
+   * BufferedRepaint. */
+  repaint(): void {
+    this.#interval = null;
+    this.flush();
+  }
+
+  /** What BufferedRepaint does. It repaints now if `interval` seconds have passed
+   * since surfaces were last sent. The smallest interval asked for counts. */
+  requestRepaint(interval: number): void {
+    this.#interval = Math.min(this.#interval ?? Infinity, interval);
+    this.#repaintIfDue();
+  }
+
+  /** What SetBufferedRepaintPaused does. A request made while paused is kept, also past
+   * the end of the task, and looked at again when the pause ends. */
+  pauseRepaints(paused: boolean): void {
+    this.#paused = paused;
+    this.#repaintIfDue();
+  }
+
+  #repaintIfDue(): void {
+    if (this.#paused || this.#interval === null) return;
+    if ((this.#now() - this.#sentAt) / 1000 >= this.#interval) this.repaint();
+  }
+
+  #taskEnded(): void {
+    this.flush();
+    if (!this.#paused) this.#interval = null;
   }
 
   /** Sends everything changed since the last flush, now. */

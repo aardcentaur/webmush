@@ -4,7 +4,8 @@
 
 // The miniwindow world functions, as a registry (engine/api/world.ts) for
 // the world-function binding: every Window* function, BlendPixel,
-// FilterPixel, TextRectangle, Repaint, AddFont and utils.getfontfamilies.
+// FilterPixel, TextRectangle, Repaint, BufferedRepaint,
+// SetBufferedRepaintPaused, AddFont and utils.getfontfamilies.
 // Each takes its arguments in the
 // forms the binding hands them over (names as byte strings, other strings as
 // bytes, numbers, booleans; optional arguments already given their
@@ -102,6 +103,8 @@ export const MINIWIN_FUNCTIONS: readonly string[] = [
   "FilterPixel",
   "TextRectangle",
   "Repaint",
+  "BufferedRepaint",
+  "SetBufferedRepaintPaused",
 ];
 
 /** Every utils function this registry implements, by its name in the
@@ -362,7 +365,25 @@ export function createMiniwinRegistry(session: MiniwinSession): WorldRegistry {
   // Repaint (methods_output.cpp line 639): paints now, in the middle of the
   // script
   done("Repaint", () => {
-    session.surfaces.flush();
+    session.surfaces.repaint();
+    return undefined;
+  });
+
+  // BufferedRepaint and SetBufferedRepaintPaused, which only Fiendish's
+  // MUSHclient has (methods_output.cpp lines 554 and 561)
+  done("BufferedRepaint", (c, a) => {
+    const minInterval = num(a[0]);
+    if (!Number.isFinite(minInterval) || minInterval < 0) {
+      return {
+        kind: "raise",
+        message: `bad argument #1 to '${c.name}' (min_interval must be a finite nonnegative number)`,
+      };
+    }
+    session.surfaces.requestRepaint(minInterval);
+    return undefined;
+  });
+  done("SetBufferedRepaintPaused", (_c, a) => {
+    session.surfaces.pauseRepaints(bool(a[0]));
     return undefined;
   });
 

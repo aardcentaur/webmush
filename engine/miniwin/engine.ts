@@ -43,10 +43,8 @@ import {
 } from "./images.ts";
 import {
   blendBuffers,
-  bytesPerLine,
   filterBuffer,
-  makeTexture,
-  MersenneTwister,
+  normalizeOpacity,
   type RandomSource,
   simpleOpacity,
   u8,
@@ -60,6 +58,7 @@ export const E = {
   eNoNameSpecified: 30003,
   eInvalidObjectLabel: 30008,
   eCouldNotOpenFile: 30013,
+  eLogFileBadWrite: 30016,
   eUnknownOption: 30025,
   eBadParameter: 30046,
   eFileNotFound: 30051,
@@ -86,6 +85,8 @@ const L = (d: number): number => {
 const H = (d: number): number => (L(d) << 16) >> 16;
 /** double to float. */
 const F = (d: number): number => Math.fround(d);
+
+const INT_MAX = 0x7fffffff;
 
 /** Whether a number truncates to a C long: finite, and inside the 32-bit
  * range once its fraction is dropped. The image functions refuse a
@@ -186,7 +187,9 @@ class Window implements WindowMouse {
   addingHotspot = false;
   rect: WindowRect = { left: 0, top: 0, right: 0, bottom: 0 };
   created = 0;
-  surface = new Surface(0, 0);
+  /** The bitmap. It is at least one pixel each way, also where `width` or
+   * `height` is 0. */
+  surface = new Surface(1, 1);
   gdi = new Gdi(this.surface, newDeviceContext());
   readonly fonts = new Map<string, Font>();
   readonly images = new Map<string, Bitmap>();
@@ -287,8 +290,8 @@ export class Miniwindows implements MiniwinEngine {
   readonly #files: MiniwinFiles | null;
   readonly #plugin: () => string;
   readonly #now: () => number;
-  /** The generator for the dissolve blend and the noise filters: MUSHclient
-   * has one, shared with MtSrand and MtRand. */
+  /** The generator for the dissolve blend and the noise filters. In a world it
+   * is the one MtSrand and MtRand use. */
   readonly random: RandomSource;
 
   constructor(options: MiniwinOptions = {}) {
@@ -298,7 +301,7 @@ export class Miniwindows implements MiniwinEngine {
     this.#files = options.files ?? null;
     this.#plugin = options.currentPlugin ?? (() => "");
     this.#now = options.now ?? (() => Math.floor(Date.now() / 1000));
-    this.random = options.random ?? new MersenneTwister();
+    this.random = options.random ?? { real: () => Math.random() };
     for (const f of options.fonts ?? []) this.#fonts.add(f);
     this.#fonts.proportionalDefaults = [...(options.proportionalDefaults ?? [])];
     this.#fonts.fixedDefaults = [...(options.fixedDefaults ?? [])];
@@ -447,25 +450,32 @@ export class Miniwindows implements MiniwinEngine {
     };
   }
 
+  /** The window's pixels at the size the script asked for, so none when a side
+   * is 0. */
   pixels(name: string): { width: number; height: number; rgba: Uint8Array } | null {
     const w = this.#windows.get(name);
     if (!w) return null;
-    const s = w.surface,
-      rgba = new Uint8Array(s.width * s.height * 4);
-    for (let i = 0; i < s.px.length; i++) {
-      const c = s.px[i]!;
+    const count = w.width * w.height,
+      rgba = new Uint8Array(count * 4);
+    for (let i = 0; i < count; i++) {
+      const c = w.surface.px[i]!;
       rgba[i * 4] = c & 0xff;
       rgba[i * 4 + 1] = (c >>> 8) & 0xff;
       rgba[i * 4 + 2] = (c >>> 16) & 0xff;
       rgba[i * 4 + 3] = 255;
     }
-    return { width: s.width, height: s.height, rgba };
+    return { width: w.width, height: w.height, rgba };
   }
 
   /** The window's COLORREF pixels themselves (no copy): for tests and the
    * compatibility adapter. */
   surface(name: string): Surface | null {
     return this.#windows.get(name)?.surface ?? null;
+  }
+
+  /** A window's bitmap, which MUSHclient makes at least 1 by 1. */
+  static #bitmap(width: number, height: number): Surface {
+    return new Surface(Math.max(width, 1), Math.max(height, 1));
   }
 
   #win(name: string): Window | undefined {
@@ -506,7 +516,7 @@ export class Miniwindows implements MiniwinEngine {
     w.position = H(position);
     w.flags = Flags;
     w.background = Bg;
-    w.surface = new Surface(Width, Height);
+    w.surface = Miniwindows.#bitmap(Width, Height);
     w.gdi = new Gdi(w.surface, newDeviceContext());
     w.gdi.fillSolidRect(0, 0, Width, Height, colorref(Bg));
     w.show = false;
@@ -623,12 +633,15 @@ export class Miniwindows implements MiniwinEngine {
     if (!w) return E.eNoSuchWindow;
     if (Width === w.width && Height === w.height) return E.eOK;
     const old = w.surface;
-    w.surface = new Surface(Width, Height);
+    const s = Miniwindows.#bitmap(Width, Height);
+    w.surface = s;
     w.gdi = new Gdi(w.surface, w.gdi.dc);
     w.gdi.fillSolidRect(0, 0, Width, Height, colorref(L(background)));
-    for (let y = 0; y < Math.min(old.height, Height); y++) {
-      for (let x = 0; x < Math.min(old.width, Width); x++) {
-        w.surface.px[y * Width + x] = old.px[y * old.width + x]!;
+    // The copy has the window's old size, so nothing is copied from a window
+    // with a side of 0, although its bitmap has pixels.
+    for (let y = 0; y < Math.min(w.height, s.height); y++) {
+      for (let x = 0; x < Math.min(w.width, s.width); x++) {
+        s.px[y * s.width + x] = old.px[y * old.width + x]!;
       }
     }
     w.width = Width;
@@ -638,19 +651,20 @@ export class Miniwindows implements MiniwinEngine {
     return E.eOK;
   }
 
+  /** WindowWrite. The name is checked without the white space around it, and the
+   * file is opened by the name as given. */
   WindowWrite(name: string, fileName: ByteText): number {
     const w = this.#win(name);
     if (!w) return E.eNoSuchWindow;
-    const f = textOf(fileName).trim();
+    const path = textOf(fileName),
+      f = path.trim();
     if (!f) return E.eNoNameSpecified;
     if (f.length < 5) return E.eBadParameter;
     const ext = f.slice(-4).toLowerCase();
     if (ext !== ".bmp" && ext !== ".png") return E.eBadParameter;
-    const s = w.surface;
-    const bytes =
-      ext === ".bmp" ? encodeBmp(s.width, s.height, s.px) : encodePng(s.width, s.height, s.px);
-    if (!this.#files || !this.#files.write(f, bytes)) return E.eCouldNotOpenFile;
-    return E.eOK;
+    const encode = ext === ".bmp" ? encodeBmp : encodePng;
+    const bytes = encode(w.width, w.height, w.surface.px);
+    return this.#files?.write(path, bytes) ?? E.eCouldNotOpenFile;
   }
 
   // ------------------------------------------------------------ pixels
@@ -917,11 +931,7 @@ export class Miniwindows implements MiniwinEngine {
       height = B - Top;
     if (width <= 0 || height <= 0) return E.eOK;
     if (Mode === 3) {
-      // texture (miniwindow.cpp MakeTexture)
-      const per = bytesPerLine(width, 24),
-        buf = new Uint8Array(per * height);
-      makeTexture(L(startColour), buf, width, height);
-      dibToSurface(w.surface, Left, Top, width, height, { buf, perLine: per });
+      w.gdi.texture(Left, Top, R, B, L(startColour));
     } else if (Mode === 1 || Mode === 2) {
       w.gdi.gradient(Left, Top, R, B, colorref(L(startColour)), colorref(L(endColour)), Mode);
     } else return E.eUnknownOption;
@@ -1196,26 +1206,20 @@ export class Miniwindows implements MiniwinEngine {
       }
       pen += f.advance(u);
     }
+    const line = (top: number, h: number): void =>
+      s.fill(Math.max(x, cl), Math.max(top, ct), Math.min(pen, cr), Math.min(top + h, cb), colour);
     if ((f.underline || f.strikeout) && f.file) {
       const file = f.file,
         sc = f.ppem / file.unitsPerEm,
         base = y + f.metrics.ascent;
-      const bar = (pos: number, size: number): void => {
-        const h = Math.max(1, Math.round(size * sc)),
-          top = base - Math.round(pos * sc);
-        for (let yy = top; yy < top + h; yy++) for (let xx = x; xx < pen; xx++) blend(xx, yy, 255);
-      };
+      const bar = (pos: number, size: number): void =>
+        line(base - Math.round(pos * sc), Math.max(1, Math.round(size * sc)));
       if (f.underline) bar(file.underlinePosition, file.underlineThickness);
       if (f.strikeout) bar(file.os2.strikeoutPosition, file.os2.strikeoutSize);
     } else if ((f.underline || f.strikeout) && f.bars) {
       const b = f.bars;
-      const bar = (top: number): void => {
-        for (let yy = y + top; yy < y + top + b.size; yy++) {
-          for (let xx = x; xx < pen; xx++) blend(xx, yy, 255);
-        }
-      };
-      if (f.underline) bar(b.underline);
-      if (f.strikeout) bar(b.strikeout);
+      if (f.underline) line(y + b.underline, b.size);
+      if (f.strikeout) line(y + b.strikeout, b.size);
     }
   }
 
@@ -1236,13 +1240,14 @@ export class Miniwindows implements MiniwinEngine {
    * looked for in the install folder (`readImageFile`). The image format is
    * determined by the file's first few bytes, whereas Nick Gammon's MUSHclient
    * uses the file extension. Anything but BMP, PNG or TGA is
-   * eUnableToLoadImage. A load that fails leaves the old image in place.
+   * eUnableToLoadImage. A load that fails leaves the old image in place. A name
+   * of only white space counts as empty. Any other is used as given.
    */
   WindowLoadImage(name: string, imageId: string, fileName: ByteText): number {
     const w = this.#win(name);
     if (!w) return E.eNoSuchWindow;
-    const f = textOf(fileName).trim();
-    if (!f) {
+    const f = textOf(fileName);
+    if (!f.trim()) {
       w.images.delete(imageId);
       return E.eOK;
     }
@@ -1321,8 +1326,9 @@ export class Miniwindows implements MiniwinEngine {
     if (!w) return E.eNoSuchWindow;
     const src = this.#win(sourceWindow);
     if (!src) return E.eNoSuchWindow;
+    const px = src.surface.px.slice(0, src.width * src.height);
     w.images.delete(imageId);
-    w.images.set(imageId, deviceBitmap(src.width, src.height, src.surface.px.slice()));
+    w.images.set(imageId, deviceBitmap(src.width, src.height, px));
     return E.eOK;
   }
 
@@ -1357,23 +1363,19 @@ export class Miniwindows implements MiniwinEngine {
       height = SrcBottom - SrcTop;
     const Mode = H(mode);
     if (width > 0 && height > 0) {
+      if (width > INT_MAX || height > INT_MAX) return E.eBadParameter;
       switch (Mode) {
         case 1:
           w.gdi.bitblt(bm, Left, Top, width, height, SrcLeft, SrcTop, false);
           break;
-        case 2:
-          w.gdi.stretchblt(
-            bm,
-            Left,
-            Top,
-            w.fixRight(L(right)) - Left,
-            w.fixBottom(L(bottom)) - Top,
-            SrcLeft,
-            SrcTop,
-            width,
-            height,
-          );
+        case 2: {
+          const dw = w.fixRight(L(right)) - Left,
+            dh = w.fixBottom(L(bottom)) - Top;
+          if (dw === 0 || dh === 0) return E.eOK;
+          if (!fitsLong(dw) || !fitsLong(dh)) return E.eBadParameter;
+          w.gdi.stretchblt(bm, Left, Top, dw, dh, SrcLeft, SrcTop, width, height);
           break;
+        }
         case 3: {
           // transparent: white background, black text while copying (miniwindow.cpp line 1414)
           const [bk, tx] = [dc.bkColour, dc.textColour];
@@ -1501,7 +1503,7 @@ export class Miniwindows implements MiniwinEngine {
     right: number,
     bottom: number,
     mode: number,
-    opacity = 1,
+    givenOpacity = 1,
     srcLeft = 0,
     srcTop = 0,
     srcRight = 0,
@@ -1518,7 +1520,8 @@ export class Miniwindows implements MiniwinEngine {
     );
     const bm = w.images.get(imageId);
     if (!bm) return E.eImageNotInstalled;
-    if (opacity < 0.0 || opacity > 1.0) return E.eBadParameter;
+    const opacity = normalizeOpacity(givenOpacity);
+    if (opacity === null) return E.eBadParameter;
     const [sl, st, sr, sb] = Miniwindows.#srcRect(
       bm,
       L(srcLeft),
@@ -1552,7 +1555,7 @@ export class Miniwindows implements MiniwinEngine {
     right: number,
     bottom: number,
     mode: number,
-    opacity = 1,
+    givenOpacity = 1,
     srcLeft = 0,
     srcTop = 0,
     srcRight = 0,
@@ -1567,7 +1570,8 @@ export class Miniwindows implements MiniwinEngine {
       L(right),
       L(bottom),
     );
-    if (opacity < 0.0 || opacity > 1.0) return E.eBadParameter;
+    const opacity = normalizeOpacity(givenOpacity);
+    if (opacity === null) return E.eBadParameter;
     const bm = w.images.get(imageId);
     if (!bm) return E.eImageNotInstalled;
     const mask = w.images.get(maskId);
@@ -1642,14 +1646,14 @@ export class Miniwindows implements MiniwinEngine {
     top: number,
     right: number,
     bottom: number,
-    opacity: number,
+    givenOpacity: number,
     srcLeft: number,
     srcTop: number,
     srcRight: number,
     srcBottom: number,
   ): number {
-    if (opacity < 0.0 || opacity > 1.0) return E.eBadParameter;
-    if (!(opacity >= 0.0)) opacity = 1.0; // not a number: full opacity
+    const opacity = normalizeOpacity(givenOpacity);
+    if (opacity === null) return E.eBadParameter;
     const bm = w.images.get(imageId);
     if (!bm) return E.eImageNotInstalled;
     if (srcRight <= 0) srcRight = bm.width + srcRight;
@@ -1669,7 +1673,7 @@ export class Miniwindows implements MiniwinEngine {
     const width = fixedRight - left,
       height = fixedBottom - top;
     if (width <= 0 || height <= 0) return E.eOK;
-    if (width > 0x7fffffff || height > 0x7fffffff) return E.eBadParameter;
+    if (width > INT_MAX || height > INT_MAX) return E.eBadParameter;
     const visibleLeft = Math.max(left, 0),
       visibleTop = Math.max(top, 0);
     const visibleRight = Math.min(fixedRight, w.width),
@@ -1725,7 +1729,7 @@ export class Miniwindows implements MiniwinEngine {
     top: number,
     right: number,
     bottom: number,
-    opacity = 1,
+    givenOpacity = 1,
     srcLeft = 0,
     srcTop = 0,
     srcRight: number | null = null,
@@ -1743,7 +1747,7 @@ export class Miniwindows implements MiniwinEngine {
         L(top),
         L(right),
         L(bottom),
-        opacity,
+        givenOpacity,
         L(srcLeft),
         L(srcTop),
         L(srcRight),
@@ -1757,7 +1761,8 @@ export class Miniwindows implements MiniwinEngine {
       L(right),
       L(bottom),
     );
-    if (opacity < 0.0 || opacity > 1.0) return E.eBadParameter;
+    const opacity = normalizeOpacity(givenOpacity);
+    if (opacity === null) return E.eBadParameter;
     const bm = w.images.get(imageId);
     if (!bm || bm.bpp !== 32) return E.eImageNotInstalled;
     const sl = Math.max(L(srcLeft), 0),
@@ -1787,7 +1792,7 @@ export class Miniwindows implements MiniwinEngine {
         targetStride: w.surface.width,
         targetLeft: Left,
         targetTop: Top,
-        opacity: opacity >= 0.0 ? opacity : 1.0, // not a number: full opacity
+        opacity,
       });
       if (!drawn) return E.eUnableToLoadImage;
     }
