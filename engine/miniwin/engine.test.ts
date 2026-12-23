@@ -358,6 +358,29 @@ test("a window with a side of 0 keeps a bitmap of at least one pixel", () => {
   assert.deepEqual(m.pixels("w"), { width: 0, height: 2, rgba: new Uint8Array(0) });
 });
 
+test("WindowWrite writes no file for a window with a side of 0", () => {
+  const written: string[] = [];
+  const m = new Miniwindows({
+    files: { read: () => null, write: (p) => (written.push(p), 0) },
+  });
+  for (const [width, height] of [
+    [0, 10],
+    [10, 0],
+    [0, 0],
+  ] as const) {
+    m.WindowCreate("w", 0, 0, width, height, 12, 0, 0);
+    assert.equal(m.WindowWrite("w", "x.bmp"), E.eUnableToLoadImage);
+    assert.equal(m.WindowWrite("w", "x.png"), E.eUnableToLoadImage);
+    // The name is checked first.
+    assert.equal(m.WindowWrite("w", ""), E.eNoNameSpecified);
+    assert.equal(m.WindowWrite("w", "x.jpg"), E.eBadParameter);
+  }
+  assert.deepEqual(written, []);
+  m.WindowCreate("w", 0, 0, 1, 1, 12, 0, 0);
+  assert.equal(m.WindowWrite("w", "x.bmp"), E.eOK);
+  assert.deepEqual(written, ["x.bmp"]);
+});
+
 test("WindowWrite and WindowLoadImage open the name as given, and WindowWrite passes on its code", () => {
   const read: string[] = [];
   const written: string[] = [];

@@ -679,6 +679,8 @@ export class Miniwindows implements MiniwinEngine {
     if (f.length < 5) return E.eBadParameter;
     const ext = f.slice(-4).toLowerCase();
     if (ext !== ".bmp" && ext !== ".png") return E.eBadParameter;
+    // As in Fiendish's MUSHclient, a window with a side of 0 writes no file.
+    if (w.width === 0 || w.height === 0) return E.eUnableToLoadImage;
     const encode = ext === ".bmp" ? encodeBmp : encodePng;
     const bytes = encode(w.width, w.height, w.surface.px);
     return this.#files?.write(path, bytes) ?? E.eCouldNotOpenFile;
