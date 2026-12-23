@@ -6,7 +6,16 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { bufferTexts, field, harness, PLAIN, str } from "./testing.test.ts";
+import {
+  bufferTexts,
+  field,
+  type Harness,
+  harness,
+  PLAIN,
+  type PluginSpec,
+  str,
+} from "./testing.test.ts";
+import { toBytes } from "./text.ts";
 
 /** Calls of `fn` names only, from a trace. */
 function calls(trace: readonly string[]): string[] {
@@ -263,6 +272,159 @@ test("omit from output: the line is gone before the scripts run, still logged, a
   // The page saw the prompt open, then dropped.
   assert.ok(trace.includes("open 3 mud: prompt> "));
   assert.ok(trace.includes("drop 3"));
+});
+
+/** A world whose one trigger omits lines that match the regular expression `match` and runs `script` as it matches. */
+function omitting(match: string, script: (h: Harness) => void, plugins?: readonly PluginSpec[]) {
+  const h = harness({
+    world(core) {
+      core.model.options.setNumber("log_notes", 1);
+      core.model.triggers.add({
+        name: "hide",
+        match,
+        regexp: true,
+        omit_from_output: true,
+        send_to: 12,
+        send: "script",
+      });
+    },
+    ...(plugins === undefined ? {} : { plugins }),
+  });
+  h.scripts.onChunk(null, () => script(h));
+  h.take();
+  return h;
+}
+
+/** The finished lines of a trace, without their ids. */
+function finished(trace: readonly string[]): string[] {
+  return trace.filter((t) => t.startsWith("finish")).map((t) => t.replace(/^finish \d+ /, ""));
+}
+
+const RED = 0x0000ff;
+const BLUE = 0xff0000;
+const LINK = { action: toBytes("look"), hint: toBytes(""), type: "send" } as const;
+
+test("notes a trigger's script writes for an omitted line stay as written, once each", () => {
+  const h = omitting("secret", ({ core }) => {
+    core.tell("red ", { fore: RED, back: BLUE, flags: 2 });
+    core.tell("link", { fore: BLUE, back: 0, flags: 0, link: LINK });
+    core.note("", PLAIN);
+    core.note("second", { fore: BLUE, back: 0, flags: 0 });
+    core.note("third", PLAIN);
+  });
+  const total = h.core.buffer.totalLines();
+  h.mud("secret\nafter\n");
+  const texts = bufferTexts(h.core);
+  assert.deepEqual(texts.slice(-5), ["red link", "second", "third", "after", ""]);
+  assert.ok(!texts.includes("secret"));
+  assert.equal(h.core.buffer.totalLines(), total + 4);
+  const first = h.core.buffer.line(texts.length - 4);
+  assert.deepEqual(
+    first?.runs.filter((r) => r.length > 0),
+    [
+      { length: 4, fore: RED, back: BLUE, flags: 2, link: null },
+      { length: 4, fore: BLUE, back: 0, flags: 0, link: LINK },
+    ],
+  );
+  const trace = h.take();
+  assert.deepEqual(finished(trace), [
+    "note: red link",
+    "note: second",
+    "note: third",
+    "mud: after",
+  ]);
+  assert.deepEqual(
+    trace.filter((t) => t.startsWith("log ")),
+    ["log red link", "log second", "log third", "log secret", "log after"],
+  );
+});
+
+test("OnPluginScreendraw is called once for a note written for an omitted line", () => {
+  const drawn: string[] = [];
+  const h = omitting("secret", ({ core }) => core.note("noted", PLAIN), [
+    {
+      id: "p",
+      setup: (_c, _p, s) =>
+        s.define("p", "OnPluginScreendraw", ({ args }) => {
+          drawn.push(str(args[2]));
+        }),
+    },
+  ]);
+  drawn.length = 0;
+  h.mud("secret\n");
+  assert.deepEqual(drawn, ["noted"]);
+});
+
+test("a later plugin's trigger and OnPluginLineReceived keep their notes when the line is omitted", () => {
+  const h = omitting("secret", ({ core }) => core.note("world", PLAIN), [
+    {
+      id: "p",
+      setup: (core, plugin, s) => {
+        plugin.triggers.add({ name: "t", match: "secret", send_to: 12, send: "script" });
+        s.onChunk("p", () => core.note("plugin trigger", { fore: RED, back: 0, flags: 0 }));
+        s.define("p", "OnPluginLineReceived", ({ args }) => {
+          if (str(args[0]) === "secret") core.note("callback", { fore: BLUE, back: 0, flags: 0 });
+        });
+      },
+    },
+  ]);
+  h.mud("secret\nafter\n");
+  const texts = bufferTexts(h.core);
+  assert.deepEqual(texts.slice(-5), ["world", "plugin trigger", "callback", "after", ""]);
+  // Each note is one run in the color it was written in.
+  const runs = [-4, -3].map((at) => h.core.buffer.line(texts.length + 1 + at)?.runs);
+  assert.deepEqual(runs, [
+    [{ length: 14, fore: RED, back: 0, flags: 0, link: null }],
+    [{ length: 8, fore: BLUE, back: 0, flags: 0, link: null }],
+  ]);
+});
+
+test("notes written for an omitted empty line keep their order and are logged once", () => {
+  const h = omitting("^$", ({ core }) => {
+    core.note("first", { fore: RED, back: 0, flags: 0 });
+    core.note("second", PLAIN);
+  });
+  h.mud("\nafter\n");
+  assert.deepEqual(bufferTexts(h.core).slice(-4), ["first", "second", "after", ""]);
+  const trace = h.take();
+  assert.deepEqual(finished(trace), ["note: first", "note: second", "mud: after"]);
+  assert.deepEqual(trace.filter((t) => t.startsWith("log ")).sort(), [
+    "log ",
+    "log after",
+    "log first",
+    "log second",
+  ]);
+});
+
+test("a command echo and an unfinished Tell written for an omitted line stay", () => {
+  const h = omitting("secret", ({ core }) => {
+    core.send("north");
+    core.tell("told", PLAIN);
+  });
+  h.mud("secret\nafter\n");
+  assert.deepEqual(bufferTexts(h.core).slice(-4), ["north", "told", "after", ""]);
+  assert.deepEqual(
+    finished(h.take()).filter((t) => t.endsWith("north")),
+    ["input: north"],
+  );
+});
+
+test("every screen line of a wrapped line is omitted, and the lines before it stay", () => {
+  const h = omitting("secret", ({ core }) => core.note("noted", PLAIN));
+  h.core.model.options.setNumber("wrap_column", 20);
+  h.mud("before\n");
+  h.mud("a long line with a secret that wraps over\nafter\n");
+  assert.deepEqual(bufferTexts(h.core).slice(-4), ["before", "noted", "after", ""]);
+});
+
+test("a line simulated by the omitting trigger's script stays, in the output and the recent lines", () => {
+  const h = omitting("secret", ({ core }) => {
+    core.simulate("\nsimulated\n");
+    core.stopEvaluatingTriggers(true);
+  });
+  h.mud("secret\n");
+  assert.deepEqual(bufferTexts(h.core).slice(-2), ["simulated", ""]);
+  assert.deepEqual(h.core.facts.recentLines.slice(-1), ["simulated"]);
 });
 
 test("omit from log keeps the line out of the log only", () => {

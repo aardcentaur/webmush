@@ -1898,15 +1898,7 @@ export class CoreImpl implements Core {
     }
     current.hardReturn = true;
     const firstId = pieces[0]?.id ?? current.id;
-    if ((flags & LINE.COMMENT) !== 0) {
-      this.#screendraw(LINE.COMMENT, this.#model.options.on("log_notes"), text);
-      if (this.#model.options.on("log_notes")) {
-        for (const p of pieces) p.flags |= LINE.LOG_LINE;
-        this.#log.line("notes", pieces, text, this.#deps.clock.now());
-      }
-    } else if ((flags & LINE.USER_INPUT) !== 0) {
-      this.#screendraw(LINE.USER_INPUT, this.#model.options.on("log_input"), text);
-    }
+    this.#noteOrCommandEnded(pieces, flags, text);
     if ((flags & (LINE.NOTE_OR_COMMAND | LINE.HORIZ_RULE)) !== 0) {
       this.#buffer.finish(firstId);
       return false;
@@ -1916,6 +1908,7 @@ export class CoreImpl implements Core {
     this.#current = null;
     let noLog = !this.#model.options.on("log_output");
     this.#lineOmitted = false;
+    let received = this.#newlinesReceived;
     const triggered: Matched<TriggerItem>[] = [];
     const deferred: PendingScript[] = [];
     const oneShots: Matched<TriggerItem>[] = [];
@@ -1937,7 +1930,7 @@ export class CoreImpl implements Core {
         this.#regex,
       );
       this.#recent.push(text);
-      this.#newlinesReceived++;
+      received = ++this.#newlinesReceived;
       if (this.#recent.length > MAX_RECENT_LINES) this.#recent.shift();
 
       let bad = -1;
@@ -1988,10 +1981,7 @@ export class CoreImpl implements Core {
     }
 
     if (this.#lineOmitted) {
-      // Found by the line itself: lines may have left the front of the buffer meanwhile.
-      const first = pieces[0];
-      const at = first === undefined ? -1 : lines.indexOf(first);
-      this.#omitFrom(at === -1 ? 0 : at);
+      this.#omit(pieces, this.#newlinesReceived - received);
     } else {
       this.#screendraw(0, !noLog, text);
       this.#buffer.finish(firstId);
@@ -2045,39 +2035,55 @@ export class CoreImpl implements Core {
     }
   }
 
-  /**
-   * An omitted line is deleted with everything after it; notes and command
-   * echoes among the deleted lines are written again afterwards.
-   */
-  #omitFrom(start: number): void {
-    const lines = this.#buffer.lines;
-    const removed = lines.splice(start);
-    const saved: OutstandingNote[] = [];
-    for (const line of removed) {
-      if ((line.flags & LINE.NOTE_OR_COMMAND) !== 0) {
-        let col = 0;
-        for (const s of line.styles) {
-          if (s.length > 0) {
-            saved.push({
-              text: line.text.slice(col, col + s.length),
-              fore: s.fore,
-              back: s.back,
-              style: s.flags & 7,
-            });
-          }
-          col += s.length;
-        }
-        if (line.hardReturn) saved.push({ text: "\r\n", fore: 0, back: 0, style: 0 });
-      } else if (this.#stopEvaluation === STOP_ALL && this.#recent.length > 0) {
-        this.#recent.pop();
+  /** Tells plugins that a note or a command echo has ended, and logs a note if the world logs notes. */
+  #noteOrCommandEnded(pieces: readonly PhysLine[], flags: number, text: ByteString): void {
+    if ((flags & LINE.COMMENT) !== 0) {
+      this.#screendraw(LINE.COMMENT, this.#model.options.on("log_notes"), text);
+      if (this.#model.options.on("log_notes")) {
+        for (const p of pieces) p.flags |= LINE.LOG_LINE;
+        this.#log.line("notes", pieces, text, this.#deps.clock.now());
       }
-      this.#buffer.total--;
+    } else if ((flags & LINE.USER_INPUT) !== 0) {
+      this.#screendraw(LINE.USER_INPUT, this.#model.options.on("log_input"), text);
     }
-    this.#outstanding = [...saved, ...this.#outstanding];
-    this.#buffer.dropped(removed.map((l) => l.id));
-    const tail = lines[lines.length - 1];
-    if (tail === undefined || (tail.flags & LINE.COMMENT) === 0 || tail.hardReturn) {
+  }
+
+  /**
+   * Deletes the pieces of an omitted line. Whatever was written after it
+   * while it was processed stays. A note or an echo written while an empty
+   * line was processed is on that line itself, so the piece it is on stays.
+   * `later` is how many lines have been received since the omitted one.
+   */
+  #omit(pieces: readonly PhysLine[], later: number): void {
+    const lines = this.#buffer.lines;
+    const last = this.#buffer.current;
+    const removed: number[] = [];
+    const kept: PhysLine[] = [];
+    for (const piece of pieces) {
+      const at = lines.lastIndexOf(piece);
+      if (at === -1) continue;
+      if ((piece.flags & LINE.NOTE_OR_COMMAND) !== 0) {
+        kept.push(piece);
+        continue;
+      }
+      lines.splice(at, 1);
+      this.#buffer.total--;
+      removed.push(piece.id);
+      const recent = this.#recent.length - 1 - later;
+      if (this.#stopEvaluation === STOP_ALL && recent >= 0) this.#recent.splice(recent, 1);
+    }
+    this.#buffer.dropped(removed);
+    const tail = this.#buffer.current;
+    if (
+      tail === undefined ||
+      tail.hardReturn ||
+      (tail !== last && (tail.flags & LINE.COMMENT) === 0)
+    ) {
       this.#buffer.push(0, { ...this.#mudStyle }, this.#deps.clock.now());
+    }
+    for (const piece of kept) {
+      this.#noteOrCommandEnded([piece], piece.flags, piece.text);
+      this.#buffer.finish(piece.id);
     }
   }
 

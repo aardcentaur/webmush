@@ -122,6 +122,29 @@ test("an omitted line is still logged; omit from log keeps it out; send-to log w
   assert.equal(file(h), "> gone\nsent: tolog\n> tolog\n");
 });
 
+test("a note a trigger's script writes for an omitted line is logged once, and only when notes are logged", () => {
+  const h = harness({
+    world(core, scripts) {
+      core.model.triggers.add({
+        name: "gone",
+        match: "gone",
+        omit_from_output: true,
+        send_to: 12,
+        send: "note",
+      });
+      scripts.onChunk(null, () => core.note("noted", { fore: 0x0000ff, back: 0, flags: 0 }));
+    },
+  });
+  h.mud("gone\n");
+  assert.equal(file(h), "gone\n");
+  h.core.model.options.setNumber("log_notes", 1);
+  h.mud("gone\nafter\n");
+  assert.equal(file(h), "gone\nnoted\ngone\nafter\n");
+  h.core.model.triggers.update("gone", { omit_from_log: true });
+  h.mud("gone\n");
+  assert.equal(file(h), "gone\nnoted\ngone\nafter\nnoted\n");
+});
+
 test("HTML logs: the text made HTML-safe; in colour, each style in a font and a span off black", () => {
   const h = harness({
     world(core) {

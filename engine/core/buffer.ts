@@ -276,7 +276,7 @@ export class OutputBuffer implements OutputBufferView {
     this.#shown.set(current.id, key);
   }
 
-  /** Lines were removed (an omitted line and what followed it). */
+  /** Lines were removed (an omitted line). */
   dropped(ids: Iterable<number>): void {
     for (const id of new Set(ids)) {
       if (this.#shown.has(id)) {
