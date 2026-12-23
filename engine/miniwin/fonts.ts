@@ -18,8 +18,9 @@
 //  4. any family present of that kind (TrueType before bitmap, then by
 //     name, case ignored), then any family present at all, in the same order;
 //  5. the built-in fallback font, when no font file at all is present.
-// A request asks for fixed pitch when its pitch and family say so, or when
-// it names a family that is fixed pitch on Windows (FIXED_PITCH_FAMILIES).
+// A request asks for fixed pitch when its pitch and family say so, when it
+// names a family that is fixed pitch on Windows (FIXED_PITCH_FAMILIES), or
+// when it names the world's output or input font.
 // The plugin is told the substitute's name (WindowFontInfo 21) and numbers.
 
 import {
@@ -623,9 +624,16 @@ export class FontLibrary {
   }
 
   /** Whether a request asks for fixed pitch (by its pitch and family, or by
-   * naming a family that is fixed pitch on Windows). */
-  static wantsFixed(req: FontRequest): boolean {
-    return wantsFixedPitch(req.pitchAndFamily) || FIXED_PITCH_FAMILIES.includes(key(req.name));
+   * naming a family that is fixed pitch on Windows). Naming the world's
+   * output or input font asks for it too, because MUSHclient creates those
+   * fonts asking for fixed pitch. */
+  #wantsFixed(req: FontRequest): boolean {
+    const name = key(req.name);
+    return (
+      wantsFixedPitch(req.pitchAndFamily) ||
+      FIXED_PITCH_FAMILIES.includes(name) ||
+      (name !== "" && this.worldFonts().some((f) => key(f) === name))
+    );
   }
 
   /** WindowFont's font for a request, by the substitution rule at the top of
@@ -633,7 +641,7 @@ export class FontLibrary {
   create(req: FontRequest): Font {
     const own = this.#font(req.name, req, false);
     if (own) return own;
-    const fixed = FontLibrary.wantsFixed(req);
+    const fixed = this.#wantsFixed(req);
     const table = fixed ? FONT_SUBSTITUTES.fixed : FONT_SUBSTITUTES.proportional;
     const defaults = fixed ? this.fixedDefaults : this.proportionalDefaults;
     for (const fam of [
@@ -657,6 +665,9 @@ export class FontLibrary {
    * substitute. */
   proportionalDefaults: string[] = [];
   fixedDefaults: string[] = [];
+
+  /** Gives the names of the world's output and input fonts. */
+  worldFonts: () => readonly string[] = () => [];
 }
 
 // --------------------------------------------------------------------------

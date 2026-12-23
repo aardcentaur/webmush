@@ -1297,6 +1297,10 @@ export class EngineWorker {
             fonts: storeFonts(storage),
             localFonts: storeLocalFonts(storage),
             localFontFailed: (p) => this.log("warning", `Unable to load local font: ${p}`),
+            worldFonts: () =>
+              ["output_font_name", "input_font_name"].map(
+                (name) => core.model.options.getAlpha(name) ?? "",
+              ),
             ...(asker === null
               ? {}
               : {

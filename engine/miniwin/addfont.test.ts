@@ -269,6 +269,34 @@ test("substitution: the same answer whatever order the files came in", () => {
   assert.equal(ask(lib, "Consolas").face, "Tiny Sans");
 });
 
+test("a missing font that is the world's output or input font gets a fixed-pitch fallback", () => {
+  const files = store({ "C:\\f.fon": tinyFixedFon(), "C:\\s.fon": tinySans() });
+  let names = ["Other Output", "Other Input"];
+  const m = new Miniwindows({ files, worldFonts: () => names });
+  m.AddFont("C:\\f.fon");
+  m.AddFont("C:\\s.fon");
+  m.WindowCreate("w", 0, 0, 10, 10, 12, 0, 0);
+  const face = (name: string) => {
+    m.WindowFont("w", "f", name, 9);
+    return info(m, "f", 21);
+  };
+  assert.equal(face("Menlo"), "Tiny Sans");
+  names = ["Menlo", "Other Input"];
+  assert.equal(face("Menlo"), "Tiny Fixed");
+  assert.equal(face(" MENLO "), "Tiny Fixed");
+  assert.equal(face("Monaco"), "Tiny Sans");
+  names = ["Other Output", "menlo"];
+  assert.equal(face("Menlo"), "Tiny Fixed");
+  // a family the engine has is given as itself
+  names = ["Tiny Sans", "Tiny Sans"];
+  assert.equal(face("Tiny Sans"), "Tiny Sans");
+  assert.equal(face("Menlo"), "Tiny Sans");
+  // a blank name matches nothing
+  names = ["", "  "];
+  assert.equal(face(""), "Tiny Sans");
+  assert.equal(face("  "), "Tiny Sans");
+});
+
 test("WindowFontInfo(21) and utils.getfontfamilies agree: the face is always one listed", () => {
   const files = store({ "C:\\a.fon": tinySans() });
   const m = new Miniwindows({ files });

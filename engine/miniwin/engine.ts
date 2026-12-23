@@ -305,6 +305,7 @@ export class Miniwindows implements MiniwinEngine {
     for (const f of options.fonts ?? []) this.#fonts.add(f);
     this.#fonts.proportionalDefaults = [...(options.proportionalDefaults ?? [])];
     this.#fonts.fixedDefaults = [...(options.fixedDefaults ?? [])];
+    if (options.worldFonts) this.#fonts.worldFonts = options.worldFonts;
   }
 
   /** Adds a font file after start-up: TrueType, OpenType, a collection, or

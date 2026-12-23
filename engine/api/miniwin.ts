@@ -176,6 +176,10 @@ export interface MiniwinOptions {
    * asks for a font the engine does not have. */
   readonly proportionalDefaults?: readonly string[];
   readonly fixedDefaults?: readonly string[];
+  /** Gives the names of the world's output and input fonts, asked at each
+   * request for a font the engine does not have. Without it there are no
+   * names. */
+  readonly worldFonts?: () => readonly ByteString[];
   readonly glyphs?: GlyphSource;
   readonly files?: MiniwinFiles;
   /** The plugin making the current call (WindowInfo 23, hotspots); "" for

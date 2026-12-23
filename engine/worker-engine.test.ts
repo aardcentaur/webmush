@@ -2869,6 +2869,32 @@ test("the shipped fonts in the bundle's font folder answer for the fonts a scrip
   );
 });
 
+test("a script that asks for the world's missing output or input font gets a fixed-pitch one", async () => {
+  const r = await scripted({
+    files: {
+      "C:\\Windows\\Fonts\\m.ttf": latin1(buildTtf({ family: "Mono" })),
+      "C:\\Windows\\Fonts\\s.ttf": latin1(
+        buildTtf({ family: "Sans", os2: false, postFixed: false, spaceAdvance: 500 }),
+      ),
+    },
+  });
+  const said = await lua(
+    r,
+    `WindowCreate ("w", 0, 0, 40, 20, 12, 0, 0)
+     local function face (name)
+       WindowFont ("w", "f", name, 10)
+       Note (WindowFontInfo ("w", "f", 21))
+     end
+     face ("Menlo")
+     SetAlphaOption ("output_font_name", "Menlo") face ("Menlo") face ("Monaco")
+     SetAlphaOption ("output_font_name", "Monaco") face ("Menlo") face ("Monaco")
+     SetAlphaOption ("input_font_name", "MENLO") face ("Menlo")
+     SetAlphaOption ("output_font_name", "Sans") face ("Sans")
+     SetAlphaOption ("output_font_name", "") face ("")`,
+  );
+  assert.deepEqual(said, ["Sans", "Mono", "Sans", "Sans", "Mono", "Mono", "Sans", "Sans"]);
+});
+
 test("the install folder's font files: the page is sent one for the output font it lacks", async () => {
   const r = await scripted({ files: { "mine.ttf": latin1(buildTtf({ family: "Mine" })) } });
   await ask(r, {
