@@ -259,6 +259,99 @@ test("OnPluginSend can stop a line; during OnPluginSent every send is refused as
   assert.deepEqual(codes, [30063]);
 });
 
+/** A world that logs input, with one plugin that disconnects it from `callback` for the line "bye". */
+function disconnectsFrom(callback: "OnPluginSend" | "OnPluginSent", reconnect = false) {
+  const h = harness({
+    world(core) {
+      core.model.options.setNumber("log_input", 1);
+    },
+    plugins: [
+      {
+        id: "p",
+        setup(core, _p, s) {
+          for (const name of ["OnPluginSend", "OnPluginSent"] as const) {
+            s.define("p", name, ({ args }) => {
+              if (name === callback && str(args[0]) === "bye") {
+                core.disconnect();
+                if (reconnect) core.connect();
+              }
+              return [true];
+            });
+          }
+        },
+      },
+    ],
+  });
+  h.type("hello");
+  h.output.traceLines = false;
+  h.take();
+  return h;
+}
+
+/** The parts of the trace that sending a line can add. */
+function sendTrace(trace: readonly string[]): string[] {
+  return trace.filter((t) => /^(mud|log bye|call p OnPluginSen[dt])/.test(t));
+}
+
+for (const reconnect of [false, true]) {
+  test(`a line is abandoned when OnPluginSend disconnects the world${reconnect ? " and connects it again" : ""}`, () => {
+    const h = disconnectsFrom("OnPluginSend", reconnect);
+    const { bytesSent } = h.core.facts;
+    h.type("bye");
+    assert.deepEqual(sendTrace(h.take()), ['call p OnPluginSend("bye")']);
+    assert.ok(!bufferTexts(h.core).includes("bye"), "not echoed");
+    assert.equal(h.core.facts.linesSent, 1);
+    assert.equal(h.core.facts.bytesSent, bytesSent);
+    assert.equal(h.core.facts.packetsSent, reconnect ? 0 : 1);
+    assert.equal(h.core.facts.lastCommandSent, "hello\r\n");
+    // The player typed it, so it stays in the command history.
+    assert.deepEqual(h.core.commandHistory(), ["hello", "bye"]);
+  });
+}
+
+test("a line is abandoned when OnPluginSent disconnects the world", () => {
+  const h = disconnectsFrom("OnPluginSent");
+  h.type("bye");
+  assert.deepEqual(sendTrace(h.take()), [
+    'call p OnPluginSend("bye")',
+    'call p OnPluginSent("bye")',
+  ]);
+  assert.ok(!bufferTexts(h.core).includes("bye"), "not echoed");
+  assert.equal(h.core.facts.linesSent, 1);
+  assert.equal(h.core.facts.packetsSent, 1);
+});
+
+test("a line is abandoned when sending the spam prevention text disconnects the world", () => {
+  const h = disconnectsFrom("OnPluginSend");
+  h.core.model.options.setNumber("enable_spam_prevention", 1);
+  h.core.model.options.setNumber("spam_line_count", 5);
+  h.core.model.options.setAlpha("spam_message", "bye");
+  for (let i = 0; i < 5; i++) h.type("again");
+  h.take();
+  h.type("again");
+  assert.deepEqual(sendTrace(h.take()), [
+    'call p OnPluginSend("again")',
+    'call p OnPluginSend("bye")',
+  ]);
+  assert.equal(h.core.facts.linesSent, 6);
+});
+
+test("a line is not sent when the echo runs a trigger that disconnects the world", () => {
+  const h = harness({
+    world(core) {
+      core.model.triggers.add({ name: "p", match: "> ", script: "f" });
+    },
+  });
+  h.scripts.define(null, "f", () => {
+    h.core.disconnect();
+  });
+  h.mud("> ");
+  h.take();
+  h.type("look");
+  assert.deepEqual(mudSent(h.take()), []);
+  assert.equal(h.core.facts.packetsSent, 0);
+});
+
 test("Send refuses when not connected; Execute of an empty line too", () => {
   const h = harness({ connect: false });
   assert.equal(h.core.send("x"), 30002);

@@ -3503,6 +3503,10 @@ export class CoreImpl implements Core {
    * writes it when input is logged), not remembered as the last command sent
    * and not counted for spam prevention. Plugins' `OnPluginSend` and
    * `OnPluginSent` still receive it, as in MUSHclient.
+   *
+   * The line belongs to the connection it was sent on. If a script disconnects
+   * the world on the way, the rest is not done, even if it also connects the
+   * world again.
    */
   #doSendMsg(
     text: ByteString,
@@ -3517,7 +3521,7 @@ export class CoreImpl implements Core {
     const wanted = this.#notInside("OnPluginSend", true, () =>
       this.#vetoCallback("OnPluginSend", [bytesValue(bare)]),
     );
-    if (!wanted) return;
+    if (!wanted || !this.connected) return;
     if (secret) {
       this.#lastCommandSent = "";
       this.#lastCommandCount = 0;
@@ -3534,6 +3538,7 @@ export class CoreImpl implements Core {
       if (this.#lastCommandCount > spamLimit) {
         this.#lastCommandCount = 0;
         this.#doSendMsg(spam, options.on("display_my_input"), options.on("log_input"));
+        if (!this.connected) return;
         this.#lastCommandSent = str;
         this.#lastCommandCount = 1;
       }
@@ -3541,11 +3546,13 @@ export class CoreImpl implements Core {
     this.#notInside("OnPluginSent", undefined, () =>
       this.#allCallback("OnPluginSent", [bytesValue(bare)]),
     );
+    if (!this.connected) return;
     if (echo) this.#display(str, LINE.USER_INPUT | (log ? LINE.LOG_LINE : 0));
     if (log) this.#log.command(str);
     // The built-in mapper follows what is sent (a secret line is kept nowhere).
     if (!secret) this.#mapper.sent(str);
     this.#linesSent++;
+    if (!this.connected) return;
     if (!options.on("do_not_translate_iac_to_iac_iac")) str = str.replace(/\xff/g, "\xff\xff");
     this.#toMud(toBytes(str), secret);
   }
