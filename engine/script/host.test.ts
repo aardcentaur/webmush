@@ -339,6 +339,75 @@ function alive () return "alpha alive" end`,
   assert.equal(w.core.model.plugin(A), undefined);
 });
 
+test("when OnPluginListChanged loads a plugin, every plugin is called once more, the new one included", async () => {
+  const files = countingFiles();
+  files["worlds\\plugins\\a.xml"] = pluginXml({
+    name: "Alpha",
+    id: A,
+    script: `lists = 0
+function OnPluginListChanged ()
+  lists = lists + 1
+  if want then want = nil LoadPlugin ("worlds\\\\plugins\\\\d.xml") end
+end`,
+  });
+  files["worlds\\plugins\\d.xml"] = pluginXml({
+    name: "Delta",
+    id: D,
+    script: "function OnPluginListChanged () lists = (lists or 0) + 1 end",
+  });
+  const w = await testWorld({ files, worldFile: "worlds\\w.mcl" });
+  fresh(w);
+  w.lua(A, "want = true");
+  assert.deepEqual(w.lua(null, `return UnloadPlugin ("${C}")`), [0]);
+  assert.deepEqual(heard(w).slice(0, 2), [1, 1]);
+  assert.deepEqual(w.lua(D, "return lists"), [null]);
+  w.loop.run();
+  assert.deepEqual(heard(w).slice(0, 2), [2, 2]);
+  assert.deepEqual(w.lua(D, "return lists"), [1]);
+});
+
+test("a veto callback set to nil after the plugin was installed says no once", async () => {
+  const files = twoPluginFiles(`function OnPluginSend () return true end`);
+  const w = await testWorld({ files, worldFile: "worlds\\w.mcl", connect: true });
+  w.lua(A, "OnPluginSend = nil");
+  w.type("one");
+  w.type("two");
+  assert.deepEqual(w.output.sent, ["two\r\n"]);
+});
+
+test("a veto callback that raises an error says no once and is told", async () => {
+  const files = twoPluginFiles(`function OnPluginSend () error ("no idea") end`);
+  const w = await testWorld({ files, worldFile: "worlds\\w.mcl", connect: true });
+  w.type("one");
+  w.type("two");
+  assert.deepEqual(w.output.sent, ["two\r\n"]);
+  const told = w.output.notices.filter((n) => n.notice === "scriptError");
+  assert.equal(told.length, 1);
+});
+
+test("a note written in a telnet subnegotiation in the middle of a line waits for the line's end", async () => {
+  const files = twoPluginFiles(`function OnPluginTelnetSubnegotiation ()
+  SendNoEcho ("x")
+  Note ("y")
+end`);
+  files["worlds\\w.mcl"] = worldXml({
+    plugins: ["a.xml", "b.xml"],
+    items: `<triggers>
+<trigger name="all" enabled="y" match="*" send_to="9" variable="seen"><send>[%1]</send></trigger>
+</triggers>`,
+  });
+  const w = await testWorld({ files, worldFile: "worlds\\w.mcl", connect: true });
+  for (const packet of ["Hello ", "\xff\xfa\xc9data\xff\xf0", "world\r\n"]) {
+    w.core.submit({ kind: "data", bytes: enc(packet) });
+  }
+  w.loop.run();
+  const lines = w.lines();
+  const at = lines.indexOf("Hello world");
+  assert.deepEqual(lines.slice(at, at + 2), ["Hello world", "y"]);
+  assert.deepEqual(w.lua(null, `return GetVariable ("seen")`), ["[Hello world]"]);
+  assert.deepEqual(w.output.sent, ["x\r\n"]);
+});
+
 test("CallPlugin returns the error raised while it looks the routine up", async () => {
   const files = twoPluginFiles(
     "",

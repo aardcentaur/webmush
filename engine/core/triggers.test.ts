@@ -527,6 +527,57 @@ test("a note written by a callback while a MUD line is half received waits until
   assert.equal(texts[half + 1], "from packet callback");
 });
 
+test("notes written before and after a send in OnPluginLineReceived come after the line, in order", () => {
+  const h = harness({
+    plugins: [
+      {
+        id: "p",
+        setup(core, _p, scripts) {
+          scripts.define("p", "OnPluginLineReceived", () => {
+            core.note("1", PLAIN);
+            core.sendNoEcho("x");
+            core.note("2", PLAIN);
+          });
+        },
+      },
+    ],
+  });
+  h.mud("L\n");
+  const texts = bufferTexts(h.core);
+  assert.deepEqual(texts.slice(texts.indexOf("L"), texts.indexOf("L") + 3), ["L", "1", "2"]);
+  assert.equal(texts.filter((t) => t === "L" || t === "1").length, 2);
+});
+
+test("a trigger's note on a line simulated inside OnPluginTick appears after the next line from the MUD", () => {
+  let armed = false;
+  const h = harness({
+    world(core, scripts) {
+      core.model.triggers.add({ name: "t", match: "hit", script: "f" });
+      scripts.define(null, "f", () => core.note("noted", PLAIN));
+    },
+    plugins: [
+      {
+        id: "p",
+        setup(core, _p, scripts) {
+          scripts.define("p", "OnPluginTick", () => {
+            if (armed) core.simulate("hit\r\n");
+            armed = false;
+          });
+        },
+      },
+    ],
+  });
+  armed = true;
+  h.loop.advance(100);
+  assert.equal(armed, false);
+  assert.ok(bufferTexts(h.core).includes("hit"));
+  assert.ok(!bufferTexts(h.core).includes("noted"));
+  h.mud("next\n");
+  const texts = bufferTexts(h.core);
+  const hit = texts.indexOf("hit");
+  assert.deepEqual(texts.slice(hit, hit + 3), ["hit", "next", "noted"]);
+});
+
 test("send-to-script-after-omit runs after the omission, with TriggerStyleRuns set", () => {
   const h = harness({
     world(core) {

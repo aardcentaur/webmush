@@ -193,6 +193,8 @@ const WHITE = 0xffffff;
 /** The plugin id MUSHclient's debug summary puts in its links (`!!<id>:triggerlist()`). */
 const DEBUG_SUMMARY_ID = "138a692642ab4f9e7a1af63b";
 const BLACK = 0x000000;
+/** How many times in a row `OnPluginListChanged` may be called again because a plugin changed the list while handling it. */
+const MAX_LIST_CHANGED_REPEATS = 20;
 const DARK_BLUE = 0x8b0000;
 
 /** One entry of a trigger's styles table (`CPaneStyle`). */
@@ -495,6 +497,10 @@ export class CoreImpl implements Core {
   #processingSent = false;
   #inScreendraw = false;
   #inListChanged = false;
+  /** The plugin list changed while `OnPluginListChanged` was being called. The plugins are owed one more call. */
+  #listChangedPending = false;
+  /** How many times in a row the plugins have been called again for that reason. */
+  #listChangedRepeats = 0;
   #inCommandSelectionChanged = false;
   /**
    * The MUD has turned echo off (telnet's WILL ECHO): what is typed is a
@@ -932,17 +938,17 @@ export class CoreImpl implements Core {
   }
 
   /**
-   * Runs `body` with `source` as what started it. As in MUSHclient, the
-   * record is set to "unknown" afterwards rather than put back, and calls
-   * that leave it alone (plugin callbacks, aliases, `Execute`) see whatever
-   * was set last.
+   * Runs `body` with `source` as what started it, and puts the record back
+   * afterwards, also when `body` throws. Calls that leave it alone (plugin
+   * callbacks, aliases, `Execute`) see the source of the run they are in.
    */
   withActionSource<T>(source: number, body: () => T): T {
+    const saved = this.#actionSource;
     this.#actionSource = source;
     try {
       return body();
     } finally {
-      this.#actionSource = ACTION_SOURCE.UNKNOWN;
+      this.#actionSource = saved;
     }
   }
 
@@ -1972,7 +1978,7 @@ export class CoreImpl implements Core {
         this.#stopEvaluation = KEEP_EVALUATING;
         for (const owner of this.#model.matchingOrder()) {
           if (this.#stopEvaluation === STOP_ALL) break;
-          if (owner instanceof PluginImpl && !owner.enabled) continue;
+          if (owner instanceof PluginImpl && !owner.active) continue;
           this.#current = owner.id;
           this.#stopEvaluation = KEEP_EVALUATING;
           this.#triggerPass(owner, pass);
@@ -2672,17 +2678,14 @@ export class CoreImpl implements Core {
     }
   }
 
-  /** Calls one plugin's callback if it has it. `null` if it does not (or is disabled). */
-  #pluginCall(
-    plugin: PluginImpl,
-    name: string,
-    args: readonly LuaValue[],
-  ): readonly LuaValue[] | null {
-    if (!plugin.enabled || !plugin.callbacks.has(name) || this.#dead !== null) return null;
-    const outcome = this.#callback(plugin.id, name, args);
-    // Whatever went wrong, the dispatcher goes on as if this plugin had no
-    // such callback (a veto is not cast, nothing is replaced, nothing agreed).
-    return outcome.kind === "ok" ? outcome.values : null;
+  /**
+   * Calls one plugin's callback if it has it. `null` if it was not called:
+   * the plugin has no such callback, is disabled, or has been unloaded or
+   * reloaded since the caller took its list of plugins.
+   */
+  #pluginCall(plugin: PluginImpl, name: string, args: readonly LuaValue[]): ScriptOutcome | null {
+    if (!plugin.active || !plugin.callbacks.has(name) || this.#dead !== null) return null;
+    return this.#callback(plugin.id, name, args);
   }
 
   /**
@@ -2720,13 +2723,14 @@ export class CoreImpl implements Core {
     }
   }
 
-  /** The dispatchers hold notes back while they run, and switch that off when they end, whatever it was. */
+  /** The dispatchers hold notes back while they run. One inside another leaves them held for the outer one. */
   #dispatch<T>(run: () => T): T {
+    const saved = this.#notesNotWanted;
     this.#notesNotWanted = true;
     try {
       return run();
     } finally {
-      this.#notesNotWanted = false;
+      this.#notesNotWanted = saved;
     }
   }
 
@@ -2738,14 +2742,15 @@ export class CoreImpl implements Core {
     });
   }
 
-  /** Every plugin is called; false if any said false. */
+  /** Every plugin is called; false if any said false. A call that did not finish says false. */
   #vetoCallback(name: string, args: readonly LuaValue[]): boolean {
     if (this.#dead !== null) return true;
     return this.#dispatch(() => {
       let result = true;
       for (const p of [...this.#model.plugins]) {
-        const values = this.#pluginCall(p, name, args);
-        if (values !== null && !luaTruth(values)) result = false;
+        const outcome = this.#pluginCall(p, name, args);
+        if (outcome === null) continue;
+        if (outcome.kind !== "ok" || !luaTruth(outcome.values)) result = false;
       }
       return result;
     });
@@ -2757,9 +2762,9 @@ export class CoreImpl implements Core {
     return this.#dispatch(() => {
       let result = text;
       for (const p of [...this.#model.plugins]) {
-        const values = this.#pluginCall(p, name, [bytesValue(result)]);
-        if (values === null) continue;
-        const replacement = luaString(values);
+        const outcome = this.#pluginCall(p, name, [bytesValue(result)]);
+        if (outcome?.kind !== "ok") continue;
+        const replacement = luaString(outcome.values);
         if (replacement !== null) result = replacement;
       }
       return result;
@@ -2774,7 +2779,7 @@ export class CoreImpl implements Core {
     if (this.#dead !== null) return false;
     return this.#dispatch(() => {
       for (const p of [...this.#model.plugins]) {
-        if (this.#pluginCall(p, name, args) !== null) return true;
+        if (this.#pluginCall(p, name, args)?.kind === "ok") return true;
       }
       return false;
     });
@@ -2785,9 +2790,9 @@ export class CoreImpl implements Core {
     if (this.#dead !== null) return !wanted;
     return this.#dispatch(() => {
       for (const p of [...this.#model.plugins]) {
-        const values = this.#pluginCall(p, name, args);
-        if (values === null) continue;
-        if (luaTruth(values) === wanted) return wanted;
+        const outcome = this.#pluginCall(p, name, args);
+        if (outcome?.kind !== "ok") continue;
+        if (luaTruth(outcome.values) === wanted) return wanted;
       }
       return !wanted;
     });
@@ -3282,7 +3287,7 @@ export class CoreImpl implements Core {
     const echo = { pending: !secret && options.on("display_my_input") };
     if (options.on("enable_aliases")) {
       for (const owner of this.#model.matchingOrder()) {
-        if (owner instanceof PluginImpl && !owner.enabled) continue;
+        if (owner instanceof PluginImpl && !owner.active) continue;
         this.#current = owner.id;
         const abort = this.#aliasPass(owner, input, matched, oneShots, echo, touched);
         this.#current = null;
@@ -3960,7 +3965,7 @@ export class CoreImpl implements Core {
     if (this.#current !== null) return;
     this.#checkTimerList(this.#model);
     for (const plugin of [...this.#model.plugins]) {
-      if (!plugin.enabled) continue;
+      if (!plugin.active) continue;
       this.runAs(plugin.id, () => this.#checkTimerList(plugin));
     }
   }
@@ -4116,13 +4121,66 @@ export class CoreImpl implements Core {
     return RESULT.OK;
   }
 
+  /**
+   * `PluginListChanged`. Calls `OnPluginListChanged` in every plugin. If it
+   * is called while those calls are being made, it only notes that the list
+   * changed again, and every plugin is called once more in a later task.
+   */
   pluginListChanged(): void {
-    if (this.#inListChanged) return;
+    if (this.#inListChanged) {
+      this.#listChangedPending = true;
+      return;
+    }
+    this.#listChangedRepeats = 0;
+    this.#callListChanged();
+  }
+
+  /**
+   * Calls `OnPluginListChanged` in every plugin once. If the list changed
+   * again during those calls, it queues a task that does the same again.
+   * Fiendish's MUSHclient repeats this without limit. WebMUSH stops after
+   * `MAX_LIST_CHANGED_REPEATS` repeats in a row, because a plugin that changes
+   * the list every time it is called would be called for ever.
+   */
+  #callListChanged(): void {
     this.#inListChanged = true;
+    this.#listChangedPending = false;
     try {
       this.#allCallback("OnPluginListChanged", []);
     } finally {
       this.#inListChanged = false;
+    }
+    if (!this.#listChangedPending) {
+      this.#listChangedRepeats = 0;
+      return;
+    }
+    if (this.#listChangedRepeats >= MAX_LIST_CHANGED_REPEATS) {
+      this.#listChangedPending = false;
+      this.#reportListChangedLoop();
+      return;
+    }
+    this.submit({
+      kind: "page",
+      run: () => {
+        if (!this.#listChangedPending) return;
+        this.#listChangedRepeats++;
+        this.#callListChanged();
+      },
+    });
+  }
+
+  /** Tells the player that plugins kept changing the list while handling `OnPluginListChanged`, as a script error is told. */
+  #reportListChangedLoop(): void {
+    const name = "OnPluginListChanged";
+    const message = `A plugin changed the plugin list while handling ${name} ${MAX_LIST_CHANGED_REPEATS} times in a row. ${name} is not being called again for those changes.`;
+    this.#deps.output.notify({
+      notice: "scriptError",
+      source: this.#source({ owner: null, type: "callback", name }),
+      message: bytesValue(message),
+      traceback: null,
+    });
+    if (this.#model.options.on("script_errors_to_output_window")) {
+      this.#colourNote(message, ERROR_FORE, BLACK);
     }
   }
 
@@ -4140,7 +4198,7 @@ export class CoreImpl implements Core {
     let count = 0;
     this.#dispatch(() => {
       for (const p of [...this.#model.plugins]) {
-        if (p === caller || !p.enabled || !p.callbacks.has("OnPluginBroadcast")) continue;
+        if (p === caller || !p.active || !p.callbacks.has("OnPluginBroadcast")) continue;
         count++;
         this.#pluginCall(p, "OnPluginBroadcast", [
           message,
@@ -4191,7 +4249,9 @@ export class CoreImpl implements Core {
 
   /** Every plugin that saves state: `OnPluginSaveState`, then its file. */
   #saveAllPluginStates(): void {
-    for (const p of [...this.#model.plugins]) if (p.header.save_state) this.#writePluginState(p);
+    for (const p of [...this.#model.plugins]) {
+      if (p.listed && p.header.save_state) this.#writePluginState(p);
+    }
     this.#lastSaved = this.#deps.clock.now();
   }
 
@@ -4424,6 +4484,7 @@ export class CoreImpl implements Core {
     }
     this.#worldClosed = true;
     for (const p of [...this.#model.plugins]) {
+      if (!p.listed) continue;
       this.#oneCallback(p, "OnPluginClose", true);
       if (p.header.save_state) this.#writePluginState(p);
       this.#deps.scripts.closeState(p.id);

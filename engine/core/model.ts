@@ -772,6 +772,15 @@ export class PluginImpl extends OwnerImpl implements PluginModel {
     this.id = header.id;
     this.header = header;
   }
+
+  /**
+   * Whether this copy of the plugin may be called: it is enabled and still
+   * in the list. A reload puts a new object in the list, so a walk over a
+   * copy of the list leaves out a plugin reloaded meanwhile.
+   */
+  get active(): boolean {
+    return this.listed && this.enabled;
+  }
 }
 
 /** MUSHclient's ANSI colours for a new world (`SetDefaultAnsiColours`), RGB `0x00BBGGRR`. */

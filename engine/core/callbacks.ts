@@ -8,8 +8,11 @@
 // plugin-list order (sequence, then load order), enabled plugins only, with
 // that plugin as the current owner. A callback is looked up once, when the
 // plugin is installed; one that raises an error is never called again for
-// that plugin. While any dispatcher runs, a `Note` written while a MUD line
-// is half received is held back until that line has been processed.
+// that plugin. In a `veto` callback the call that failed counts as false, and
+// in the other kinds the plugin is passed over. A plugin that is unloaded or
+// reloaded while a callback is being called in each plugin is not called for
+// that event. While any dispatcher runs, a `Note` written while a MUD line is
+// half received is held back until that line has been processed.
 //
 // The world's own script gets none of these; it has the `on_world_*`
 // handlers named in the world's options instead (`WORLD_HANDLERS`), called
@@ -19,7 +22,8 @@
  * How a callback is dispatched:
  *
  * - `all`: every plugin; the return value is ignored;
- * - `veto`: every plugin is called; the result is false if any returned false;
+ * - `veto`: every plugin is called; the result is false if any returned false
+ *   or if any call failed or was stopped;
  * - `chain`: every plugin; each may return a string that replaces the text
  *   the next one receives;
  * - `first`: plugins in order until one has the function;
@@ -61,7 +65,7 @@ export const PLUGIN_CALLBACKS: readonly CallbackSpec[] = [
     name: "OnPluginListChanged",
     kind: "all",
     args: "",
-    when: "after the world's plugins load, and after a plugin is loaded, reloaded or unloaded; not re-entered",
+    when: "after the world's plugins load, and after a plugin is loaded, reloaded or unloaded. If a plugin changes the list while handling it, every plugin is called once more later, up to 20 times in a row.",
     returns: "ignored",
   },
   {

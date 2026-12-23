@@ -498,7 +498,11 @@ export interface CoreForScripts {
   abandonPlugin(id: string): void;
   /** Removes a plugin: `OnPluginClose`, its state saved, its Lua state closed. */
   removePlugin(id: string): ResultCode;
-  /** `OnPluginListChanged` in every plugin (not re-entered). */
+  /**
+   * Calls `OnPluginListChanged` in every plugin. If a plugin changes the
+   * plugin list while handling it, every plugin is called once more
+   * afterwards, in a later task.
+   */
   pluginListChanged(): void;
   /** `EnablePlugin`, with `OnPluginEnable` or `OnPluginDisable`. */
   enablePlugin(id: string, enable: boolean): ResultCode;
