@@ -762,6 +762,34 @@ export class HostImpl implements VmHost {
       return rc === 0;
     });
   }
+
+  blendPixels(
+    blend: Uint8Array,
+    base: Uint8Array,
+    perLine: number,
+    mode: number,
+    opacity: number,
+  ): boolean {
+    const height = base.length / perLine;
+    if (perLine <= 0 || !Number.isInteger(height) || blend.length !== base.length) {
+      throw new RangeError("a blend's buffers must be the same whole number of rows");
+    }
+    const call: VmCallInProgress = Object.freeze({
+      state: null,
+      operation: "blendPixels",
+      name: null,
+    });
+    return this.#invoke(call, () => {
+      const M = this.#M;
+      const a = this.#put(blend);
+      const b = a === 0 ? 0 : this.#put(base);
+      const rc = b === 0 ? 1 : M._vm_blend(a, b, height, perLine, mode, opacity);
+      if (rc === 0) base.set(M.HEAPU8.subarray(b, b + base.length));
+      M._free(b);
+      M._free(a);
+      return rc === 0;
+    });
+  }
 }
 
 /** Loads a fresh module instance and its host. A dead instance is never

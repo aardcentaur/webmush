@@ -48,6 +48,9 @@ mushclient external/mushclient-fiendish/image_loaders.cpp
 mushclient external/mushclient-fiendish/image_loaders.h
 mushclient external/mushclient-fiendish/Dmetaph.cpp
 mushclient external/mushclient-fiendish/Dmetaph.h
+mushclient external/mushclient-fiendish/blending.h
+mushclient external/mushclient-fiendish/Color.cpp
+mushclient external/mushclient-fiendish/Color.h
 # bc 7.1.0 (Gavin D. Howard; github.com/gavinhoward/bc, the tag 7.1.0, a git
 # checkout of the commit 70c51d95e02d20fc3fc82791dc3f1aa0e9d47f0d):
 # the library form of its number code (bcl), under the module's `bc` library.

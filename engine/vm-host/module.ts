@@ -1,8 +1,8 @@
 // Copyright (c) 2026 aardcentaur
 // SPDX-License-Identifier: MIT
 
-// The raw module's interface (the exports of vm/src/vm.c, vm/src/world.c and
-// vm/src/alpha_blend.cpp),
+// The raw module's interface (the exports of vm/src/vm.c, vm/src/world.c,
+// vm/src/alpha_blend.cpp and vm/src/blend.cpp),
 // as engine/vm-host uses it. Only engine/vm-host touches the module; the rest
 // of the engine sees `VmHost`.
 
@@ -71,6 +71,16 @@ export interface WebmushVmModule {
     offsetY: number,
     width: number,
     height: number,
+    opacity: number,
+  ): number;
+  /** Version 13: the blend modes (vm/src/blend.cpp). 0, or 1 for a mode it
+   * does not have. */
+  _vm_blend(
+    blend: number,
+    base: number,
+    height: number,
+    perLine: number,
+    mode: number,
     opacity: number,
   ): number;
   /** Version 3: files on the host's store from now on (before any state). */
@@ -162,7 +172,7 @@ export type WebmushVmFactory = (options: WebmushVmImports) => Promise<unknown>;
  * the import `bridgeSleep`, LuaSocket's `socket.core` in the module, scaled
  * alpha blending (vm_alpha_blend_scaled), image decoding
  * (vm_image_decode), a lookup that reports an error it raised
- * (vm_lookup), LuaSocket's `mime.core` in the module, and Double Metaphone
- * (vm_metaphone). The host offers that interface, so a module without it is
- * refused. */
-export const KNOWN_VERSIONS: readonly number[] = [12];
+ * (vm_lookup), LuaSocket's `mime.core` in the module, Double Metaphone
+ * (vm_metaphone), and the blend modes (vm_blend). The host offers that
+ * interface, so a module without it is refused. */
+export const KNOWN_VERSIONS: readonly number[] = [13];

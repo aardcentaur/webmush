@@ -74,6 +74,7 @@ async function world() {
     },
     decodeImage: (image, swapAlpha) => host.decodeImage(image, swapAlpha),
     blendScaled: (blend) => host.blendScaled(blend),
+    blendPixels: (...args) => host.blendPixels(...args),
     glyphs: new BoxGlyphSource(),
     worldOwner: "world",
     now: () => clock.ms,

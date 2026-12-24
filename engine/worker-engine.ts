@@ -1326,6 +1326,7 @@ export class EngineWorker {
                 code: MiniwinError.eUnableToLoadImage,
               },
             blendScaled: (blend) => parts.session.scripts.host?.blendScaled(blend) ?? false,
+            blendPixels: (...args) => parts.session.scripts.host?.blendPixels(...args) ?? false,
             ...(glyphs === undefined ? {} : { glyphs }),
             now: () => this.edge.clock.now(),
             random: parts.session.random,

@@ -87,7 +87,8 @@ void webmush_probe_register(lua_State *L);
 #endif
 
 /* The version of this module's interface (vm_version); the host refuses a
-   module whose number it does not know. 12: adds the Double Metaphone keys of
+   module whose number it does not know. 13: adds the blend modes for the
+   host (vm_blend, blend.cpp). 12: adds the Double Metaphone keys of
    a word for the host (vm_metaphone, metaphone.cpp). 11: the loaders that
    vm_run_setup hands over are LuaSocket 3.1.0's `socket.core` and
    `mime.core`. 10: adds vm_lookup, a lookup that also reports an error it
@@ -112,7 +113,7 @@ void webmush_probe_register(lua_State *L);
    (vm_world_load, vm_world_loaded, vm_world_reserve, the import
    vmWorldCall); a host that loads a world table must know it. 1: the
    interface without world functions. */
-#define VM_INTERFACE_VERSION 12
+#define VM_INTERFACE_VERSION 13
 
 #define INTERRUPT_MSG "interrupted"
 

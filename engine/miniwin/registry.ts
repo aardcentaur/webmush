@@ -299,8 +299,15 @@ export function createMiniwinRegistry(session: MiniwinSession): WorldRegistry {
 
   // BlendPixel, FilterPixel (methods_miniwindows.cpp lines 1077, 805), with
   // the engine's random generator (MUSHclient's one Mersenne Twister)
-  done("BlendPixel", (_c, a) =>
-    blendPixel(long(num(a[0])), long(num(a[1])), short(num(a[2])), num(a[3]), engine.random),
+  done("BlendPixel", (c, a) =>
+    blendPixel(
+      long(num(a[0])),
+      long(num(a[1])),
+      short(num(a[2])),
+      num(a[3]),
+      engine.random,
+      (...args) => c.host.blendPixels(...args),
+    ),
   );
   done("FilterPixel", (_c, a) =>
     filterPixel(long(num(a[0])), short(num(a[1])), num(a[2]), engine.random),

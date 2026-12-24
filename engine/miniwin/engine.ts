@@ -42,7 +42,9 @@ import {
   readImageFile,
 } from "./images.ts";
 import {
+  BLEND_MODES,
   blendBuffers,
+  type BlendPixels,
   filterBuffer,
   normalizeOpacity,
   type RandomSource,
@@ -287,6 +289,7 @@ export class Miniwindows implements MiniwinEngine {
   readonly #fontMissing: ((name: ByteString, fallback: string) => void) | null;
   readonly #decodeImage: ImageDecoder | null;
   readonly #blendScaled: ((blend: ScaledBlend) => boolean) | null;
+  readonly #blendPixels: BlendPixels;
   readonly #glyphs: GlyphSource | null;
   readonly #files: MiniwinFiles | null;
   readonly #plugin: () => string;
@@ -298,6 +301,7 @@ export class Miniwindows implements MiniwinEngine {
   constructor(options: MiniwinOptions = {}) {
     this.#decodeImage = options.decodeImage ?? null;
     this.#blendScaled = options.blendScaled ?? null;
+    this.#blendPixels = options.blendPixels ?? (() => false);
     this.#glyphs = options.glyphs ?? null;
     this.#files = options.files ?? null;
     this.#fontMissing = options.fontMissing ?? null;
@@ -1561,14 +1565,16 @@ export class Miniwindows implements MiniwinEngine {
     const width = Math.min(width0, sr - sl),
       height = Math.min(height0, sb - st);
     if (width <= 0 || height <= 0) return E.eOK;
+    const Mode = H(mode);
+    if (Mode < 1 || Mode > BLEND_MODES) return E.eUnknownOption;
     const A = dibFromBitmap(bm, sl, st, width, height);
     const B = dibFromSurface(w.surface, Left, Top, width, height);
-    if (!blendBuffers(A.buf, B.buf, height, B.perLine, H(mode), opacity, this.#rng())) {
-      return E.eUnknownOption;
+    const blend = this.#blendPixels;
+    if (!blendBuffers(A.buf, B.buf, height, B.perLine, Mode, opacity, this.#rng(), blend)) {
+      return E.eUnableToLoadImage;
     }
     // At opacity 0 the window is left as it is, in every mode. The blend
-    // above has still checked the mode and, for dissolve, drawn its random
-    // numbers.
+    // above has still drawn dissolve's random numbers.
     if (opacity === 0.0) return E.eOK;
     dibToSurface(w.surface, Left, Top, width, height, B);
     this.#changed(name, "pixels");

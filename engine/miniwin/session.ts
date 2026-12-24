@@ -63,6 +63,7 @@ export interface MiniwinSessionOptions {
   readonly files?: MiniwinFiles;
   readonly decodeImage?: MiniwinOptions["decodeImage"];
   readonly blendScaled?: MiniwinOptions["blendScaled"];
+  readonly blendPixels?: MiniwinOptions["blendPixels"];
   readonly fonts?: MiniwinFontStore;
   /** The install folder's font files, loaded after `fonts`, before any script runs. */
   readonly localFonts?: MiniwinLocalFonts;
@@ -108,6 +109,7 @@ export class MiniwinSession {
     this.engine = new Miniwindows({
       ...(options.decodeImage ? { decodeImage: options.decodeImage } : {}),
       ...(options.blendScaled ? { blendScaled: options.blendScaled } : {}),
+      ...(options.blendPixels ? { blendPixels: options.blendPixels } : {}),
       ...(options.glyphs ? { glyphs: options.glyphs } : {}),
       ...(options.files ? { files: options.files } : {}),
       ...(options.worldFonts ? { worldFonts: options.worldFonts } : {}),

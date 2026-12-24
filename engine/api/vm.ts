@@ -149,6 +149,7 @@ export type VmOperation =
   | "decodeImage"
   | "blendScaled"
   | "metaphone"
+  | "blendPixels"
   | "regex"
   | "sqlite";
 
@@ -553,6 +554,24 @@ export interface VmHost {
    * key, a 32-bit integer.
    */
   metaphone(word: LuaString, length: number): MetaphoneKeys;
+
+  /**
+   * Blends the pixels of one buffer onto those of another, in place, with
+   * the module's copy of Fiendish's MUSHclient blend modes (for
+   * WindowBlendImage and BlendPixel). Both are rows of `perLine` bytes: blue,
+   * green and red for each pixel, then padding to four bytes. The opacity is
+   * 0 to 1. False, with `base` unchanged, for a mode the module does not have
+   * or if it had no memory. Dissolve (mode 4) is one it does not have,
+   * because its random numbers are the engine's. Buffers that are not the
+   * same whole number of rows are a RangeError.
+   */
+  blendPixels(
+    blend: Uint8Array,
+    base: Uint8Array,
+    perLine: number,
+    mode: number,
+    opacity: number,
+  ): boolean;
 
   /**
    * The regular-expression service on this instance's PCRE. Its patterns die

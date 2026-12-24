@@ -7,14 +7,36 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  blendBuffers,
-  blendPixel,
+  blendBuffers as blendBuffersWith,
+  blendPixel as blendPixelWith,
+  type BlendPixels,
   bytesPerLine,
   filterBuffer,
   filterPixel,
   normalizeOpacity,
   textureColour,
+  type RandomSource,
 } from "./pixelops.ts";
+import { loadVmHost } from "../vm-host/host.ts";
+
+const host = await loadVmHost();
+const blendPixels: BlendPixels = (...args) => host.blendPixels(...args);
+const blendBuffers = (
+  a: Uint8Array,
+  b: Uint8Array,
+  height: number,
+  perLine: number,
+  mode: number,
+  opacity: number,
+  rng: RandomSource,
+): boolean => blendBuffersWith(a, b, height, perLine, mode, opacity, rng, blendPixels);
+const blendPixel = (
+  blend: number,
+  base: number,
+  mode: number,
+  opacity: number,
+  rng: RandomSource,
+): number => blendPixelWith(blend, base, mode, opacity, rng, blendPixels);
 
 /** A generator that gives the same number each time and counts its calls. */
 function counted(value = 0.25): { real(): number; calls: number } {
@@ -138,4 +160,46 @@ test("an opacity that is not a number counts as 1", () => {
     );
   }
   assert.equal(blendPixel(0x102030, 0x405060, 4, Number.NaN, counted()), 0x102030);
+});
+
+/** Modes 1 to 64, in order, at opacity 1 and 0.5. */
+const FULL = [
+  0x7828c8, 0x7d7d91, 0x7c7e95, 0x7828c8, 0x78285a, 0x3d2046, 0xf5df2c, 0x000023, 0xf6f963,
+  0x000023, 0x82d2c8, 0xbedadc, 0xf6faff, 0xfafaff, 0xf5e3ff, 0xfafaff, 0x7bb48d, 0x7eb87a,
+  0x7a41b8, 0x7a6fcf, 0x7323ea, 0x825090, 0x0000ff, 0x0aaa6e, 0x80b995, 0x7323f2, 0x7dcd93,
+  0x7dcd77, 0x7323de, 0xfafadc, 0xf55591, 0x7222ea, 0xfafa92, 0x000048, 0xfafada, 0x82d2c8,
+  0x82285a, 0x78d25a, 0x8228c8, 0x78285a, 0x78d2c8, 0x7828c8, 0x7828c8, 0x7828c8, 0x7828c8,
+  0x2828c8, 0x7828c8, 0x782828, 0x782878, 0x782850, 0x0000c8, 0x002800, 0x780000, 0x782800,
+  0x7800c8, 0x0028c8, 0xc8c8c8, 0x282828, 0x787878, 0x965ad2, 0x7fdc50, 0x9650dc, 0x61bd33,
+  0x000000,
+];
+const HALF = [
+  0x7d7d91, 0x80a876, 0x7fa878, 0x7828c8, 0x7d7d5a, 0x607950, 0xbcd943, 0x41693f, 0xbce65f,
+  0x41693f, 0x82d291, 0xa0d69b, 0xbce6ad, 0xbee6ad, 0xbcdbad, 0xbee6ad, 0x7fc374, 0x80c56a,
+  0x7e8a89, 0x7ea195, 0x7b7ba2, 0x829175, 0x4169ad, 0x46be64, 0x81c678, 0x7b7ba6, 0x80d077,
+  0x80d069, 0x7b7b9c, 0xbee69b, 0xbc9476, 0x7a7aa2, 0xbee676, 0x416951, 0xbee69a, 0x82d291,
+  0x827d5a, 0x7dd25a, 0x827d91, 0x7d7d5a, 0x7dd291, 0x7d9191, 0x7d9191, 0x7d9191, 0xb97d91,
+  0x287d91, 0xb97d91, 0x7d7d28, 0x7d7d78, 0x7d7d50, 0x416991, 0x417d2d, 0x7d692d, 0x7d7d2d,
+  0x7d6991, 0x417d91, 0xa5cd91, 0x557d41, 0x7da569, 0x8c9696, 0x81d755, 0x8c919b, 0x72c847,
+  0x41692d,
+];
+
+test("every blend mode of one color onto another, at full and half opacity", () => {
+  // red, green and blue of 200, 40, 120 onto 90, 210, 130
+  const blend = 0x7828c8;
+  const base = 0x82d25a;
+  const at = (opacity: number): number[] =>
+    Array.from({ length: 64 }, (_, i) => blendPixel(blend, base, i + 1, opacity, counted()));
+  assert.deepEqual(at(1), FULL);
+  assert.deepEqual(at(0.5), HALF);
+});
+
+test("the host refuses dissolve, unknown modes and buffers of different shapes", () => {
+  const a = new Uint8Array(8);
+  for (const mode of [0, 4, 65]) assert.equal(host.blendPixels(a, a.slice(), 4, mode, 1), false);
+  assert.equal(host.blendPixels(a, a.slice(), 4, 1, 1), true);
+  assert.throws(() => host.blendPixels(a, new Uint8Array(4), 4, 1, 1), RangeError);
+  assert.throws(() => host.blendPixels(a, a.slice(), 3, 1, 1), RangeError);
+  assert.throws(() => host.blendPixels(a, a.slice(), 0, 1, 1), RangeError);
+  assert.equal(host.death, null);
 });

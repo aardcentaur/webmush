@@ -2,15 +2,16 @@
 // SPDX-License-Identifier: MIT
 // Portions ported from MUSHclient, Copyright Nick Gammon.
 
-// MUSHclient's own pixel arithmetic: the blend modes, the filters, the
-// texture gradient, and the world functions BlendPixel and FilterPixel.
+// MUSHclient's own pixel arithmetic: the filters, the texture gradient, and
+// the world functions BlendPixel and FilterPixel. The blend modes themselves
+// are MUSHclient's C++ in the module (vm/src/blend.cpp).
 //
 // Ported from MUSHclient (external/mushclient; its notice is in
 // external/mushclient/licences):
-//   blending.h                                  the blend macros, and the opacity
-//                                               check of Fiendish's MUSHclient
-//   miniwindow.cpp                              BlendImage, Filter, GeneralFilter,
-//                                               MakeTexture
+//   blending.h                                  the opacity check of Fiendish's
+//                                               MUSHclient
+//   miniwindow.cpp                              BlendImage's dissolve, Filter,
+//                                               GeneralFilter, MakeTexture
 //   Color.cpp                                   CColor (HSL conversions)
 //   scripting/methods/methods_miniwindows.cpp   BlendPixel, FilterPixel
 //
@@ -22,6 +23,8 @@
 //
 // MUSHclient's bugs are reproduced, and each is marked "MUSHclient bug" with
 // the source line.
+
+import type { VmHost } from "../api/vm.ts";
 
 /** `(unsigned char) x` as MSVC compiles it: truncate towards zero, keep the low byte. */
 export const u8 = (x: number): number => Math.trunc(x) & 0xff;
@@ -42,63 +45,15 @@ export interface RandomSource {
 }
 
 // ---------------------------------------------------------------------------
-// Blend macros (blending.h). A = blend, B = base; both 0..255.
+// Blending
 // ---------------------------------------------------------------------------
-const cosTable = new Uint8Array(256);
-{
-  // biome-ignore lint/suspicious/noApproximativeNumericConstant: MUSHclient's own constant, not Math.PI
-  const piDiv255 = 3.1415926535898 / 255.0;
-  for (let i = 0; i < 256; i++) cosTable[i] = u8(64.0 - Math.cos(i * piDiv255) * 64.0 + 0.5);
-}
-type Blend = (a: number, b: number) => number;
-const normal: Blend = (a) => a;
-const lighten: Blend = (a, b) => (b > a ? b : a);
-const darken: Blend = (a, b) => (b > a ? a : b);
-const multiply: Blend = (a, b) => u8(idiv(a * b, 255));
-const average: Blend = (a, b) => u8(idiv(a + b, 2));
-const add: Blend = (a, b) => u8(a + b > 255 ? 255 : a + b);
-const subtract: Blend = (a, b) => u8(a + b < 255 ? 0 : a + b - 255);
-const difference: Blend = (a, b) => u8(Math.abs(a - b));
-const negation: Blend = (a, b) => u8(255 - Math.abs(255 - a - b));
-const screen: Blend = (a, b) => u8(255 - (((255 - a) * (255 - b)) >> 8));
-const exclusion: Blend = (a, b) => u8(a + b - idiv(2 * a * b, 255));
-const overlay: Blend = (a, b) =>
-  u8(b < 128 ? idiv(2 * a * b, 255) : 255 - idiv(2 * (255 - a) * (255 - b), 255));
-// blending.h line 30: only the first term is cast to uint8; the sum is an int.
-const softLight: Blend = (a, b) =>
-  u8((a * b) >> 8) + ((b * (255 - (((255 - b) * (255 - a)) >> 8) - ((a * b) >> 8))) >> 8);
-const hardLight: Blend = (a, b) => overlay(b, a);
-// blending.h line 32: unsigned long arithmetic.
-const colorDodge: Blend = (a, b) =>
-  u8(
-    a === 255 ? a : Math.floor((b << 8) / (255 - a)) > 255 ? 255 : Math.floor((b << 8) / (255 - a)),
-  );
-// MUSHclient bug (blending.h line 33): 255 minus an unsigned long is unsigned,
-// so the "< 0" test is never true; the value wraps and is cast to uint8.
-const colorBurn: Blend = (a, b) => u8(a === 0 ? 0 : (255 - Math.floor(((255 - b) << 8) / a)) >>> 0);
-const linearLight: Blend = (a, b) => (a < 128 ? subtract(2 * a, b) : add(2 * (a - 128), b));
-const vividLight: Blend = (a, b) => (a < 128 ? colorBurn(2 * a, b) : colorDodge(2 * (a - 128), b));
-const pinLight: Blend = (a, b) => (a < 128 ? darken(2 * a, b) : lighten(2 * (a - 128), b));
-const hardMix: Blend = (a, b) => (a < 255 - b ? 0 : 255);
-const reflect: Blend = (a, b) =>
-  u8(b === 255 ? b : idiv(a * a, 255 - b) > 255 ? 255 : idiv(a * a, 255 - b));
-const glow: Blend = (a, b) => reflect(b, a);
-const phoenix: Blend = (a, b) => u8(Math.min(a, b) - Math.max(a, b) + 255);
-const sqr = (x: number): number => x * x;
-const freeze: Blend = (a, b) =>
-  u8(a === 0 ? a : 255 - idiv(sqr(255 - b), a) < 0 ? 0 : 255 - idiv(sqr(255 - b), a));
-const heat: Blend = (a, b) => freeze(b, a);
-const stamp: Blend = (a, b) =>
-  u8(b + 2 * a - 256 < 0 ? 0 : b + 2 * a - 256 > 255 ? 255 : b + 2 * a - 256);
-const interpolate: Blend = (a, b) =>
-  u8(cosTable[a]! + cosTable[b]! > 255 ? 255 : cosTable[a]! + cosTable[b]!);
-const xor: Blend = (a, b) => (a ^ b) & 0xff;
-const and: Blend = (a, b) => a & b & 0xff;
-const or: Blend = (a, b) => (a | b) & 0xff;
 
-/** Blend_Opacity (blending.h line 43). */
-const blendOpacity = (a: number, b: number, f: Blend, o: number): number =>
-  u8(o * f(a, b) + (1 - o) * b + 0.5);
+/** The host's blend modes. */
+export type BlendPixels = VmHost["blendPixels"];
+
+/** The blend modes are 1 to this (blending.h BlendModeCount). */
+export const BLEND_MODES = 64;
+
 /** NormalizeBlendOpacity (blending.h in Fiendish's MUSHclient). An opacity that
  * is not a number is 1. One below 0 or above 1 is null, which the functions
  * refuse. */
@@ -109,100 +64,6 @@ export function normalizeOpacity(opacity: number): number | null {
 /** Simple_Opacity (blending.h line 45). */
 export const simpleOpacity = (b: number, x: number, o: number): number =>
   u8(o * x + (1 - o) * b + 0.5);
-
-/** The per-channel modes 1..35 (4, dissolve, is per pixel). */
-const CHANNEL_MODES: ReadonlyMap<number, Blend> = new Map([
-  [1, normal],
-  [2, average],
-  [3, interpolate],
-  [5, darken],
-  [6, multiply],
-  [7, colorBurn],
-  [8, subtract],
-  [9, (a: number, b: number) => colorBurn(b, a)],
-  [10, subtract],
-  [11, lighten],
-  [12, screen],
-  [13, colorDodge],
-  [14, add],
-  [15, (a: number, b: number) => colorDodge(b, a)],
-  [16, add],
-  [17, overlay],
-  [18, softLight],
-  [19, hardLight],
-  [20, vividLight],
-  [21, linearLight],
-  [22, pinLight],
-  [23, hardMix],
-  [24, difference],
-  [25, exclusion],
-  [26, reflect],
-  [27, glow],
-  [28, freeze],
-  [29, heat],
-  [30, negation],
-  [31, phoenix],
-  [32, stamp],
-  [33, xor],
-  [34, and],
-  [35, or],
-]);
-
-/** One channel of a "Colour_Op" mode: a plain value, or a conditional
- * expression passed as a macro argument (modes 42..50). */
-type Channel = number | { readonly c: boolean; readonly x: number; readonly y: number };
-type ColourOp = (
-  rA: number,
-  gA: number,
-  bA: number,
-  rB: number,
-  gB: number,
-  bB: number,
-) => readonly [Channel, Channel, Channel];
-const avg2 = (a: number, b: number): number => idiv(a + b, 2);
-const cond = (c: boolean, x: number, y: number): Channel => ({ c, x, y });
-
-/** Modes 36..59 (miniwindow.cpp lines 2250..2300). */
-const COLOUR_MODES: ReadonlyMap<number, ColourOp> = new Map<number, ColourOp>([
-  [36, (rA, _gA, _bA, _rB, gB, bB) => [rA, gB, bB]],
-  [37, (_rA, gA, _bA, rB, _gB, bB) => [rB, gA, bB]],
-  [38, (_rA, _gA, bA, rB, gB) => [rB, gB, bA]],
-  [39, (rA, gA, _bA, _rB, _gB, bB) => [rA, gA, bB]],
-  [40, (_rA, gA, bA, rB) => [rB, gA, bA]],
-  [41, (rA, _gA, bA, _rB, gB) => [rA, gB, bA]],
-  [42, (rA, gA, bA) => [rA, cond(gA > rA, rA, gA), bA]],
-  [43, (rA, gA, bA) => [rA, cond(gA > bA, bA, gA), bA]],
-  [44, (rA, gA, bA) => [rA, cond(gA > avg2(rA, bA), avg2(rA, bA), gA), bA]],
-  [45, (rA, gA, bA) => [rA, gA, cond(bA > rA, rA, bA)]],
-  [46, (rA, gA, bA) => [rA, gA, cond(bA > gA, gA, bA)]],
-  [47, (rA, gA, bA) => [rA, gA, cond(bA > avg2(rA, gA), avg2(rA, gA), bA)]],
-  [48, (rA, gA, bA) => [cond(rA > gA, gA, rA), gA, bA]],
-  [49, (rA, gA, bA) => [cond(rA > bA, bA, rA), gA, bA]],
-  [50, (rA, gA, bA) => [cond(rA > avg2(gA, bA), avg2(gA, bA), rA), gA, bA]],
-  [51, (rA) => [rA, 0, 0]],
-  [52, (_rA, gA) => [0, gA, 0]],
-  [53, (_rA, _gA, bA) => [0, 0, bA]],
-  [54, (_rA, gA, bA) => [0, gA, bA]],
-  [55, (rA, _gA, bA) => [rA, 0, bA]],
-  [56, (rA, gA) => [rA, gA, 0]],
-  [57, (rA) => [rA, rA, rA]],
-  [58, (_rA, gA) => [gA, gA, gA]],
-  [59, (_rA, _gA, bA) => [bA, bA, bA]],
-]);
-
-/**
- * One channel of a Colour_Op result.
- *
- * MUSHclient bug (blending.h line 45 with miniwindow.cpp lines 2266..2278):
- * modes 42..50 pass a conditional as the macro argument X of
- * `Simple_Opacity(B, X, O)`, so `O * (c) ? x : y + (1 - O) * B + 0.5` parses
- * as `(O * (c)) ? x : (y + (1 - O) * B + 0.5)`.
- */
-function colourChannel(f: Channel, b: number, o: number, withOpacity: boolean): number {
-  if (typeof f === "number") return withOpacity ? simpleOpacity(b, f, o) : f & 0xff;
-  if (!withOpacity) return (f.c ? f.x : f.y) & 0xff;
-  return o * (f.c ? 1 : 0) ? u8(f.x) : u8(f.y + (1 - o) * b + 0.5);
-}
 
 // ---------------------------------------------------------------------------
 // CColor (Color.cpp): RGB <-> HLS, as MUSHclient converts.
@@ -322,26 +183,10 @@ export class CColor {
   }
 }
 
-/** Modes 60..63 for one pixel: the base colour with the blend's hue,
- * saturation, both, or luminance. */
-function hslMode(mode: number, rA: number, gA: number, bA: number, cB: CColor): void {
-  const cA = new CColor();
-  cA.setRgb(rA, gA, bA);
-  if (mode === 60) cB.setHue(cA.hue());
-  else if (mode === 61) cB.setSaturation(cA.saturation());
-  else if (mode === 62) {
-    cB.setHue(cA.hue());
-    cB.setSaturation(cA.saturation());
-  } else if (mode === 63) cB.setLuminance(cA.luminance());
-}
-
-// ---------------------------------------------------------------------------
-// BlendImage (miniwindow.cpp BlendImage, lines 2046..2520)
-// ---------------------------------------------------------------------------
-
 /**
  * Blends DIB `a` (the image) into DIB `b` (the window), 24 bits, same
- * geometry. Returns false for an unknown mode (eUnknownOption).
+ * geometry. The host does every mode but dissolve, which draws from `rng`.
+ * Returns false for an unknown mode, or if the host could not blend.
  */
 export function blendBuffers(
   a: Uint8Array,
@@ -351,88 +196,20 @@ export function blendBuffers(
   mode: number,
   opacity: number,
   rng: RandomSource,
+  blendPixels: BlendPixels,
 ): boolean {
-  const count = height * perLine;
-  const op = CHANNEL_MODES.get(mode);
-  if (op) {
-    if (opacity < 1.0) {
-      for (let i = 0; i < count; i++) b[i] = blendOpacity(a[i]!, b[i]!, op, opacity);
-    } else for (let i = 0; i < count; i++) b[i] = op(a[i]!, b[i]!) & 0xff;
-    return true;
-  }
+  if (mode !== 4) return blendPixels(a, b, perLine, mode, opacity);
   // Per pixel, a row at a time, because a row may end in padding.
-  const perPixel = (
-    fn: (
-      rA: number,
-      gA: number,
-      bA: number,
-      rB: number,
-      gB: number,
-      bB: number,
-    ) => readonly [number, number, number],
-  ): void => {
-    for (let row = 0; row < height; row++) {
-      const base = row * perLine;
-      for (let i = 0; i < perLine - 2; i += 3) {
-        const [r, g, bl] = fn(
-          a[base + i + 2]!,
-          a[base + i + 1]!,
-          a[base + i]!,
-          b[base + i + 2]!,
-          b[base + i + 1]!,
-          b[base + i]!,
-        );
-        b[base + i] = bl;
-        b[base + i + 1] = g;
-        b[base + i + 2] = r;
-      }
+  for (let row = 0; row < height; row++) {
+    const base = row * perLine;
+    for (let i = base; i < base + perLine - 2; i += 3) {
+      if (rng.real() >= opacity) continue;
+      b[i] = a[i]!;
+      b[i + 1] = a[i + 1]!;
+      b[i + 2] = a[i + 2]!;
     }
-  };
-  if (mode === 4) {
-    // dissolve
-    perPixel((rA, gA, bA, rB, gB, bB) => {
-      const rnd = rng.real();
-      return rnd < opacity ? [rA, gA, bA] : [rB, gB, bB];
-    });
-    return true;
   }
-  const cop = COLOUR_MODES.get(mode);
-  if (cop) {
-    const withOpacity = opacity < 1.0;
-    perPixel((rA, gA, bA, rB, gB, bB) => {
-      const [fR, fG, fB] = cop(rA, gA, bA, rB, gB, bB);
-      return [
-        colourChannel(fR, rB, opacity, withOpacity),
-        colourChannel(fG, gB, opacity, withOpacity),
-        colourChannel(fB, bB, opacity, withOpacity),
-      ];
-    });
-    return true;
-  }
-  if (mode >= 60 && mode <= 64) {
-    perPixel((rA, gA, bA, rB, gB, bB) => {
-      if (mode === 64) {
-        // hue to red, saturation to green, luminance to blue; the C code
-        // computes them in the order blue, green, red
-        const cA = new CColor();
-        cA.setRgb(rA, gA, bA);
-        const bl = simpleOpacity(bB, cA.luminance() * 255, opacity);
-        const g = simpleOpacity(gB, cA.saturation() * 255, opacity);
-        const r = simpleOpacity(rB, (cA.hue() / 360.0) * 255, opacity);
-        return [r, g, bl];
-      }
-      const cB = new CColor();
-      cB.setRgb(rB, gB, bB);
-      hslMode(mode, rA, gA, bA, cB);
-      return [
-        simpleOpacity(rB, cB.red(), opacity),
-        simpleOpacity(gB, cB.green(), opacity),
-        simpleOpacity(bB, cB.blue(), opacity),
-      ];
-    });
-    return true;
-  }
-  return false;
+  return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -692,66 +469,25 @@ export function blendPixel(
   mode: number,
   givenOpacity: number,
   rng: RandomSource,
+  blendPixels: BlendPixels,
 ): number {
-  const rA = getR(blend),
-    gA = getG(blend),
-    bA = getB(blend);
-  const rB = getR(base),
-    gB = getG(base),
-    bB = getB(base);
   const opacity = normalizeOpacity(givenOpacity);
   if (opacity === null) return -2;
+  if (mode < 1 || mode > BLEND_MODES) return -1;
   // At opacity 0 Fiendish's MUSHclient returns the base colour for every mode,
-  // modes 42..50 included, where the macro expansion (see colourChannel) would
-  // not. Dissolve still uses its random number.
-  if (opacity === 0 && mode >= 1 && mode <= 64) {
+  // modes 42..50 included, where the macro expansion (see vm/src/blend.cpp)
+  // would not. Dissolve still uses its random number.
+  if (opacity === 0) {
     if (mode === 4) rng.real();
     return base & 0xffffff;
   }
-  let r: number, g: number, b: number;
-  const op = CHANNEL_MODES.get(mode);
-  const cop = COLOUR_MODES.get(mode);
-  if (op) {
-    if (opacity < 1.0) {
-      r = blendOpacity(rA, rB, op, opacity);
-      g = blendOpacity(gA, gB, op, opacity);
-      b = blendOpacity(bA, bB, op, opacity);
-    } else {
-      r = op(rA, rB);
-      g = op(gA, gB);
-      b = op(bA, bB);
-    }
-  } else if (mode === 4) {
-    const rnd = rng.real();
-    r = rnd < opacity ? rA : rB;
-    g = rnd < opacity ? gA : gB;
-    b = rnd < opacity ? bA : bB;
-  } else if (cop) {
-    const [fR, fG, fB] = cop(rA, gA, bA, rB, gB, bB);
-    // BlendPixel's Colour_Op assigns to long r, g, b: no uint8 cast at opacity 1
-    const plain = (f: Channel): number => (typeof f === "number" ? f : f.c ? f.x : f.y);
-    if (opacity < 1.0) {
-      r = colourChannel(fR, rB, opacity, true);
-      g = colourChannel(fG, gB, opacity, true);
-      b = colourChannel(fB, bB, opacity, true);
-    } else {
-      r = plain(fR);
-      g = plain(fG);
-      b = plain(fB);
-    }
-  } else if (mode >= 60 && mode <= 64) {
-    const cB = new CColor();
-    // MUSHclient bug (methods_miniwindows.cpp line 1262): mode 64 never sets
-    // cB, so it reads a default-constructed (black) colour.
-    if (mode !== 64) {
-      cB.setRgb(rB, gB, bB);
-      hslMode(mode, rA, gA, bA, cB);
-    }
-    r = simpleOpacity(rB, cB.red(), opacity);
-    g = simpleOpacity(gB, cB.green(), opacity);
-    b = simpleOpacity(bB, cB.blue(), opacity);
-  } else return -1;
-  return rgb(clamp(r), clamp(g), clamp(b));
+  const a = Uint8Array.of(getB(blend), getG(blend), getR(blend), 0);
+  const b = Uint8Array.of(getB(base), getG(base), getR(base), 0);
+  // BlendPixel's mode 64 blends the base color toward black, whatever the
+  // blend color is (methods_miniwindows.cpp).
+  if (mode === 64) b.set(b.map((v) => simpleOpacity(v, 0, opacity)));
+  else if (!blendBuffers(a, b, 1, 4, mode, opacity, rng, blendPixels)) return -1;
+  return rgb(b[2]!, b[1]!, b[0]!);
 }
 
 /** FilterPixel (methods_miniwindows.cpp line 805): -1 for an unknown

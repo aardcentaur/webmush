@@ -65,6 +65,7 @@ function windowWith(
     files: { read: (p) => files.get(p) ?? null, write: () => 0 },
     decodeImage: (image, swapAlpha) => host.decodeImage(image, swapAlpha),
     blendScaled: (blend) => host.blendScaled(blend),
+    blendPixels: (...args) => host.blendPixels(...args),
     ...(random ? { random: { real: random } } : {}),
   });
   assert.equal(m.WindowCreate("w", 0, 0, width, height, 12, 0, background), E.eOK);
