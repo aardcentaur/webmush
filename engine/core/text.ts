@@ -100,7 +100,8 @@ export function convertToRegularExpression(
 /**
  * Backslash escapes in send text (`FixupEscapeSequences`, Utilities.cpp):
  * `\a \b \f \n \r \t \v \' \" \\ \?` and `\xhh` (up to two hex digits); a
- * backslash before any other byte is dropped. The result ends at the first
+ * backslash before any other byte is dropped. A backslash that ends the text
+ * is kept, as Fiendish's MUSHclient keeps it. The result ends at the first
  * zero byte, as MUSHclient's does.
  */
 export function fixupEscapeSequences(source: ByteString): ByteString {
@@ -109,7 +110,11 @@ export function fixupEscapeSequences(source: ByteString): ByteString {
     let c = source.charCodeAt(i);
     if (c === 0x5c) {
       i++;
-      if (i >= source.length) break;
+      // A zero byte ends the text just as the end of the string does.
+      if (i >= source.length || source.charCodeAt(i) === 0) {
+        out += "\\";
+        break;
+      }
       c = source.charCodeAt(i);
       switch (c) {
         case 0x61:

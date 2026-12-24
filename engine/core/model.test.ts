@@ -200,6 +200,10 @@ test("match text becomes a regular expression as MUSHclient converts it", () => 
 test("escape sequences in send text", () => {
   assert.equal(fixupEscapeSequences("a\\nb\\tc\\x41\\q\\\\"), "a\nb\tcAq\\");
   assert.equal(fixupEscapeSequences("cut\\x00here"), "cut");
+  // A backslash with nothing after it is kept.
+  assert.equal(fixupEscapeSequences("\\"), "\\");
+  assert.equal(fixupEscapeSequences("say \\n\\"), "say \n\\");
+  assert.equal(fixupEscapeSequences("a\\\0b"), "a\\");
 });
 
 test("send text expansion: wildcards, names, variables, %%, %N", () => {
