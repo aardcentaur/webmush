@@ -86,6 +86,21 @@ test("ImportXML: what ExportXML wrote comes back; labels replace; counts", async
     w.lua(null, `return ImportXML ([[${t}]]), ImportXML ([[${t}]]), #GetTriggerList ()`),
     [1, 1, 1],
   );
+  // Identical unlabelled aliases are left out and not counted.
+  const a = `<aliases><alias enabled="y" match="x" sequence="100"><send>a</send></alias></aliases>`;
+  assert.deepEqual(
+    w.lua(
+      null,
+      `return ImportXML ([[${a}]]), ImportXML ([[${a}]]), ImportXML ([[${a}${t}]]), #GetAliasList ()`,
+    ),
+    [1, 0, 1, 2],
+  );
+  // Identical unlabelled timers are left out, but counted.
+  const timer = `<timers><timer enabled="y" second="5.00"><send>a</send></timer></timers>`;
+  assert.deepEqual(
+    w.lua(null, `return ImportXML ([[${timer}]]), ImportXML ([[${timer}]]), #GetTimerList ()`),
+    [1, 1, 1],
+  );
 });
 
 test("ImportXML: -1 for text that is not XML or does not load; warnings as notes", async () => {

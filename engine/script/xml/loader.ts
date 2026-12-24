@@ -1615,13 +1615,13 @@ function loadItemsXML(
   groupName: string,
   itemName: string,
   failText: string,
-  loadOne: (el: XmlElement, useDefault: boolean) => void,
+  loadOne: (el: XmlElement, useDefault: boolean) => unknown,
 ): void {
   for (const group of loadLoop(S, parent, groupName)) {
     const useDefault = versionAndDefaults(S, group, flags);
     for (const el of loadLoop(S, group, itemName)) {
       try {
-        loadOne(el, useDefault);
+        if (loadOne(el, useDefault) === false) continue;
         S.loaded[groupName as "triggers" | "aliases" | "timers" | "variables"]++;
       } catch (e) {
         if (!(e instanceof LoadException)) throw e;
@@ -1764,14 +1764,16 @@ function loadOneTrigger(
   checkUsed(S, node);
 }
 
-/** CMUSHclientDoc::Load_One_Alias_XML */
+/** CMUSHclientDoc::Load_One_Alias_XML. False when the alias is left out as a
+ * duplicate, and then ImportXML does not count it. Triggers and timers left
+ * out that way are counted. */
 function loadOneAlias(
   S: Session,
   node: XmlElement,
   mask: number,
   groupDefault: boolean,
   flags: number,
-): void {
+): boolean {
   const a = newAlias();
   const [, ud] = getBoolean(S, node, "defaults", groupDefault, true);
   const B = (n: keyof Alias & string) => {
@@ -1859,10 +1861,11 @@ function loadOneAlias(
   );
   a.included = (flags & LOAD_INCLUDE) !== 0;
   if (a.name === "" && !(mask & XML.pasteDuplicate)) {
-    for (const ex of map.values()) if (same(ex, a, ALIAS_SAME)) return;
+    for (const ex of map.values()) if (same(ex, a, ALIAS_SAME)) return false;
   }
   map.set(key, a);
   checkUsed(S, node);
+  return true;
 }
 
 /** CMUSHclientDoc::Load_One_Timer_XML */
