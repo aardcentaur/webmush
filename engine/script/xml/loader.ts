@@ -61,7 +61,9 @@ type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 
 // ---- constants (version.h, doc.h, OtherTypes.h, plugins.h, scripting/errors.h) ----------
 
-export const MUSHCLIENT_VERSION = "5.07";
+/** MUSHclient's version. A build that is not a release has "-pre" after its
+ * number (MUSHclient.cpp), and that is what builds of 5.07 report. */
+export const MUSHCLIENT_VERSION = "5.07-pre";
 /** The world file version MUSHclient 5.07 writes. */
 export const WORLD_FILE_VERSION = 15;
 export const PLUGIN_UNIQUE_ID_LENGTH = 24;
@@ -1404,7 +1406,8 @@ function loadPluginXML(S: Session, parent: XmlElement): void {
       [, H.requires] = getDouble(S, node, "requires", 0, false, 0.0, 1000.0);
       [, H.version] = getDouble(S, node, "version", 0, false, 0.0);
 
-      if (H.requires > Number(MUSHCLIENT_VERSION)) {
+      // myAtoF reads the number that the version starts with.
+      if (H.requires > Number.parseFloat(MUSHCLIENT_VERSION)) {
         fail(
           `Plugin requires MUSHclient version ${formatG(H.requires)} or above`,
           "plugin-requires",

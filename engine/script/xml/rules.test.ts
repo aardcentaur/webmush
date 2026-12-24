@@ -311,6 +311,9 @@ test("a plugin id must be 24 hex digits; requires above 5.07 is rejected", () =>
   assert.equal(a.failure?.code, "plugin-bad-id");
   assert.equal(b.failure?.code, "plugin-requires");
   assert.equal(b.failure?.message, "Plugin requires MUSHclient version 5.08 or above");
+  // The version is 5.07 with "-pre" after it, and its number is what is compared.
+  const c = run(`<muclient><plugin name="p" id="${ID}" requires="5.07"/></muclient>`);
+  assert.equal(c.failure, null);
 });
 
 test('version="1e-5" is rejected (Get_XML_double never accepts an exponent sign)', () => {

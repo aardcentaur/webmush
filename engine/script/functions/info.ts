@@ -19,7 +19,7 @@ import { bytes, text } from "../bytes.ts";
 import { toCLong, toCULong } from "../random.ts";
 import { ensurePreferencesDatabase, PREFERENCES_DATABASE_FILE } from "../prefs-database.ts";
 import { RELATIVE_DIRECTORIES, type ScriptSession } from "../session.ts";
-import { parseColour, trimWs } from "../xml/loader.ts";
+import { MUSHCLIENT_VERSION, parseColour, trimWs } from "../xml/loader.ts";
 import { colourToName } from "../xml/writer.ts";
 import { WORLD_CONSTANTS } from "../world-table.ts";
 import { workingFolder } from "../../storage/registry.ts";
@@ -38,9 +38,6 @@ import {
   toLong,
   toShort,
 } from "./common.ts";
-
-/** The version of MUSHclient whose behaviour WebMUSH follows. */
-export const MUSHCLIENT_VERSION = "5.07";
 
 // ------------------------------------------------------------------ Lua values
 

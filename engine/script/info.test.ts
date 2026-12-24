@@ -240,7 +240,11 @@ test("colours and small utilities", async () => {
     w.lua(null, `return GetNormalColour (0), GetNormalColour (2), GetBoldColour (9)`),
     [0, 0x000080, 0],
   );
-  assert.deepEqual(w.lua(null, `return Trim ("  a b \\t\\r\\n"), Version ()`), ["a b", "5.07"]);
+  assert.deepEqual(w.lua(null, `return Trim ("  a b \\t\\r\\n"), Version (), GetInfo (72)`), [
+    "a b",
+    "5.07-pre",
+    "5.07-pre",
+  ]);
   assert.deepEqual(w.lua(null, `return ErrorDesc (30005), ErrorDesc (12345)`), [
     "The specified trigger name does not exist",
     "12345",

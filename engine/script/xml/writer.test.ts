@@ -163,13 +163,13 @@ test("the saved file is MUSHclient's layout: prolog, <world>, sections with vers
   assert.ok(
     text.startsWith(
       '<?xml version="1.0" encoding="iso-8859-1"?>\r\n<!DOCTYPE muclient>\r\n' +
-        "<!-- MuClient version 5.07 -->\r\n<muclient>\r\n<world\r\n" +
-        '   muclient_version="5.07"\r\n   world_file_version="15"\r\n\r\n',
+        "<!-- MuClient version 5.07-pre -->\r\n<muclient>\r\n<world\r\n" +
+        '   muclient_version="5.07-pre"\r\n   world_file_version="15"\r\n\r\n',
     ),
   );
   assert.ok(
     text.includes(
-      '\r\n<!-- triggers -->\r\n\r\n<triggers\r\n   muclient_version="5.07"\r\n   world_file_version="15"\r\n  >\r\n' +
+      '\r\n<!-- triggers -->\r\n\r\n<triggers\r\n   muclient_version="5.07-pre"\r\n   world_file_version="15"\r\n  >\r\n' +
         '  <trigger\r\n   enabled="y"\r\n   match="x"\r\n   sequence="100"\r\n  >\r\n  <send>hi</send>\r\n  </trigger>\r\n</triggers>\r\n',
     ),
   );
@@ -295,11 +295,11 @@ function mushclientColoursFile(c: WorldDescription["colours"]): string {
   const esc = (v: string) =>
     v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   let s = `<?xml version="1.0" encoding="iso-8859-1"?>${NL}<!DOCTYPE muclient>${NL}`;
-  s += `<!-- MuClient version 5.07 -->${NL}`;
+  s += `<!-- MuClient version 5.07-pre -->${NL}`;
   s += `<!-- Written by Nick Gammon -->${NL}<!-- Home Page: http://www.mushclient.com/ -->${NL}`;
   s += `<muclient>${NL}`;
   s += `${NL}<!-- colours -->${NL}${NL}<colours${NL}`;
-  s += `   muclient_version="5.07"${NL}   world_file_version="15"${NL}  >${NL}`;
+  s += `   muclient_version="5.07-pre"${NL}   world_file_version="15"${NL}  >${NL}`;
   s += `${NL}<ansi>${NL}${NL} <normal>${NL}`;
   for (const x of c.normal) s += `   <colour seq="${x.seq}" rgb="${colourToName(x.rgb!)}" />${NL}`;
   s += `${NL} </normal>${NL}${NL} <bold>${NL}`;
@@ -337,8 +337,8 @@ test("a colours file as MUSHclient writes it loads: names, #RRGGBB, entities, it
   const c = allColours();
   const file = mushclientColoursFile(c)
     .replace(
-      "<!-- MuClient version 5.07 -->",
-      "<!-- Saved on Saturday, December 13, 2026, 3:04 PM -->\r\n<!-- MuClient version 5.07 -->",
+      "<!-- MuClient version 5.07-pre -->",
+      "<!-- Saved on Saturday, December 13, 2026, 3:04 PM -->\r\n<!-- MuClient version 5.07-pre -->",
     )
     .replace(
       'world_file_version="15"\r\n',
