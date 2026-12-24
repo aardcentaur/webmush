@@ -26,8 +26,8 @@ luatests external/lua5.1-tests/libs/*.c
 luatests external/lua5.1-tests/libs/makefile
 # MUSHclient source (github.com/fiendish/mushclient, a git checkout of the
 # commit 50882fa666ba6f8964d262b74ae4eeb01631e01e): its Lua headers (its own
-# luaconf.h, used by its C helpers), its C helpers, its image code, and its
-# bundled library copies
+# luaconf.h, used by its C helpers), its C helpers, its image code, its Double
+# Metaphone, and its bundled library copies
 mushclient external/mushclient-fiendish/lua.h
 mushclient external/mushclient-fiendish/luaconf.h
 mushclient external/mushclient-fiendish/lauxlib.h
@@ -46,6 +46,8 @@ mushclient external/mushclient-fiendish/miniwindow_alpha_blend.cpp
 mushclient external/mushclient-fiendish/miniwindow_alpha_blend.h
 mushclient external/mushclient-fiendish/image_loaders.cpp
 mushclient external/mushclient-fiendish/image_loaders.h
+mushclient external/mushclient-fiendish/Dmetaph.cpp
+mushclient external/mushclient-fiendish/Dmetaph.h
 # bc 7.1.0 (Gavin D. Howard; github.com/gavinhoward/bc, the tag 7.1.0, a git
 # checkout of the commit 70c51d95e02d20fc3fc82791dc3f1aa0e9d47f0d):
 # the library form of its number code (bcl), under the module's `bc` library.

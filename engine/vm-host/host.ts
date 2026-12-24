@@ -19,6 +19,7 @@ import type {
   LoadVmHost,
   LuaString,
   LuaValue,
+  MetaphoneKeys,
   ScaledBlend,
   SqliteCalls,
   VmCallInProgress,
@@ -650,6 +651,31 @@ export class HostImpl implements VmHost {
       stride: view.getUint32(12, true),
       palette: b.subarray(20, 20 + colors * 4),
       pixels: b.subarray(20 + colors * 4),
+    };
+  }
+
+  metaphone(word: LuaString, length: number): MetaphoneKeys {
+    if (!isBytes(word)) throw new TypeError("a word must be bytes (Uint8Array)");
+    const call: VmCallInProgress = Object.freeze({
+      state: null,
+      operation: "metaphone",
+      name: null,
+    });
+    const [rc, b] = this.#invoke(call, () => {
+      const p = this.#put(word, 1);
+      if (p === 0) return [-1, null] as const;
+      this.#M.HEAPU8[p + word.length] = 0;
+      const rc = this.#M._vm_metaphone(p, length);
+      this.#M._free(p);
+      return [rc, rc < 0 ? null : this.#result()] as const;
+    });
+    if (b === null) throw new Error("the VM module has no memory for a word's keys");
+    const first = b.indexOf(0);
+    const second = b.indexOf(0, first + 1);
+    return {
+      joined: b.slice(0, first),
+      primary: b.slice(first + 1, second),
+      secondary: rc === 1 ? b.slice(second + 1, -1) : null,
     };
   }
 

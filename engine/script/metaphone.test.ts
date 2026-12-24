@@ -7,7 +7,19 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { testWorld } from "./world-testing.test.ts";
-import { doubleMetaphone } from "./functions/metaphone.ts";
+import { fromBytes, toBytes } from "../core/text.ts";
+import { loadVmHost } from "../vm-host/host.ts";
+
+const host = await loadVmHost();
+
+/** The keys of `word`, each at most `length` letters. */
+function doubleMetaphone(word: string, length = 4): { primary: string; secondary: string | null } {
+  const { primary, secondary } = host.metaphone(toBytes(word), length);
+  return {
+    primary: fromBytes(primary),
+    secondary: secondary === null ? null : fromBytes(secondary),
+  };
+}
 
 // word, primary key, alternative key (null: none)
 const EXAMPLES: readonly (readonly [string, string, string | null])[] = [
@@ -86,6 +98,28 @@ test("Metaphone: one string, the alternative after a comma", async () => {
     ),
     ["SM0,XMT", "TMS", "SM,XM", "", "SM,XM"],
   );
+});
+
+test("lower-case c cedilla and n tilde are the letters their capitals are", () => {
+  assert.deepEqual(doubleMetaphone("gar\xe7on"), { primary: "KRSN", secondary: null });
+  assert.deepEqual(doubleMetaphone("fa\xe7ade"), { primary: "FST", secondary: null });
+  assert.deepEqual(doubleMetaphone("\xe7a"), { primary: "S", secondary: null });
+  assert.deepEqual(doubleMetaphone("ma\xf1ana"), { primary: "MNN", secondary: null });
+  assert.deepEqual(doubleMetaphone("se\xf1or"), { primary: "SNR", secondary: null });
+  assert.deepEqual(doubleMetaphone("ma\xf1ana"), doubleMetaphone("MA\xd1ANA"));
+});
+
+test("Metaphone leaves out the alternative when the primary key had to be shortened", async () => {
+  const w = await testWorld({});
+  assert.deepEqual(
+    w.lua(
+      null,
+      `return Metaphone ("aglint"), Metaphone ("Filipowicz"), Metaphone ("ignatius"),
+              Metaphone ("english"), Metaphone ("aglint", 5)`,
+    ),
+    ["AKLN", "FLPT", "AKNT", "ANKL", "AKLNT,ALNT"],
+  );
+  assert.deepEqual(w.lua(null, `return utils.metaphone ("aglint")`), ["AKLN", "ALNT"]);
 });
 
 test("utils.metaphone: the primary key, and the alternative or nil", async () => {

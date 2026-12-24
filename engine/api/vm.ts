@@ -148,6 +148,7 @@ export type VmOperation =
   | "memory"
   | "decodeImage"
   | "blendScaled"
+  | "metaphone"
   | "regex"
   | "sqlite";
 
@@ -268,6 +269,17 @@ export type ImageResult =
       readonly pixels: Uint8Array;
     }
   | { readonly ok: false; readonly code: number };
+
+/**
+ * The keys `VmHost.metaphone` gives. `joined` is what `Metaphone` returns: the
+ * primary key, then a comma and the alternative key, or the primary key alone
+ * when there is no alternative or when the primary key was shortened.
+ */
+export interface MetaphoneKeys {
+  readonly joined: LuaString;
+  readonly primary: LuaString;
+  readonly secondary: LuaString | null;
+}
 
 /**
  * One alpha blend for `VmHost.blendScaled`: a rectangle of an image, scaled
@@ -534,6 +546,13 @@ export interface VmHost {
    * do not fit its image, its scaled picture or its target is a RangeError.
    */
   blendScaled(blend: ScaledBlend): boolean;
+
+  /**
+   * The Double Metaphone keys of `word`, up to its first zero byte, from the
+   * module's copy of MUSHclient's encoder. `length` is the most letters in a
+   * key, a 32-bit integer.
+   */
+  metaphone(word: LuaString, length: number): MetaphoneKeys;
 
   /**
    * The regular-expression service on this instance's PCRE. Its patterns die

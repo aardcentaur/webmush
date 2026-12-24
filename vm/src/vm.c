@@ -87,7 +87,8 @@ void webmush_probe_register(lua_State *L);
 #endif
 
 /* The version of this module's interface (vm_version); the host refuses a
-   module whose number it does not know. 11: the loaders that
+   module whose number it does not know. 12: adds the Double Metaphone keys of
+   a word for the host (vm_metaphone, metaphone.cpp). 11: the loaders that
    vm_run_setup hands over are LuaSocket 3.1.0's `socket.core` and
    `mime.core`. 10: adds vm_lookup, a lookup that also reports an error it
    raised, with the error. 9: adds image decoding
@@ -111,7 +112,7 @@ void webmush_probe_register(lua_State *L);
    (vm_world_load, vm_world_loaded, vm_world_reserve, the import
    vmWorldCall); a host that loads a world table must know it. 1: the
    interface without world functions. */
-#define VM_INTERFACE_VERSION 11
+#define VM_INTERFACE_VERSION 12
 
 #define INTERRUPT_MSG "interrupted"
 
@@ -252,11 +253,11 @@ static int outcome_of(int status) {
 }
 
 /* -------------------------------------------------------- result buffer */
-/* One buffer, owned by the module, rewritten by every vm_run, vm_call and
-   vm_image_decode, and by a vm_lookup that raised. Read it (vm_result_ptr,
-   vm_result_len) before the next call into the module. A nested call (a
-   re-entry) finishes before the outer call writes its own result, so
-   nesting does not mix them. */
+/* One buffer, owned by the module, rewritten by every vm_run, vm_call,
+   vm_image_decode and vm_metaphone, and by a vm_lookup that raised. Read it
+   (vm_result_ptr, vm_result_len) before the next call into the module. A
+   nested call (a re-entry) finishes before the outer call writes its own
+   result, so nesting does not mix them. */
 
 static VmBuf result = { NULL, 0, 0, 0 };
 #define rb (result.p)
@@ -1084,8 +1085,8 @@ int vm_lookup(lua_State *L, const char *name, size_t len) {
   return found;
 }
 
-/* Where the result of the latest vm_run, vm_call, vm_image_decode or
-   raising vm_lookup is. */
+/* Where the result of the latest vm_run, vm_call, vm_image_decode,
+   vm_metaphone or raising vm_lookup is. */
 EMSCRIPTEN_KEEPALIVE
 const unsigned char *vm_result_ptr(void) { return rb; }
 
@@ -1185,6 +1186,23 @@ int vm_image_decode(const unsigned char *data, size_t len, int swap) {
     return E_UNABLE_TO_LOAD_IMAGE;
   }
   return 0;
+}
+
+/* Double Metaphone for the host (metaphone.cpp). */
+int webmush_metaphone(const char *word, int length, VmBuf *out);
+
+/* The Double Metaphone keys of the C string `word`, of up to `length`
+   letters, from MUSHclient's encoder. Writes three C strings, each with its
+   zero byte, to the result buffer: what Metaphone returns, the primary key
+   and the alternative key. Returns 1 if there is an alternative key and 0 if
+   not. If memory ran out, returns -1 and leaves the buffer empty. */
+EMSCRIPTEN_KEEPALIVE
+int vm_metaphone(const char *word, int length) {
+  int rc;
+  rb_reset();
+  rc = webmush_metaphone(word, length, &result);
+  if (rc < 0) rb_reset();
+  return rc;
 }
 
 /* The stop check's interval: poll JavaScript every n checks (n <= 0: never

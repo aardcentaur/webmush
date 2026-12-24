@@ -6,7 +6,8 @@
 // hash/base64/hex/split, utils.readdir), bc, bit; plus pcall/error/coroutine
 // sanity and errors reaching JavaScript. libpng is
 // tested through the export vm_image_decode (production states have no Lua
-// helper for it), with a small generated image.
+// helper for it), with a small generated image, and Double Metaphone through
+// vm_metaphone.
 // Every test runs on a fresh instance of the module.
 import { Instance, pass } from './lib.mjs';
 
@@ -348,6 +349,26 @@ export async function run() {
       a.colors === 0 && a.pixels.join() === want.join() && b.rc === 30067;
     rows.push(pass('smoke.png', ok, ok ? '3x2 decoded; a truncated PNG is 30067' : JSON.stringify({ a, b }).slice(0, 300),
       'vm_image_decode (libpng): BGRA of a 3x2 image; a truncated PNG is reported, not fatal'));
+  }
+  {
+    // vm_metaphone gives the keys of a word with an alternative, of one
+    // without, and of one whose primary key had to be shortened.
+    const inst = await Instance.create();
+    const M = inst.M;
+    const keys = (word, length) => {
+      const p = M._malloc(word.length + 1);
+      M.HEAPU8.set([...word].map((c) => c.charCodeAt(0)), p);
+      M.HEAPU8[p + word.length] = 0;
+      const rc = M._vm_metaphone(p, length);
+      M._free(p);
+      const r = M._vm_result_ptr();
+      return rc + ' ' + String.fromCharCode(...M.HEAPU8.subarray(r, r + M._vm_result_len())).replaceAll('\0', ';');
+    };
+    const got = [keys('Smith', 4), keys('Thomas', 4), keys('aglint', 4), keys('', 4)];
+    const want = ['1 SM0,XMT;SM0;XMT;', '0 TMS;TMS;;', '1 AKLN;AKLN;ALNT;', '0 ;;;'];
+    const ok = got.join() === want.join();
+    rows.push(pass('smoke.metaphone', ok, ok ? 'keys of four words' : JSON.stringify(got),
+      'vm_metaphone: the joined string, the primary key and the alternative key'));
   }
   {
     const inst = await Instance.create();

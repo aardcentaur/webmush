@@ -324,6 +324,12 @@ sources() {
   echo "both|image_loaders|$CXX $MS $WIN|$M/image_loaders.cpp|"
   echo "both|windows_standins|$CXX|$SRC/compat/windows_standins.cpp|"
   echo "both|image_decode|$CXX $WIN -I$M|$SRC/image_decode.cpp|"
+  # MUSHclient's Double Metaphone, compiled unchanged against the stand-in for
+  # its MFC header in compat/mfc, and its entry point for the host. $M comes
+  # first so that compat/mfc/dmetaph.h finds MUSHclient's Dmetaph.h.
+  MFC="-I$M -I$SRC/compat/mfc"
+  echo "both|dmetaph|$CXX $MFC|$M/Dmetaph.cpp|"
+  echo "both|metaphone|$CXX $MFC|$SRC/metaphone.cpp|"
   for f in $LPEG_SRC; do echo "both|lpeg_$f|$MS|$M/scripting/lpeg/$f.c|"; done
   echo "both|lsqlite3|$MS|$M/lsqlite/lsqlite3.c|"
   # lrexlib unchanged; its pcre_exec calls go to vm/src/pcre_glue.c
@@ -388,7 +394,7 @@ say "compiled $nbuilt objects (${#PROD_OBJS[@]} in the module, ${#PROBE_OBJS[@]}
 # exists. The test build exports them for its probes and tests.
 EXPORTS="_vm_version,_vm_world_load,_vm_world_loaded,_vm_world_reserve,_vm_new,_vm_new_plain,_vm_close,_vm_run,_vm_run_setup,_vm_call,_vm_has,_vm_lookup,_vm_result_ptr,_vm_result_len,\
 _vm_charge,_vm_uncharge,_vm_nesting,_vm_set_depth_limits,_vm_set_lpeg_limit,_vm_state_bytes,\
-_vm_alpha_blend_scaled,_vm_image_decode,\
+_vm_alpha_blend_scaled,_vm_image_decode,_vm_metaphone,\
 _vm_set_hook_count,_vm_set_calls_per_poll,_vm_storage_attach,_vm_regex_compile,_vm_regex_exec,_vm_regex_free,\
 _vm_sqlite_open,_vm_sqlite_close,_vm_sqlite_prepare,_vm_sqlite_finalize,_vm_sqlite_reset,_vm_sqlite_step,\
 _vm_sqlite_exec,_vm_sqlite_column_count,_vm_sqlite_column_type,_vm_sqlite_column_int,_vm_sqlite_column_double,\

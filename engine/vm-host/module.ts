@@ -48,6 +48,11 @@ export interface WebmushVmModule {
   /** Version 9: image decoding (vm/src/image_decode.cpp). 0, or MUSHclient's
    * error code. */
   _vm_image_decode(data: number, len: number, swap: number): number;
+  /** Version 12: the Double Metaphone keys of a word (vm/src/metaphone.cpp).
+   * 1 if there is an alternative key, 0 if not, or -1 if memory ran out.
+   * The result buffer holds three C strings: what `Metaphone` returns, the
+   * primary key and the alternative key. */
+  _vm_metaphone(word: number, length: number): number;
   /** Version 8: scaled alpha blending (vm/src/alpha_blend.cpp). 0, or 1 if
    * memory ran out. */
   _vm_alpha_blend_scaled(
@@ -145,7 +150,7 @@ export interface WebmushVmImports {
 /** The default export of webmush-vm.js (Emscripten MODULARIZE). */
 export type WebmushVmFactory = (options: WebmushVmImports) => Promise<unknown>;
 
-/** The interface versions this host knows (vm_version). 11: the VM
+/** The interface versions this host knows (vm_version). 12: the VM
  * interface, the world-function binding (vm_world_load, vm_world_reserve, the
  * import vmWorldCall), files on the host's store (vm_storage_attach, the
  * import vmStore), the regular-expression service (vm_regex_compile,
@@ -157,6 +162,7 @@ export type WebmushVmFactory = (options: WebmushVmImports) => Promise<unknown>;
  * the import `bridgeSleep`, LuaSocket's `socket.core` in the module, scaled
  * alpha blending (vm_alpha_blend_scaled), image decoding
  * (vm_image_decode), a lookup that reports an error it raised
- * (vm_lookup), and LuaSocket's `mime.core` in the module. The host offers
- * that interface, so a module without it is refused. */
-export const KNOWN_VERSIONS: readonly number[] = [11];
+ * (vm_lookup), LuaSocket's `mime.core` in the module, and Double Metaphone
+ * (vm_metaphone). The host offers that interface, so a module without it is
+ * refused. */
+export const KNOWN_VERSIONS: readonly number[] = [12];
