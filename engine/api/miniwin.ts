@@ -579,19 +579,12 @@ export interface MiniwinAsker {
   ask(request: MenuAsk, plugin: ByteString): MiniwinAskResult;
 }
 
-/** The fonts WebMUSH ships, in the store. */
+/** The font files a world loads when it opens, in the store. */
 export interface MiniwinFontStore {
-  /** The shipped font files: their paths in the store and which default
-   * each family serves when a plugin asks for a font that is not there. */
-  list(): readonly { readonly path: ByteString; readonly role: "proportional" | "fixed" }[];
-  /** The file's bytes, or null if it cannot be read. */
-  read(path: ByteString): Uint8Array | null;
-}
-
-/** The font files in the install folder, loaded when a world opens as AddFont loads a file. */
-export interface MiniwinLocalFonts {
-  /** Their full paths, in the order they are loaded. */
-  list(): readonly ByteString[];
+  /** Their full paths, in the order they are loaded. A file with a role
+   * also serves as that default when a plugin asks for a font that is not
+   * there. The install folder's files have none. */
+  list(): readonly { readonly path: ByteString; readonly role?: "proportional" | "fixed" }[];
   /** The file's bytes, or null if it cannot be read. */
   read(path: ByteString): Uint8Array | null;
 }

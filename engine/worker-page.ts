@@ -9,56 +9,50 @@
 
 import type { Effect } from "../protocol/session.ts";
 import type { PageState } from "../protocol/startup.ts";
-import type { MiniwinFontStore, MiniwinLocalFonts } from "./api/miniwin.ts";
+import type { MiniwinFontStore } from "./api/miniwin.ts";
 import type { Storage } from "./api/storage.ts";
 import type { LuaValue } from "./api/vm.ts";
 import { bytes } from "./script/bytes.ts";
 import type { PageFacts } from "./script/session.ts";
 import type { PageMirror } from "./script/functions/page-view.ts";
 import type { OutputImageLayer, OutputImages } from "./script/functions/output-images.ts";
-import { fontFolderStore, localFontPaths } from "./miniwin/fonts-runtime.ts";
+import { fontFolderStore, fontPaths } from "./miniwin/fonts-runtime.ts";
+import { FONT_FOLDER } from "../protocol/fonts.ts";
 import { FACT_INFO_SELECTORS } from "./worker-facts.ts";
 import { resolveTextRectangle, type TextRectangleSettings } from "./miniwin/placement.ts";
 
-/**
- * The folder whose font files the miniwindow engine loads when a world
- * opens: Windows' own font folder, where fonts shipped with WebMUSH and fonts
- * the player installs are kept, as a plugin written for Windows expects.
- */
-export const FONT_FOLDER = "C:\\Windows\\Fonts\\";
+/** The names of the files directly in a folder of the store. */
+function fileNames(storage: Storage, folder: string): string[] {
+  const found = storage.readdir(`${folder}*`);
+  return Array.isArray(found) ? found.filter((e) => !e.folder).map((e) => e.name) : [];
+}
 
-/** The store's font folder as the miniwindow engine reads it. */
+/**
+ * The font files a world loads when it opens, as the miniwindow engine reads
+ * them. The font folder's come first and serve as defaults, and the install
+ * folder's follow, as Fiendish's MUSHclient loads the font files beside
+ * itself.
+ */
 export function storeFonts(storage: Storage): MiniwinFontStore {
-  return fontFolderStore(
-    FONT_FOLDER,
-    () => {
-      const found = storage.readdir(`${FONT_FOLDER}*`);
-      return Array.isArray(found) ? found.filter((e) => !e.folder).map((e) => e.name) : [];
-    },
+  const folder = `${FONT_FOLDER}\\`;
+  const installed = fontFolderStore(
+    folder,
+    () => fileNames(storage, folder),
     (path) => {
       const f = storage.readFile(path);
       return f instanceof Uint8Array ? f : null;
     },
   );
-}
-
-/** The font files directly in the store's install folder, which a world loads when it opens. */
-export function storeLocalFonts(storage: Storage): MiniwinLocalFonts {
   return {
-    list: () => installFontPaths(storage),
-    read: (path) => {
-      const f = storage.readFile(path);
-      return f instanceof Uint8Array ? f : null;
-    },
+    list: () => [...installed.list(), ...installFontPaths(storage).map((path) => ({ path }))],
+    read: installed.read,
   };
 }
 
 /** The full paths of the font files directly in the store's install folder, in name order. */
 export function installFontPaths(storage: Storage): string[] {
   const folder = storage.installFolder;
-  const found = storage.readdir(`${folder}*`);
-  const names = Array.isArray(found) ? found.filter((e) => !e.folder).map((e) => e.name) : [];
-  return localFontPaths(folder, names);
+  return fontPaths(folder, fileNames(storage, folder));
 }
 
 /** The page's facts as the script host reads them (`GetInfo` 280, 281, 296; the screen). */

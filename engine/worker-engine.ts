@@ -172,7 +172,6 @@ import {
   pageInfo,
   scrollPosition,
   storeFonts,
-  storeLocalFonts,
   type ViewFacts,
 } from "./worker-page.ts";
 import { NO_TEXT_RECTANGLE } from "./miniwin/placement.ts";
@@ -1196,6 +1195,8 @@ export class EngineWorker {
     this.#worldStatus = { state: "opening", file, progress: "loading the world and its plugins" };
     this.#status();
     let miniwin: MiniwinSession | null = null;
+    const fontFailed = (path: ByteString): void =>
+      this.log("warning", `the font file "${optionText(path)}" could not be loaded`);
     let databases: DatabaseFunctions | null = null;
     let engine: WorldEngine;
     const extras: WorldExtras = {
@@ -1295,8 +1296,7 @@ export class EngineWorker {
                 ),
             },
             fonts: storeFonts(storage),
-            localFonts: storeLocalFonts(storage),
-            localFontFailed: (p) => this.log("warning", `Unable to load local font: ${p}`),
+            fontFailed,
             worldFonts: () =>
               ["output_font_name", "input_font_name"].map(
                 (name) => core.model.options.getAlpha(name) ?? "",
@@ -1371,13 +1371,7 @@ export class EngineWorker {
           this.#watchImages(parts.session, extras);
           databases = createDatabaseFunctions();
           return [
-            watchAddFont(
-              miniwin.registry,
-              storage,
-              (path) => extras.fonts.added(path),
-              (path) =>
-                this.log("warning", `the font file "${optionText(path)}" could not be loaded`),
-            ),
+            watchAddFont(miniwin.registry, storage, (path) => extras.fonts.added(path), fontFailed),
             createStorageRegistry({ storage }),
             databases.registry,
             ...this.#pageRegistries(extras, miniwin.engine),

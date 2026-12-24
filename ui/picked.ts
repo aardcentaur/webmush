@@ -20,7 +20,8 @@
 // Explorer leave in folders (`.DS_Store`, `Thumbs.db`) are left out.
 
 import type { ImportFile } from "../protocol/requests.ts";
-import { FONT_FOLDER, onlyFonts, pickedName } from "./files.ts";
+import { FONT_FOLDER } from "../protocol/fonts.ts";
+import { onlyFonts, pickedName } from "./files.ts";
 import { encodeText } from "./text.ts";
 
 /** The most files gathered from one drop or pick. */

@@ -46,15 +46,9 @@ export interface PlanRow {
   readonly site: string | null;
 }
 
-/**
- * Where font files go: Windows' font folder in the store, whose fonts the
- * engine loads when a world opens.
- */
-export const FONT_FOLDER = "C:\\Windows\\Fonts";
-
 /** Whether every picked file is a font file (TrueType, OpenType, a collection, a Windows bitmap font). */
 export function onlyFonts(names: readonly string[]): boolean {
-  return names.length > 0 && names.every((n) => /\.(ttf|otf|ttc|fon|fnt)$/i.test(n));
+  return names.length > 0 && names.every((n) => /\.(ttf|otf|ttc|otc|fon|fnt)$/i.test(n));
 }
 
 /** The plan as the page shows it, and the player's choices. */

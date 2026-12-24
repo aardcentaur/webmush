@@ -8,11 +8,11 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { FONT_FOLDER } from "../protocol/fonts.ts";
 import type { PlannedImport } from "../protocol/requests.ts";
 import {
   downloadName,
   everythingName,
-  FONT_FOLDER,
   ImportPlan,
   importSummary,
   isZip,
@@ -162,7 +162,7 @@ test("download names: no folders and no characters a file system refuses", () =>
 });
 
 test("font files alone go to the store's font folder", () => {
-  assert.ok(onlyFonts(["Dina.fon", "x.TTF", "y.otf", "z.ttc", "w.fnt"]));
+  assert.ok(onlyFonts(["Dina.fon", "x.TTF", "y.otf", "z.ttc", "v.otc", "w.fnt"]));
   assert.ok(!onlyFonts(["a.ttf", "b.xml"]) && !onlyFonts([]));
   const plan = new ImportPlan(
     [file("a.ttf")],

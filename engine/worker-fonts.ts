@@ -27,7 +27,7 @@
 import type { ByteString, Storage } from "./api/storage.ts";
 import type { WorldRegistry } from "./api/world.ts";
 import type { FontFileAnswer } from "../protocol/fonts.ts";
-import { FONT_FILE_LIMIT } from "../protocol/fonts.ts";
+import { FONT_FILE_LIMIT, FONT_FOLDER } from "../protocol/fonts.ts";
 import type { Effect } from "../protocol/session.ts";
 import { E as MiniwinError } from "./miniwin/engine.ts";
 import { looksLikeBitmapFont, readBitmapFont } from "./miniwin/fon.ts";
@@ -36,9 +36,6 @@ import { ansiUnits } from "./miniwin/fonts.ts";
 import { OUTPUT_FONT_OPTIONS, type ScriptOutputFont } from "./script/functions/output-font.ts";
 import { argText, bytes } from "./script/bytes.ts";
 import { installFontPaths } from "./worker-page.ts";
-
-/** The store's folder of installed fonts. */
-export const INSTALLED_FONTS = "C:\\Windows\\Fonts\\";
 
 /** The parts of the world's options the output font is made from. */
 export interface FontOptions {
@@ -275,7 +272,7 @@ export class WorldFonts {
       const f = storage.readFile(path);
       return f instanceof Uint8Array ? f : null;
     };
-    const found = storage.readdir(`${INSTALLED_FONTS}*`);
+    const found = storage.readdir(`${FONT_FOLDER}\\*`);
     const installed = Array.isArray(found)
       ? found
           .filter((e) => !e.folder)
@@ -283,7 +280,7 @@ export class WorldFonts {
           .sort((a, b) =>
             a.toLowerCase() < b.toLowerCase() ? -1 : a.toLowerCase() > b.toLowerCase() ? 1 : 0,
           )
-          .map((n) => `${INSTALLED_FONTS}${n}`)
+          .map((n) => `${FONT_FOLDER}\\${n}`)
       : [];
     const all = [...installed];
     for (const p of [...installFontPaths(storage), ...this.#added]) {

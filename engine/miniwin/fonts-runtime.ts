@@ -18,7 +18,7 @@
 //   from its bytes; anywhere else (Node), the outline source draws them from
 //   the font file. Bitmap fonts are drawn from their own bitmaps everywhere.
 
-import type { GlyphSource, MiniwinFontStore, MiniwinLocalFonts } from "../api/miniwin.ts";
+import type { GlyphSource, MiniwinFontStore } from "../api/miniwin.ts";
 import { CanvasGlyphSource, type CanvasScope } from "./canvas-glyphs.ts";
 import type { Miniwindows } from "./engine.ts";
 import { isSfnt } from "./fontfile.ts";
@@ -26,49 +26,33 @@ import { FontLibrary } from "./fonts.ts";
 import { OutlineGlyphSource } from "./glyphs.ts";
 
 /**
- * Reads every font file of the store into the engine and sets the
- * substitution defaults from their roles, in the store's order. A file that
- * cannot be read or is not a font this engine reads is left out. Returns
- * the families loaded.
+ * Loads every font file of the store into the engine, in the store's order,
+ * and sets the substitution defaults from the roles of the files that have
+ * one. A file that cannot be read or holds no font this engine reads is left
+ * out, and `failed` is told its path. Returns the families of the files that
+ * have a role.
  */
-export function loadShippedFonts(engine: Miniwindows, store: MiniwinFontStore): string[] {
+export function loadFonts(
+  engine: Miniwindows,
+  store: MiniwinFontStore,
+  failed?: (path: string) => void,
+): string[] {
   const proportional: string[] = [],
     fixed: string[] = [],
     all: string[] = [];
-  for (const entry of store.list()) {
-    const bytes = store.read(entry.path);
-    if (!bytes) continue;
-    let families: string[];
-    try {
-      families = engine.addFont(bytes);
-    } catch {
-      continue; // not a font this reader understands
-    }
+  for (const { path, role } of store.list()) {
+    const bytes = store.read(path);
+    const families = bytes ? engine.loadFontFile(path, bytes) : [];
+    if (!families.length) failed?.(path);
+    if (role === undefined) continue;
     for (const f of families) {
       if (!all.includes(f)) all.push(f);
-      const list = entry.role === "fixed" ? fixed : proportional;
+      const list = role === "fixed" ? fixed : proportional;
       if (!list.includes(f)) list.push(f);
     }
   }
   engine.setFontDefaults(proportional, fixed);
   return all;
-}
-
-/**
- * Loads every font file of `files` into the engine as AddFont loads a file,
- * in their order, after the shipped fonts. They do not become substitution
- * defaults. `failed` is told the path of each file that cannot be read or
- * holds no font this engine reads, which is left out.
- */
-export function loadLocalFonts(
-  engine: Miniwindows,
-  files: MiniwinLocalFonts,
-  failed: (path: string) => void,
-): void {
-  for (const path of files.list()) {
-    const bytes = files.read(path);
-    if (!bytes || !engine.loadLocalFont(path, bytes)) failed(path);
-  }
 }
 
 /** What a worker's global scope may offer for drawing glyphs. */
@@ -95,11 +79,8 @@ export function glyphSourceFor(scope: GlyphScope, files: readonly Uint8Array[]):
   return source;
 }
 
-/** The file names that are font files, by extension. */
-const FONT_FILE = /\.(ttf|otf|ttc|fon|fnt)$/i;
-
-/** The file names in the install folder that are loaded as fonts, by extension. */
-const LOCAL_FONT_FILE = /\.(fon|fnt|ttf|ttc|otf|otc|fot)$/i;
+/** The file names that are loaded as fonts, by extension. */
+const FONT_FILE = /\.(fon|fnt|ttf|ttc|otf|otc|fot)$/i;
 
 /** Compares two file names in name order, case ignored. */
 function byName(a: string, b: string): number {
@@ -114,13 +95,13 @@ function inFolder(folder: string, name: string): string {
 }
 
 /**
- * The full paths of the install folder's font files, in name order. They are
+ * The full paths of a folder's font files, in name order. They are
  * the names of `names` (the folder's file names, not its subfolders) whose
  * extension is .fon, .fnt, .ttf, .ttc, .otf, .otc or .fot, case ignored.
  */
-export function localFontPaths(folder: string, names: readonly string[]): string[] {
+export function fontPaths(folder: string, names: readonly string[]): string[] {
   return names
-    .filter((n) => LOCAL_FONT_FILE.test(n))
+    .filter((n) => FONT_FILE.test(n))
     .sort(byName)
     .map((n) => inFolder(folder, n));
 }
@@ -144,15 +125,11 @@ export function fontFolderStore(
     return cache.get(p)!;
   };
   return {
-    list: () => {
-      const files = names().filter((n) => FONT_FILE.test(n));
-      files.sort(byName);
-      return files.map((n) => {
-        const path = inFolder(folder, n);
+    list: () =>
+      fontPaths(folder, names()).map((path) => {
         const bytes = readOnce(path);
         return { path, role: bytes && isFixedPitchFile(bytes) ? "fixed" : "proportional" } as const;
-      });
-    },
+      }),
     read: readOnce,
   };
 }

@@ -6,13 +6,11 @@
 
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { FONT_FOLDER } from "../../protocol/fonts.ts";
 import { REPO_ROOT } from "../lib/repo-files.mjs";
 
 /** The folder under external/ the fonts are read from, an entry of external.json. */
 const SOURCE = "liberation-fonts-ttf-2.1.5";
-
-/** The bundle's folder for them. */
-const FOLDER = "C:\\Windows\\Fonts";
 
 const FILES = [
   "LiberationMono-Bold.ttf",
@@ -35,7 +33,7 @@ export function shippedFonts(external = path.join(REPO_ROOT, "external")) {
   return FILES.map((name) => {
     const file = path.join(external, SOURCE, name);
     try {
-      return { path: `${FOLDER}\\${name}`, data: readFileSync(file) };
+      return { path: `${FONT_FOLDER}\\${name}`, data: readFileSync(file) };
     } catch {
       throw new Error(`no font file at ${file}, which every bundle holds. Run make external`);
     }

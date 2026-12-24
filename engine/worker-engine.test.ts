@@ -2785,17 +2785,22 @@ test("the install folder's font files: loaded when the world opens, before its p
       "worlds\\plugins\\p.xml": FONT_PLUGIN,
       "tiny.fon": latin1(tinyFixedFon()),
       "broken.ttf": "not a font at all",
+      "C:\\Windows\\Fonts\\bad.ttf": "not a font at all",
+      "C:\\Windows\\Fonts\\readme.txt": "not a font at all",
       "worlds\\deeper.ttf": latin1(buildTtf({ family: "Deeper" })),
     },
   });
   assert.ok(r.lines().includes("install: Tiny Fixed 0 Tiny Fixed"), r.lines().join("\n"));
-  // The file that is not a font is reported once in the page's log.
+  // Each font file that holds no font is reported once in the page's log.
   const reported = r.posted.filter(
-    (m) => m.kind === "log" && m.text.startsWith("Unable to load local font"),
+    (m) => m.kind === "log" && m.text.endsWith("could not be loaded"),
   );
   assert.deepEqual(
     reported.map((m) => (m.kind === "log" ? [m.level, m.text] : null)),
-    [["warning", "Unable to load local font: C:\\MUSHclient\\broken.ttf"]],
+    [
+      ["warning", 'the font file "C:\\Windows\\Fonts\\bad.ttf" could not be loaded'],
+      ["warning", 'the font file "C:\\MUSHclient\\broken.ttf" could not be loaded'],
+    ],
   );
   const numbers = `table.concat ({ WindowFontInfo ("w", "f", 1), WindowFontInfo ("w", "f", 6),
     WindowFontInfo ("w", "f", 7), WindowFontInfo ("w", "f", 21) }, " ")`;

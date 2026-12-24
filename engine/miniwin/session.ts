@@ -20,9 +20,7 @@
 //                // with (fontFolderStore in fonts-runtime.ts makes one over
 //                // a folder of the store); plugins add more with AddFont,
 //                // read through `files`
-//     localFonts, // MiniwinLocalFonts: the install folder's font files,
-//                // loaded next as AddFont loads a file
-//     localFontFailed, // told the path of each of those that does not load
+//     fontFailed, // told the path of each file of `fonts` that does not load
 //     worldFonts, // gives the names of the world's output and input fonts
 //     fontMissing, // told once of each missing family WindowFont asks for
 //     random,    // the world's random generator, for the noise filters and
@@ -42,7 +40,6 @@ import type {
   MiniwinAsker,
   MiniwinFiles,
   MiniwinFontStore,
-  MiniwinLocalFonts,
   MiniwinOptions,
   MiniwinPage,
   MiniwinScripts,
@@ -50,7 +47,7 @@ import type {
 } from "../api/miniwin.ts";
 import type { WorldRegistry } from "../api/world.ts";
 import { Miniwindows } from "./engine.ts";
-import { loadLocalFonts, loadShippedFonts } from "./fonts-runtime.ts";
+import { loadFonts } from "./fonts-runtime.ts";
 import { MiniwinMouse } from "./mouse.ts";
 import { createMiniwinRegistry } from "./registry.ts";
 import { type OutputArea, SurfacePublisher } from "./surfaces.ts";
@@ -65,10 +62,8 @@ export interface MiniwinSessionOptions {
   readonly blendScaled?: MiniwinOptions["blendScaled"];
   readonly blendPixels?: MiniwinOptions["blendPixels"];
   readonly fonts?: MiniwinFontStore;
-  /** The install folder's font files, loaded after `fonts`, before any script runs. */
-  readonly localFonts?: MiniwinLocalFonts;
-  /** Told the full path of each of `localFonts` that cannot be read as a font. */
-  readonly localFontFailed?: (path: string) => void;
+  /** Told the full path of each file of `fonts` that cannot be read as a font. */
+  readonly fontFailed?: (path: string) => void;
   readonly worldFonts?: MiniwinOptions["worldFonts"];
   readonly fontMissing?: MiniwinOptions["fontMissing"];
   readonly glyphs?: GlyphSource;
@@ -94,10 +89,6 @@ export class MiniwinSession {
   readonly mouse: MiniwinMouse;
   readonly registry: WorldRegistry;
   readonly asker: MiniwinAsker | null;
-  /** The families of the `fonts` files that loaded at start. The install
-   * folder's files and AddFont add more, and `engine.fontFamilies()` lists
-   * them all. */
-  readonly fontFamilies: readonly string[];
   readonly #worldOwner: string;
   readonly #onTextRectangle: (() => void) | null;
   #current: ByteString = "";
@@ -118,11 +109,7 @@ export class MiniwinSession {
       now: () => Math.floor(now() / 1000),
       currentPlugin: () => this.#current,
     });
-    this.fontFamilies = options.fonts ? loadShippedFonts(this.engine, options.fonts) : [];
-    if (options.localFonts) {
-      const failed = options.localFontFailed;
-      loadLocalFonts(this.engine, options.localFonts, (path) => failed?.(path));
-    }
+    if (options.fonts) loadFonts(this.engine, options.fonts, options.fontFailed);
     this.asker = options.asker ?? null;
     this.surfaces = new SurfacePublisher(this.engine, options.page, options.tasks, now);
     this.mouse = new MiniwinMouse(this.engine, options.scripts, this.surfaces);

@@ -19,7 +19,7 @@ import { E, Miniwindows } from "./engine.ts";
 import { buildFnt, buildFon, tinyFixedFon, tinyPixel } from "./fon-build.test.ts";
 import { FontFile } from "./fontfile.ts";
 import { ansiUnits, FontLibrary, FALLBACK_FAMILY } from "./fonts.ts";
-import { fontFolderStore, loadShippedFonts, localFontPaths } from "./fonts-runtime.ts";
+import { fontFolderStore, fontPaths, loadFonts } from "./fonts-runtime.ts";
 import { OutlineGlyphSource } from "./glyphs.ts";
 import { fontFilesOf, fs } from "./node-support.test.ts";
 import { MiniwinSession } from "./session.ts";
@@ -497,15 +497,17 @@ test("a folder of the store as the font store: font files only, in name order, b
   });
   const fonts = fontFolderStore(
     "C:\\Fonts",
-    () => ["b.FON", "readme.txt", "A.fon"],
+    () => ["b.FON", "readme.txt", "c.otc", "d.fot", "A.fon"],
     (p) => files.read(p),
   );
   assert.deepEqual(fonts.list(), [
     { path: "C:\\Fonts\\A.fon", role: "fixed" },
     { path: "C:\\Fonts\\b.FON", role: "proportional" },
+    { path: "C:\\Fonts\\c.otc", role: "proportional" },
+    { path: "C:\\Fonts\\d.fot", role: "proportional" },
   ]);
   const m = new Miniwindows();
-  assert.deepEqual(loadShippedFonts(m, fonts), ["Tiny Fixed", "Tiny Sans"]);
+  assert.deepEqual(loadFonts(m, fonts), ["Tiny Fixed", "Tiny Sans"]);
   m.WindowCreate("w", 0, 0, 10, 10, 12, 0, 0);
   m.WindowFont("w", "f", "Courier New", 9);
   assert.equal(info(m, "f", 21), "Tiny Fixed");
@@ -542,7 +544,7 @@ test("the install folder's font files: chosen by extension with case ignored, in
     "fon",
     "h.otf",
   ];
-  assert.deepEqual(localFontPaths("C:\\MUSHclient\\", names), [
+  assert.deepEqual(fontPaths("C:\\MUSHclient\\", names), [
     "C:\\MUSHclient\\A.fon",
     "C:\\MUSHclient\\b.TTF",
     "C:\\MUSHclient\\c.Fnt",
@@ -552,7 +554,7 @@ test("the install folder's font files: chosen by extension with case ignored, in
     "C:\\MUSHclient\\g.fot",
     "C:\\MUSHclient\\h.otf",
   ]);
-  assert.deepEqual(localFontPaths("C:\\MUSHclient", ["b.fon", "C.fon", "a.FON"]), [
+  assert.deepEqual(fontPaths("C:\\MUSHclient", ["b.fon", "C.fon", "a.FON"]), [
     "C:\\MUSHclient\\a.FON",
     "C:\\MUSHclient\\b.fon",
     "C:\\MUSHclient\\C.fon",
@@ -571,11 +573,13 @@ function openedWith(installed: Record<string, Uint8Array>, local: Record<string,
     scripts: {} as MiniwinScripts,
     files,
     fonts: {
-      list: () => Object.keys(installed).map((path) => ({ path, role: "fixed" as const })),
+      list: () => [
+        ...Object.keys(installed).map((path) => ({ path, role: "fixed" as const })),
+        ...Object.keys(local).map((path) => ({ path })),
+      ],
       read: (p) => files.read(p),
     },
-    localFonts: { list: () => Object.keys(local), read: (p) => files.read(p) },
-    localFontFailed: (p) => failed.push(p),
+    fontFailed: (p) => failed.push(p),
   });
   return { m: session.engine, files, failed };
 }

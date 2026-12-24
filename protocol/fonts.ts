@@ -12,6 +12,12 @@ import type { Bytes, MessageBase } from "./envelope.ts";
 import { envelopeFields } from "./envelope.ts";
 import * as s from "./schema.ts";
 
+/**
+ * Windows' font folder in the store. It holds the fonts WebMUSH ships and the
+ * fonts the player imports, and a world loads its font files when it opens.
+ */
+export const FONT_FOLDER = "C:\\Windows\\Fonts";
+
 /** The largest font file the engine sends the page, in bytes. */
 export const FONT_FILE_LIMIT = 8 * 1024 * 1024;
 

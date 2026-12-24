@@ -326,18 +326,19 @@ export class Miniwindows implements MiniwinEngine {
   }
 
   /**
-   * Loads a font file of the install folder when the world opens, as AddFont
-   * loads a file, and remembers its full path so that a later AddFont of it
-   * adds nothing more. False when the bytes hold no font this engine reads.
+   * Loads a font file when the world opens, as AddFont loads a file, and
+   * remembers its full path so that a later AddFont of it adds nothing more.
+   * Returns its families, none when the bytes hold no font this engine reads.
    */
-  loadLocalFont(path: string, bytes: Uint8Array): boolean {
+  loadFontFile(path: string, bytes: Uint8Array): string[] {
+    let families: string[] = [];
     try {
-      if (!this.addFont(bytes).length) return false;
+      families = this.addFont(bytes);
     } catch {
-      return false;
+      // not a font this reader understands
     }
-    this.#localFonts.add(lowerAscii(path));
-    return true;
+    if (families.length) this.#localFonts.add(lowerAscii(path));
+    return families;
   }
 
   /**
