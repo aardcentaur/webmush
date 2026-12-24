@@ -10,9 +10,8 @@
 //
 // What is skipped for a file is skipped here too: with data, a buffer
 // number and no name never adjusts a playing sound, and there is no name to
-// check. The chosen buffer is let go before the data is looked at (memory
-// always opens), so data that is not a WAVE file stops whatever played
-// there and gives 30004.
+// check. Data that is not a WAVE file gives 30004 and leaves whatever plays in
+// the chosen buffer alone, as in Fiendish's MUSHclient.
 
 import type { WorldArg } from "../../api/world.ts";
 import { argText, bytes } from "../bytes.ts";
@@ -45,8 +44,6 @@ export function playSoundMemory(deps: SoundDeps, a: readonly WorldArg[]): number
   }
   if (buffer === 0) buffer = 1;
   if (buffer < 1 || buffer > SOUND_BUFFERS) return E.BadParameter;
-  if (b.state(buffer)?.state === "playing") deps.post({ op: "stop", buffer });
-  b.set(buffer, { state: "free" });
   if (!isWave(data)) return E.CannotPlaySound;
   b.set(buffer, { state: "playing", loop });
   deps.post({ op: "play", buffer, file: new Uint8Array(0), data, loop, volume, pan });

@@ -2641,12 +2641,13 @@ test("sound: PlaySound reads the sounds folder, buffers are chosen and followed,
       r,
       `Note (table.concat ({ PlaySound (0, "ding.wav", false, -6, 50), GetSoundStatus (1),
         PlaySound (3, "ding.wav", true), GetSoundStatus (3), PlaySound (2, "missing.wav"),
-        PlaySound (2, "bad.wav"), GetSoundStatus (2), PlaySound (11, "ding.wav"),
+        PlaySound (2, "bad.wav"), GetSoundStatus (2), PlaySound (3, "missing.wav"),
+        PlaySound (3, "bad.wav"), GetSoundStatus (3), PlaySound (11, "ding.wav"),
         PlaySound (4, ""), PlaySound (3, "", true, -3, -20), PlaySound (0, "x"),
         GetSoundStatus (0), GetSoundStatus (5), Sound (""), Sound ("nothere.wav"),
         Sound ("beep.wav") }, " "))`,
     ),
-    ["0 1 0 1 30051 30004 -2 30046 30046 0 30046 -1 -2 30003 30004 0"],
+    ["0 1 0 1 30051 30004 -2 30051 30004 1 30046 30046 0 30046 -1 -2 30003 30004 0"],
   );
   const sounds = r.posted
     .filter((m) => m.kind === "sound")

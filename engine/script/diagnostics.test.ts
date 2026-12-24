@@ -121,7 +121,7 @@ test("PlaySoundMemory: a WAVE file's bytes played in a buffer; the codes", async
               GetSoundStatus (1), GetSoundStatus (3), PlaySoundMemory (11, wave),
               PlaySoundMemory (3, "not a wave"), GetSoundStatus (3), PlaySoundMemory (2, "")`,
     ),
-    [0, 0, 1, 1, 30046, 30004, -2, 30004],
+    [0, 0, 1, 1, 30046, 30004, 1, 30004],
   );
   const plays = posted.filter((c) => c.op === "play");
   assert.equal(plays.length, 2);
@@ -131,9 +131,10 @@ test("PlaySoundMemory: a WAVE file's bytes played in a buffer; the codes", async
     [second.buffer, second.loop, second.volume, second.pan, second.data.length],
     [3, true, -50, 20, 44],
   );
+  // Data that cannot be played leaves the sound in buffer 3 alone.
   assert.deepEqual(
-    posted.filter((c) => c.op === "stop").map((c) => c.op === "stop" && c.buffer),
-    [3],
+    posted.filter((c) => c.op === "stop"),
+    [],
   );
   assert.match(
     String(w.lua(null, `local ok, e = pcall (PlaySoundMemory, 1) return e`)[0]),

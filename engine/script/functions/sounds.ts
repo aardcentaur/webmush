@@ -166,9 +166,8 @@ function playSound(deps: SoundDeps, s: ScriptSession, a: readonly WorldArg[]): n
   if (path.length > MAX_NAME) return E.BadParameter;
   const data = read(s.storage, path);
   if (data === null) return E.FileNotFound;
-  // The buffer is let go once the file is known to be there.
-  if (b.state(buffer)?.state === "playing") deps.post({ op: "stop", buffer });
-  b.set(buffer, { state: "free" });
+  // A file that cannot be played leaves the buffer's sound playing, as in
+  // Fiendish's MUSHclient. The page stops that sound when it plays the new one.
   if (!isWave(data)) return E.CannotPlaySound;
   b.set(buffer, { state: "playing", loop });
   deps.post({ op: "play", buffer, file: bytes(name), data: data.slice(), loop, volume, pan });
