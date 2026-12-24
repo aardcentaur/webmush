@@ -19,7 +19,9 @@ export type ImageDecoder = (image: Uint8Array, swapAlpha: boolean) => ImageResul
  * An image of a miniwindow. `rgb` holds COLORREF values (0x00BBGGRR), top
  * row first, for every image except a 1-bit image from WindowCreateImage,
  * whose 0/1 pixels are in `bits`. `alpha` is the alpha channel of 32-bit
- * images. `bpp` is what WindowImageInfo(6) reports.
+ * images. `bpp` is what WindowImageInfo(6) reports. `captured` marks a copy of
+ * a window, whose alpha counts only when WindowDrawImageAlpha draws it at its
+ * own size. Scaled, it is opaque.
  */
 export interface Bitmap {
   readonly width: number;
@@ -30,6 +32,7 @@ export interface Bitmap {
   readonly bits: Uint8Array | null;
   /** WindowImageInfo(4), bmWidthBytes. */
   readonly widthBytes: number;
+  readonly captured?: true;
 }
 
 /** A device-independent bitmap (a DIB section, from a file). */
@@ -50,9 +53,16 @@ export function dibSection(
 }
 
 /** A device-dependent 32-bit bitmap, as WindowImageFromWindow makes
- * (WindowImageInfo(4) is width x 4). */
-export function deviceBitmap(width: number, height: number, rgb: Uint32Array): Bitmap {
-  return { width, height, bpp: 32, rgb, alpha: null, bits: null, widthBytes: width * 4 };
+ * (WindowImageInfo(4) is width x 4). `px` is a window's pixels, whose high
+ * bytes become the alpha. */
+export function deviceBitmap(width: number, height: number, px: Uint32Array): Bitmap {
+  const rgb = new Uint32Array(px.length),
+    alpha = new Uint8Array(px.length);
+  for (let i = 0; i < px.length; i++) {
+    rgb[i] = px[i]! & 0xffffff;
+    alpha[i] = px[i]! >>> 24;
+  }
+  return { width, height, bpp: 32, rgb, alpha, bits: null, widthBytes: width * 4, captured: true };
 }
 
 /**

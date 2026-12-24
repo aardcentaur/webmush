@@ -328,12 +328,85 @@ test("without the rectangle the image is drawn from a source corner into the des
   assert.deepEqual(pixels(n), [[RED, BLUE]]);
 });
 
-test("without the rectangle a copy of a window, which has no alpha, draws nothing", () => {
+test("without the rectangle a copy of a window with nothing but a background draws nothing", () => {
   const m = windowWith(2, 1, BLACK, { i: bmp32(1, 1, opaque(WHITE)) });
   m.WindowCreate("other", 0, 0, 2, 1, 12, 0, BLUE);
   assert.equal(m.WindowImageFromWindow("w", "copy", "other"), E.eOK);
   assert.equal(m.WindowDrawImageAlpha("w", "copy", 0, 0, 0, 0), E.eOK);
   assert.deepEqual(pixels(m), [[BLACK, BLACK]]);
+});
+
+test("a copy of a window keeps the alpha of the 32-bit images copied to it", () => {
+  const image: [number, number][] = [
+    [WHITE, 255],
+    [WHITE, 0],
+    [RED, 128],
+  ];
+  /** The alpha that a copy of the 4 x 1 window has after `draw`, as grey levels. */
+  const alphaAfter = (draw: (m: Miniwindows) => void): number[] => {
+    const m = windowWith(4, 1, BLACK, {
+      i: bmp32(3, 1, image),
+      plain: encodeBmp(3, 1, Uint32Array.from([GREEN, GREEN, GREEN])),
+    });
+    draw(m);
+    m.WindowImageFromWindow("w", "copy", "w");
+    assert.equal(m.WindowGetImageAlpha("w", "copy", 0, 0, 0, 0), E.eOK);
+    return pixels(m)[0]!.map((c) => c & 0xff);
+  };
+  const copy = (m: Miniwindows): number => m.WindowDrawImage("w", "i", 0, 0, 0, 0, 1);
+  const after = (draw: (m: Miniwindows) => void) => alphaAfter((m) => (copy(m), draw(m)));
+  assert.deepEqual(alphaAfter(copy), [255, 0, 128, 0]);
+  // The size of the window changes, and what was drawn stays.
+  assert.deepEqual(
+    after((m) => (m.WindowResize("w", 5, 1, BLACK), m.WindowResize("w", 4, 1, BLACK))),
+    [255, 0, 128, 0],
+  );
+  // Blending an image leaves the alpha alone.
+  assert.deepEqual(
+    after((m) => m.WindowDrawImageAlpha("w", "i", 0, 0, 0, 0, 0.5)),
+    [255, 0, 128, 0],
+  );
+  assert.deepEqual(
+    alphaAfter((m) => m.WindowDrawImageAlpha("w", "i", 0, 0, 0, 0, 1)),
+    [0, 0, 0, 0],
+  );
+  // Every other drawing clears it.
+  assert.deepEqual(
+    after((m) => m.WindowDrawImage("w", "plain", 0, 0, 0, 0, 1)),
+    [0, 0, 0, 0],
+  );
+  assert.deepEqual(
+    after((m) => m.WindowRectOp("w", 2, 0, 0, 1, 1, BLUE)),
+    [0, 0, 128, 0],
+  );
+  assert.deepEqual(
+    after((m) => m.WindowSetPixel("w", 2, 0, BLUE)),
+    [255, 0, 0, 0],
+  );
+  assert.deepEqual(
+    after((m) => m.WindowFilter("w", 0, 0, 0, 0, 7, 40)),
+    [0, 0, 0, 0],
+  );
+});
+
+test("a copy of a window is drawn by its alpha at its own size and opaque when scaled", () => {
+  const m = windowWith(4, 1, BLACK, { i: bmp32(1, 1, opaque(WHITE)) });
+  m.WindowCreate("other", 0, 0, 2, 1, 12, 0, BLUE);
+  m.WindowLoadImage("other", "i", "i.bmp");
+  assert.equal(m.WindowDrawImage("other", "i", 0, 0, 0, 0, 1), E.eOK);
+  assert.equal(m.WindowGetPixel("other", 0, 0), WHITE);
+  assert.equal(m.WindowImageFromWindow("w", "copy", "other"), E.eOK);
+  assert.equal(m.WindowDrawImageAlpha("w", "copy", 0, 0, 0, 0), E.eOK);
+  assert.deepEqual(pixels(m), [[WHITE, BLACK, BLACK, BLACK]]);
+  assert.equal(m.WindowDrawImageAlpha("w", "copy", 0, 0, 4, 1, 1, 0, 0, 2, 1), E.eOK);
+  assert.deepEqual(pixels(m), [[WHITE, WHITE, BLUE, BLUE]]);
+});
+
+test("a flood fill compares the colors of pixels, not their alpha", () => {
+  const m = windowWith(3, 1, BLACK, { i: bmp32(2, 1, opaque(BLACK, RED)) });
+  assert.equal(m.WindowDrawImage("w", "i", 0, 0, 0, 0, 1), E.eOK);
+  assert.equal(m.WindowRectOp("w", 7, 0, 0, 0, 0, BLACK, GREEN), E.eOK);
+  assert.deepEqual(pixels(m), [[GREEN, RED, BLACK]]);
 });
 
 test("without the module's blending nothing that needs blending is drawn", () => {

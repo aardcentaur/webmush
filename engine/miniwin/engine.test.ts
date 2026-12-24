@@ -410,6 +410,50 @@ test("WindowWrite and WindowLoadImage open the name as given, and WindowWrite pa
   assert.equal(read.length, 1);
 });
 
+test("WindowTransformImage refuses a matrix that cannot be inverted", () => {
+  const m = drawing(20, 20);
+  const draw = (mode: number, ...matrix: [number, number, number, number]): number =>
+    m.WindowTransformImage("w", "i", 5, 5, mode, ...matrix);
+  for (const mode of [1, 3]) {
+    assert.equal(draw(mode, 0, 0, 0, 0), E.eBadParameter);
+    assert.equal(draw(mode, 1, 0, 0, 0), E.eBadParameter);
+    assert.equal(draw(mode, 0, 0, 0, 1), E.eBadParameter);
+    assert.equal(draw(mode, 1, 1, 1, 1), E.eBadParameter);
+    assert.equal(draw(mode, 2, 4, 1, 2), E.eBadParameter);
+    // These numbers are 0 as floats.
+    assert.equal(draw(mode, 1e-320, 0, 0, 1e-320), E.eBadParameter);
+  }
+  for (let y = 0; y < 20; y++) {
+    for (let x = 0; x < 20; x++) assert.equal(m.WindowGetPixel("w", x, y), 0x203040);
+  }
+  assert.equal(draw(1, 0.001, 0, 0, 0.001), E.eOK);
+  assert.equal(draw(1, Infinity, 0, 0, 1), E.eOK);
+  assert.equal(draw(1, NaN, 0, 0, 1), E.eOK);
+  assert.equal(draw(1, 0, 1, 1, 0), E.eOK);
+  assert.equal(m.WindowGetPixel("w", 6, 7), m.WindowGetPixel("s", 2, 1));
+});
+
+test("a transparent draw of a one-bit image leaves out white, whatever its top-left pixel is", () => {
+  const draws: [string, (m: Miniwindows) => number][] = [
+    ["draw", (m) => m.WindowDrawImage("w", "i", 0, 0, 0, 0, 3)],
+    ["transform", (m) => m.WindowTransformImage("w", "i", 0, 0, 3, 1, 0, 0, 1)],
+  ];
+  for (const [name, draw] of draws) {
+    // The last number is the top row. Its high bit is the top-left pixel.
+    for (const [top, first, second] of [
+      [0x80, 0x203040, 0x000000],
+      [0x40, 0x000000, 0x203040],
+    ] as const) {
+      const m = new Miniwindows();
+      m.WindowCreate("w", 0, 0, 8, 8, 12, 0, 0x203040);
+      m.WindowCreateImage("w", "i", 0, 0, 0, 0, 0, 0, 0, top);
+      assert.equal(draw(m), E.eOK, name);
+      assert.equal(m.WindowGetPixel("w", 0, 0), first, name);
+      assert.equal(m.WindowGetPixel("w", 1, 0), second, name);
+    }
+  }
+});
+
 /** A window of `width` x `height` with an image `i` to draw. */
 function drawing(width: number, height: number): Miniwindows {
   const m = new Miniwindows();

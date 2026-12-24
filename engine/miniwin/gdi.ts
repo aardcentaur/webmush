@@ -80,6 +80,14 @@ export function bitmapColour(bm: Bitmap, x: number, y: number, dc: DeviceContext
   return bm.rgb[y * bm.width + x]!;
 }
 
+/** The color that a transparent copy of `bm` leaves out. MUSHclient asks for
+ * the top-left pixel's color when it copies the image to a one-bit mask.
+ * Windows copies a one-bit image to the mask as it is, so white is left out of
+ * it whatever its top-left pixel is. */
+function transparentColor(bm: Bitmap): Colorref {
+  return bm.bits ? 0xffffff : bm.rgb[0]!;
+}
+
 /** Drawing on one window's pixels with its device context. */
 export class Gdi {
   readonly s: Surface;
@@ -472,8 +480,9 @@ export class Gdi {
 
   // ------------------------------------------------------------ blits
 
-  /** BitBlt (SRCCOPY), or DrawImage mode 3's transparent copy: pixels equal
-   * to the image's top-left pixel are left alone. */
+  /** BitBlt (SRCCOPY), or DrawImage mode 3's transparent copy: pixels of the
+   * image's transparent color are left alone, and a one-bit image is drawn in
+   * black and white. A 32-bit image's alpha is copied too. */
   bitblt(
     bm: Bitmap,
     x: number,
@@ -484,9 +493,8 @@ export class Gdi {
     sy: number,
     transparent: boolean,
   ): void {
-    const raw = (xx: number, yy: number): number =>
-      bm.bits ? (bm.bits[yy * bm.width + xx] ? 0xffffff : 0) : bm.rgb[yy * bm.width + xx]!;
-    const key = transparent && bm.width > 0 && bm.height > 0 ? raw(0, 0) : -1;
+    const dc = transparent ? newDeviceContext() : this.dc;
+    const key = transparent && bm.width > 0 && bm.height > 0 ? transparentColor(bm) : -1;
     // Only the pixels inside both the image and the window are walked.
     const top = Math.max(0, -y, -sy),
       bottom = Math.min(h, this.s.height - y, bm.height - sy);
@@ -496,8 +504,9 @@ export class Gdi {
       const yy = sy + j;
       for (let i = left; i < right; i++) {
         const xx = sx + i;
-        if (transparent && raw(xx, yy) === key) continue;
-        this.s.set(x + i, y + j, bitmapColour(bm, xx, yy, this.dc));
+        const c = bitmapColour(bm, xx, yy, dc);
+        if (c === key) continue;
+        this.s.set(x + i, y + j, c | ((bm.alpha?.[yy * bm.width + xx] ?? 0) << 24));
       }
     }
   }
@@ -592,7 +601,8 @@ export class Gdi {
    * pixel's integer point is mapped back and floored, with a small bias
    * towards smaller source coordinates when the transform is not all
    * integers. This gives GDI's pixels, apart from an occasional pixel of a
-   * rotated image.
+   * rotated image. The matrix must have an inverse. A transparent copy is as
+   * in `bitblt`.
    * m = [eM11, eM12, eM21, eM22, eDx, eDy]: x' = m0 x + m2 y + m4, y' = m1 x + m3 y + m5.
    */
   transformBlt(
@@ -602,7 +612,6 @@ export class Gdi {
   ): void {
     const [a, b, c, d, e, f] = m;
     const det = a * d - b * c;
-    if (det === 0) return;
     const corners = [
       [0, 0],
       [bm.width, 0],
@@ -613,7 +622,8 @@ export class Gdi {
       maxX = Math.ceil(Math.max(...corners.map((p) => p[0]!)));
     const minY = Math.floor(Math.min(...corners.map((p) => p[1]!))),
       maxY = Math.ceil(Math.max(...corners.map((p) => p[1]!)));
-    const key = bm.rgb.length ? bm.rgb[0]! : -1;
+    const dc = transparent ? newDeviceContext() : this.dc;
+    const key = transparent ? transparentColor(bm) : -1;
     const bias = m.every((v) => Number.isInteger(v)) ? 0 : -0.01;
     for (let y = Math.max(minY - 1, 0); y < Math.min(maxY + 1, this.s.height); y++) {
       for (let x = Math.max(minX - 1, 0); x < Math.min(maxX + 1, this.s.width); x++) {
@@ -622,8 +632,8 @@ export class Gdi {
         const sx = Math.floor((d * px - c * py) / det + bias),
           sy = Math.floor((-b * px + a * py) / det + bias);
         if (sx < 0 || sy < 0 || sx >= bm.width || sy >= bm.height) continue;
-        if (transparent && !bm.bits && bm.rgb[sy * bm.width + sx] === key) continue;
-        this.s.set(x, y, bitmapColour(bm, sx, sy, this.dc));
+        const color = bitmapColour(bm, sx, sy, dc);
+        if (color !== key) this.s.set(x, y, color);
       }
     }
   }

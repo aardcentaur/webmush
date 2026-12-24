@@ -40,7 +40,10 @@ export function colorref(c: number): Colorref {
   return v & 0xffffff;
 }
 
-/** A rectangle of COLORREF pixels, row by row, top row first. */
+/** A rectangle of COLORREF pixels, row by row, top row first. The high byte
+ * of a word in `px` is the pixel's fourth byte, which a 32-bit bitmap has and
+ * no color uses. `bitblt` sets it to a 32-bit image's alpha. Drawing in a
+ * color sets it to 0. */
 export class Surface {
   readonly width: number;
   readonly height: number;
@@ -57,9 +60,9 @@ export class Surface {
     return x >= 0 && y >= 0 && x < this.width && y < this.height;
   }
 
-  /** The pixel, or -1 outside the surface. */
+  /** The pixel's color, or -1 outside the surface. */
   get(x: number, y: number): number {
-    return this.inside(x, y) ? this.px[y * this.width + x]! : -1;
+    return this.inside(x, y) ? this.px[y * this.width + x]! & 0xffffff : -1;
   }
 
   set(x: number, y: number, c: Colorref): void {
@@ -666,7 +669,7 @@ export function floodSpans(
   const w = s.width,
     h = s.height;
   if (!s.inside(x, y)) return null;
-  const inside = (i: number): boolean => (surface ? s.px[i] === colour : s.px[i] !== colour);
+  const inside = (i: number): boolean => ((s.px[i]! & 0xffffff) === colour) === surface;
   if (!inside(y * w + x)) return null;
   const seen = new Uint8Array(w * h);
   const stack = [y * w + x];

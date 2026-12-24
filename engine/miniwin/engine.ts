@@ -1345,7 +1345,7 @@ export class Miniwindows implements MiniwinEngine {
     if (!w) return E.eNoSuchWindow;
     const src = this.#win(sourceWindow);
     if (!src) return E.eNoSuchWindow;
-    const px = src.surface.px.slice(0, src.width * src.height);
+    const px = src.surface.px.subarray(0, src.width * src.height);
     w.images.delete(imageId);
     w.images.set(imageId, deviceBitmap(src.width, src.height, px));
     return E.eOK;
@@ -1368,8 +1368,7 @@ export class Miniwindows implements MiniwinEngine {
     if (!w) return E.eNoSuchWindow;
     const bm = w.images.get(imageId);
     if (!bm) return E.eImageNotInstalled;
-    const dc = w.gdi.dc;
-    dc.bkOpaque = false;
+    w.gdi.dc.bkOpaque = false;
     let SrcRight = L(srcRight),
       SrcBottom = L(srcBottom);
     const SrcLeft = L(srcLeft),
@@ -1395,16 +1394,9 @@ export class Miniwindows implements MiniwinEngine {
           w.gdi.stretchblt(bm, Left, Top, dw, dh, SrcLeft, SrcTop, width, height);
           break;
         }
-        case 3: {
-          // transparent: white background, black text while copying (miniwindow.cpp line 1414)
-          const [bk, tx] = [dc.bkColour, dc.textColour];
-          dc.bkColour = 0xffffff;
-          dc.textColour = 0;
+        case 3:
           w.gdi.bitblt(bm, Left, Top, width, height, SrcLeft, SrcTop, true);
-          dc.bkColour = bk;
-          dc.textColour = tx;
           break;
-        }
         default:
           return E.eBadParameter;
       }
@@ -1473,6 +1465,8 @@ export class Miniwindows implements MiniwinEngine {
     if (!bm) return E.eImageNotInstalled;
     w.gdi.dc.bkOpaque = false;
     if (bm.width <= 0 || bm.height <= 0) return E.eOK;
+    // Windows refuses a transform that cannot be inverted.
+    if (F(mxx) * F(myy) - F(myx) * F(mxy) === 0) return E.eBadParameter;
     const Mode = H(mode);
     if (Mode !== 1 && Mode !== 3) return E.eBadParameter;
     // XFORM: eM11 = Mxx, eM21 = Mxy, eM12 = Myx, eM22 = Myy (miniwindow.cpp line 4232)
@@ -1709,7 +1703,7 @@ export class Miniwindows implements MiniwinEngine {
     const drawn = this.#blendScaled?.({
       image,
       imageWidth: bm.width,
-      alpha: !bm.bits && bm.bpp === 32 ? bm.alpha : null,
+      alpha: bm.captured ? null : bm.alpha,
       sourceLeft: srcLeft,
       sourceTop: srcTop,
       sourceWidth: srcRight - srcLeft,
@@ -1787,9 +1781,8 @@ export class Miniwindows implements MiniwinEngine {
     const sl = Math.max(L(srcLeft), 0),
       st = Math.max(L(srcTop), 0);
     if (width <= 0 || height <= 0) return E.eOK;
-    // Only the part of the destination that the image reaches is blended. A
-    // 32-bit image with no alpha channel (a copy of a window) is transparent
-    // throughout, and at opacity 0 nothing shows: neither needs blending.
+    // Only the part of the destination that the image reaches is blended. At
+    // opacity 0 nothing shows, so nothing needs blending.
     const reachedWidth = Math.min(width, bm.width - sl),
       reachedHeight = Math.min(height, bm.height - st);
     if (reachedWidth > 0 && reachedHeight > 0 && bm.alpha && opacity !== 0.0) {
