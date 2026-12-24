@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 // The raw module's interface (the exports of vm/src/vm.c, vm/src/world.c,
-// vm/src/alpha_blend.cpp and vm/src/blend.cpp),
+// vm/src/alpha_blend.cpp, vm/src/blend.cpp and vm/src/adjust_colour.cpp),
 // as engine/vm-host uses it. Only engine/vm-host touches the module; the rest
 // of the engine sees `VmHost`.
 
@@ -83,6 +83,8 @@ export interface WebmushVmModule {
     mode: number,
     opacity: number,
   ): number;
+  /** Version 14: AdjustColour (vm/src/adjust_colour.cpp). */
+  _vm_adjust_colour(color: number, method: number): number;
   /** Version 3: files on the host's store from now on (before any state). */
   _vm_storage_attach(): number;
   /** Version 3: the regular-expression service (vm/src/regex_service.c). */
@@ -160,7 +162,7 @@ export interface WebmushVmImports {
 /** The default export of webmush-vm.js (Emscripten MODULARIZE). */
 export type WebmushVmFactory = (options: WebmushVmImports) => Promise<unknown>;
 
-/** The interface versions this host knows (vm_version). 12: the VM
+/** The interface versions this host knows (vm_version). 14: the VM
  * interface, the world-function binding (vm_world_load, vm_world_reserve, the
  * import vmWorldCall), files on the host's store (vm_storage_attach, the
  * import vmStore), the regular-expression service (vm_regex_compile,
@@ -173,6 +175,7 @@ export type WebmushVmFactory = (options: WebmushVmImports) => Promise<unknown>;
  * alpha blending (vm_alpha_blend_scaled), image decoding
  * (vm_image_decode), a lookup that reports an error it raised
  * (vm_lookup), LuaSocket's `mime.core` in the module, Double Metaphone
- * (vm_metaphone), and the blend modes (vm_blend). The host offers that
- * interface, so a module without it is refused. */
-export const KNOWN_VERSIONS: readonly number[] = [13];
+ * (vm_metaphone), the blend modes (vm_blend), and AdjustColour
+ * (vm_adjust_colour). The host offers that interface, so a module without it
+ * is refused. */
+export const KNOWN_VERSIONS: readonly number[] = [14];

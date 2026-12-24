@@ -330,14 +330,15 @@ sources() {
   MFC="-I$M -I$SRC/compat/mfc"
   echo "both|dmetaph|$CXX $MFC|$M/Dmetaph.cpp|"
   echo "both|metaphone|$CXX $MFC|$SRC/metaphone.cpp|"
-  # MUSHclient's blend modes, from Fiendish's MUSHclient unchanged, and their
-  # entry point for the host.
+  # MUSHclient's blend modes and color conversion, from Fiendish's MUSHclient
+  # unchanged, and the entry points for the host.
   # MUSHclient's project compiles with /fp:fast, which lets Microsoft's
   # compiler turn a division into a multiplication by the reciprocal. The
   # last bit of a hue or a saturation depends on it, so these are built with
   # -freciprocal-math.
   echo "both|color|$CXX $WIN -freciprocal-math|$M/Color.cpp|"
   echo "both|blend|$CXX $WIN -I$M -freciprocal-math|$SRC/blend.cpp|"
+  echo "both|adjust_colour|$CXX $WIN -I$M|$SRC/adjust_colour.cpp|"
   for f in $LPEG_SRC; do echo "both|lpeg_$f|$MS|$M/scripting/lpeg/$f.c|"; done
   echo "both|lsqlite3|$MS|$M/lsqlite/lsqlite3.c|"
   # lrexlib unchanged; its pcre_exec calls go to vm/src/pcre_glue.c
@@ -402,7 +403,7 @@ say "compiled $nbuilt objects (${#PROD_OBJS[@]} in the module, ${#PROBE_OBJS[@]}
 # exists. The test build exports them for its probes and tests.
 EXPORTS="_vm_version,_vm_world_load,_vm_world_loaded,_vm_world_reserve,_vm_new,_vm_new_plain,_vm_close,_vm_run,_vm_run_setup,_vm_call,_vm_has,_vm_lookup,_vm_result_ptr,_vm_result_len,\
 _vm_charge,_vm_uncharge,_vm_nesting,_vm_set_depth_limits,_vm_set_lpeg_limit,_vm_state_bytes,\
-_vm_alpha_blend_scaled,_vm_blend,_vm_image_decode,_vm_metaphone,\
+_vm_alpha_blend_scaled,_vm_blend,_vm_adjust_colour,_vm_image_decode,_vm_metaphone,\
 _vm_set_hook_count,_vm_set_calls_per_poll,_vm_storage_attach,_vm_regex_compile,_vm_regex_exec,_vm_regex_free,\
 _vm_sqlite_open,_vm_sqlite_close,_vm_sqlite_prepare,_vm_sqlite_finalize,_vm_sqlite_reset,_vm_sqlite_step,\
 _vm_sqlite_exec,_vm_sqlite_column_count,_vm_sqlite_column_type,_vm_sqlite_column_int,_vm_sqlite_column_double,\

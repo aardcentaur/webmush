@@ -790,6 +790,15 @@ export class HostImpl implements VmHost {
       return rc === 0;
     });
   }
+
+  adjustColour(color: number, method: number): number {
+    const call: VmCallInProgress = Object.freeze({
+      state: null,
+      operation: "adjustColour",
+      name: null,
+    });
+    return this.#invoke(call, () => this.#M._vm_adjust_colour(color, method));
+  }
 }
 
 /** Loads a fresh module instance and its host. A dead instance is never

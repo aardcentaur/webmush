@@ -2486,8 +2486,12 @@ export class EngineWorker {
         const fonts = this.#world?.extras.fonts ?? new WorldFonts();
         return ok("fontFamilies", { families: fontFamilies(fonts.sources(storage)) });
       }
-      case "adjustColours":
-        return ok("adjustColours", { colours: adjustColours(r.colours, r.method) });
+      case "adjustColours": {
+        // The module loaded last, which is there with or without a world.
+        const host = this.hosts.at(-1);
+        if (host === undefined || host.death !== null) return error("failed", NO_MODULE);
+        return ok("adjustColours", { colours: adjustColours(host, r.colours, r.method) });
+      }
       case "clientWorld":
       case "useWorld": {
         const mode = this.#client;
@@ -3139,6 +3143,7 @@ function storeCode(e: StorageError): RequestError["code"] {
 }
 
 const NOT_OPEN = "The store is not open yet.";
+const NO_MODULE = "The script module is not running.";
 const EXPORT_ONLY =
   "WebMUSH has opened your files only to copy them out in this session, so " +
   "nothing else can be done with them here.";

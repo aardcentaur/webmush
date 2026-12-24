@@ -24,7 +24,6 @@ import {
   ADJUST_LESS_COLOUR,
   ADJUST_LIGHTER,
   ADJUST_MORE_COLOUR,
-  adjustColour,
 } from "./script/functions/colour-adjust.ts";
 import { packBundle } from "./storage/bundle.ts";
 import { startStorage } from "./storage/start.ts";
@@ -33,6 +32,8 @@ import { EngineWorker, type WorkerEdge } from "./worker-engine.ts";
 import { SELFTEST_MODULES } from "./worker-selftest.ts";
 
 const V = PROTOCOL_VERSION;
+const host = await loadVmHost();
+const adjustColour = (color: number, method: number): number => host.adjustColour(color, method);
 const latin1 = (b: Uint8Array): string => String.fromCharCode(...b);
 const bytesOf = (s: string): Uint8Array => Uint8Array.from(s, (c) => c.charCodeAt(0));
 

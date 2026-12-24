@@ -150,6 +150,7 @@ export type VmOperation =
   | "blendScaled"
   | "metaphone"
   | "blendPixels"
+  | "adjustColour"
   | "regex"
   | "sqlite";
 
@@ -572,6 +573,15 @@ export interface VmHost {
     mode: number,
     opacity: number,
   ): boolean;
+
+  /**
+   * MUSHclient's AdjustColour. `color` is packed as Windows' COLORREF,
+   * 0x00BBGGRR, and only its low 24 bits count. Method 1 inverts it. Methods
+   * 2 and 3 add 0.02 to its luminance and take it off, and methods 4 and 5
+   * take 0.05 off its saturation and add it, between 0 and 1. Any other
+   * method leaves the color as it is.
+   */
+  adjustColour(color: number, method: number): number;
 
   /**
    * The regular-expression service on this instance's PCRE. Its patterns die

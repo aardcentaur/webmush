@@ -23,13 +23,13 @@ import type { Core, NoteStyle } from "./api/core.ts";
 import type { LoaderDirectories } from "./api/loader.ts";
 import type { ByteString } from "./api/model.ts";
 import type { Storage } from "./api/storage.ts";
+import type { VmHost } from "./api/vm.ts";
 import {
   ADJUST_DARKER,
   ADJUST_INVERT,
   ADJUST_LESS_COLOUR,
   ADJUST_LIGHTER,
   ADJUST_MORE_COLOUR,
-  adjustColour,
 } from "./script/functions/colour-adjust.ts";
 import { bytes, text } from "./script/bytes.ts";
 import { describeColours } from "./script/world-model.ts";
@@ -120,9 +120,13 @@ const METHOD: Readonly<Record<ColourAdjustment, number>> = {
 };
 
 /** Each colour put through `AdjustColour` with the method, in order. */
-export function adjustColours(colours: readonly number[], method: ColourAdjustment): number[] {
+export function adjustColours(
+  host: VmHost,
+  colours: readonly number[],
+  method: ColourAdjustment,
+): number[] {
   const m = METHOD[method];
-  return colours.map((c) => adjustColour(c, m));
+  return colours.map((c) => host.adjustColour(c, m));
 }
 
 // ---------------------------------------------------------------------------

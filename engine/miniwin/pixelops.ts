@@ -12,7 +12,6 @@
 //                                               MUSHclient
 //   miniwindow.cpp                              BlendImage's dissolve, Filter,
 //                                               GeneralFilter, MakeTexture
-//   Color.cpp                                   CColor (HSL conversions)
 //   scripting/methods/methods_miniwindows.cpp   BlendPixel, FilterPixel
 //
 // Every buffer here is a Windows device-independent bitmap as MUSHclient's
@@ -64,124 +63,6 @@ export function normalizeOpacity(opacity: number): number | null {
 /** Simple_Opacity (blending.h line 45). */
 export const simpleOpacity = (b: number, x: number, o: number): number =>
   u8(o * x + (1 - o) * b + 0.5);
-
-// ---------------------------------------------------------------------------
-// CColor (Color.cpp): RGB <-> HLS, as MUSHclient converts.
-// ---------------------------------------------------------------------------
-export class CColor {
-  #isRgb = true;
-  #isHls = false;
-  #r = 0;
-  #g = 0;
-  #b = 0;
-  #h = 0;
-  #s = 0;
-  #l = 0;
-
-  setRgb(r: number, g: number, b: number): void {
-    this.#r = r;
-    this.#g = g;
-    this.#b = b;
-    this.#isHls = false;
-    this.#isRgb = true;
-  }
-
-  #toHls(): void {
-    if (this.#isHls) return;
-    this.#isHls = true;
-    this.#isRgb = false;
-    const r = this.#r / 255.0,
-      g = this.#g / 255.0,
-      b = this.#b / 255.0;
-    const min = Math.min(r, Math.min(g, b));
-    const max = Math.max(r, Math.max(g, b));
-    const diff = max - min;
-    if (diff === 0.0) {
-      this.#h = this.#s = 0.0;
-      this.#l = min;
-      return;
-    }
-    this.#l = (max + min) / 2.0;
-    this.#s = this.#l < 0.5 ? diff / (max + min) : diff / (2.0 - (max + min));
-    if (r === max) this.#h = (60.0 * (g - b)) / diff + 0.0;
-    else if (g === max) this.#h = (60.0 * (b - r)) / diff + 120.0;
-    else this.#h = (60.0 * (r - g)) / diff + 240.0;
-    if (this.#h < 0.0) this.#h += 360.0;
-    else if (this.#h > 360.0) this.#h -= 360.0;
-    if (this.#s > 1.0) this.#s = 1.0;
-    else if (this.#s < 0.0) this.#s = 0.0;
-  }
-
-  static #toRgb1(t: number, p: number, q: number): number {
-    if (t < 1.0 / 6.0) return p + (q - p) * 6.0 * t;
-    if (t < 0.5) return q;
-    if (t < 2.0 / 3.0) return p + (q - p) * 6.0 * (2.0 / 3.0 - t);
-    return p;
-  }
-
-  #toRgb(): void {
-    if (this.#isRgb) return;
-    this.#isRgb = true;
-    this.#isHls = false;
-    if (this.#s <= 0.0) {
-      const v = u8(this.#l * 255 + 0.5);
-      this.#r = this.#g = this.#b = v;
-      return;
-    }
-    const q = this.#l < 0.5 ? this.#l * (1.0 + this.#s) : this.#l + this.#s - this.#l * this.#s;
-    const p = 2.0 * this.#l - q;
-    const hk = this.#h / 360.0;
-    let tr = hk + 1.0 / 3.0,
-      tg = hk,
-      tb = hk - 1.0 / 3.0;
-    tr = tr < 0.0 ? tr + 1.0 : tr;
-    tg = tg < 0.0 ? tg + 1.0 : tg;
-    tb = tb < 0.0 ? tb + 1.0 : tb;
-    tr = tr > 1.0 ? tr - 1.0 : tr;
-    tg = tg > 1.0 ? tg - 1.0 : tg;
-    tb = tb > 1.0 ? tb - 1.0 : tb;
-    this.#r = u8(CColor.#toRgb1(tr, p, q) * 255 + 0.5);
-    this.#g = u8(CColor.#toRgb1(tg, p, q) * 255 + 0.5);
-    this.#b = u8(CColor.#toRgb1(tb, p, q) * 255 + 0.5);
-  }
-
-  hue(): number {
-    this.#toHls();
-    return this.#h;
-  }
-  saturation(): number {
-    this.#toHls();
-    return this.#s;
-  }
-  luminance(): number {
-    this.#toHls();
-    return this.#l;
-  }
-  setHue(v: number): void {
-    this.#toHls();
-    this.#h = v;
-  }
-  setSaturation(v: number): void {
-    this.#toHls();
-    this.#s = v;
-  }
-  setLuminance(v: number): void {
-    this.#toHls();
-    this.#l = v;
-  }
-  red(): number {
-    this.#toRgb();
-    return this.#r;
-  }
-  green(): number {
-    this.#toRgb();
-    return this.#g;
-  }
-  blue(): number {
-    this.#toRgb();
-    return this.#b;
-  }
-}
 
 /**
  * Blends DIB `a` (the image) into DIB `b` (the window), 24 bits, same
