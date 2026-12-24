@@ -342,9 +342,10 @@ export function createMiniwinRegistry(session: MiniwinSession): WorldRegistry {
   };
 
   // utils.glyph_available (lua_utils.cpp line 1942): the glyph index of a
-  // UTF-16 code unit (the number read into a WORD, so taken modulo 65536) in
-  // the font a 5-point request for the face gets, or 0 for none. The second
-  // argument is checked after the first, as luaL_checknumber reads it.
+  // UTF-16 code unit in the font a 5-point request for the face gets, or 0
+  // for none. The second argument is checked after the first, as
+  // luaL_checknumber reads it. A number that does not truncate to a code unit
+  // is an error, as in Fiendish's MUSHclient.
   functions["utils.glyph_available"] = {
     status: "done",
     implementation: (_c, a) => {
@@ -355,7 +356,15 @@ export function createMiniwinRegistry(session: MiniwinSession): WorldRegistry {
           message: `bad argument #2 to 'glyph_available' (number expected, got ${luaType(a[1])})`,
         };
       }
-      return engine.glyphIndex(name(a[0]), Number.isFinite(n) ? Math.trunc(n) & 0xffff : 0);
+      if (!(n > -1 && n < 65536)) {
+        return {
+          kind: "raise",
+          message:
+            "bad argument #2 to 'glyph_available' " +
+            "(glyph value must truncate to a Unicode code unit from 0 to 65535)",
+        };
+      }
+      return engine.glyphIndex(name(a[0]), Math.trunc(n));
     },
   };
 

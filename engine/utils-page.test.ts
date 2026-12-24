@@ -161,14 +161,22 @@ test("utils.glyph_available: the glyph's index in the font a face gets, 0 for no
     w.lua(
       null,
       `return utils.glyph_available ("Boxes", 65), utils.glyph_available ("Boxes", 32),
-        utils.glyph_available ("Boxes", 0x263A), utils.glyph_available ("Boxes", 65 + 65536),
-        utils.glyph_available ("No Such Font", 66), utils.glyph_available ("Boxes", "65")`,
+        utils.glyph_available ("Boxes", 0x263A), utils.glyph_available ("Boxes", 65535.9),
+        utils.glyph_available ("No Such Font", 66), utils.glyph_available ("Boxes", "65"),
+        utils.glyph_available ("Boxes", -0.5)`,
     ),
-    [1, 2, 0, 1, 1, 1],
+    [1, 2, 0, 0, 1, 1, 0],
   );
   assert.equal(
     luaError(w, `utils.glyph_available ("Boxes")`),
     "test:1: bad argument #2 to 'glyph_available' (number expected, got no value)",
   );
+  for (const n of ["65536", "0x1F600", "-1", "1/0", "0/0"]) {
+    assert.equal(
+      luaError(w, `utils.glyph_available ("Boxes", ${n})`),
+      "test:1: bad argument #2 to 'glyph_available' " +
+        "(glyph value must truncate to a Unicode code unit from 0 to 65535)",
+    );
+  }
   assert.match(luaError(w, `utils.glyph_available ()`), /bad argument #1 to 'glyph_available'/);
 });
