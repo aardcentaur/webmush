@@ -2896,6 +2896,55 @@ test("a script that asks for the world's missing output or input font gets a fix
   assert.deepEqual(said, ["Sans", "Mono", "Sans", "Sans", "Mono", "Mono", "Sans", "Sans"]);
 });
 
+test("a script's font that is missing is written to the page's log once, and not to the output", async () => {
+  const r = await scripted({
+    files: {
+      "C:\\Windows\\Fonts\\m.ttf": latin1(buildTtf({ family: "Mono" })),
+      "C:\\Windows\\Fonts\\s.ttf": latin1(
+        buildTtf({ family: "Sans", os2: false, postFixed: false, spaceAdvance: 500 }),
+      ),
+    },
+  });
+  const logged = (): (string | undefined)[][] =>
+    r.posted.flatMap((m) =>
+      m.kind === "log" && /fallback|font file/.test(m.text) ? [[m.level, m.text]] : [],
+    );
+  const said = await lua(
+    r,
+    `WindowCreate ("w", 0, 0, 40, 20, 12, 0, 0)
+     local function face (name, size)
+       Note (WindowFont ("w", "f", name, size) .. " " .. (WindowFontInfo ("w", "f", 21) or ""))
+     end
+     face ("Consolas", 10) face ("CONSOLAS", 12) face ("Tahoma\\233", 10) face ("Mono", 10)
+     face ("", 10) face ("", 0)
+     Note (AddFont ("none.ttf")) Note (AddFont ("NONE.TTF"))`,
+  );
+  assert.deepEqual(said, [
+    "0 Mono",
+    "0 Mono",
+    "0 Sans",
+    "0 Mono",
+    "0 Sans",
+    "0 ",
+    "30051",
+    "30051",
+  ]);
+  const expected = [
+    ["info", 'your files have no font "Consolas", so miniwindows use the fallback font "Mono"'],
+    ["info", 'your files have no font "Tahoma\u00e9", so miniwindows use the fallback font "Sans"'],
+    ["warning", 'the font file "none.ttf" could not be loaded'],
+  ];
+  assert.deepEqual(logged(), expected);
+  // The next world opened in the page is told again.
+  r.send({ version: V, kind: "closeWorld" });
+  await r.settle();
+  r.send({ version: V, kind: "openWorld", file: last(r, "ready")!.worlds[0]!.file });
+  await r.settle();
+  await ask(r, { op: "setOptions", owner: null, options: { script_prefix: enc.encode("/") } });
+  await lua(r, `WindowCreate ("w", 0, 0, 40, 20, 12, 0, 0) WindowFont ("w", "f", "Consolas", 9)`);
+  assert.deepEqual(logged(), [...expected, expected[0]]);
+});
+
 test("the install folder's font files: the page is sent one for the output font it lacks", async () => {
   const r = await scripted({ files: { "mine.ttf": latin1(buildTtf({ family: "Mine" })) } });
   await ask(r, {
@@ -2958,7 +3007,7 @@ test("a missing output or input font is answered with the file a miniwindow draw
   assert.equal(await wantFont(r, "No Such Font"), "C:\\Windows\\Fonts\\m.ttf");
   // The log says that the file is a fallback.
   assert.deepEqual(
-    r.posted.flatMap((m) => (m.kind === "log" && /fallback/.test(m.text) ? [m.text] : [])),
+    r.posted.flatMap((m) => (m.kind === "log" && /is used from/.test(m.text) ? [m.text] : [])),
     [
       ["Courier New", "m.ttf"],
       ["Courier New", "mb.ttf"],

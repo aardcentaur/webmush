@@ -282,6 +282,9 @@ export class Miniwindows implements MiniwinEngine {
   readonly #addedFonts = new Map<string, string>();
   /** The full paths of the font files loaded when the world opened, lower-cased. */
   readonly #localFonts = new Set<string>();
+  /** The missing families that `#fontMissing` was told of, lower-cased. */
+  readonly #missingFonts = new Set<string>();
+  readonly #fontMissing: ((name: ByteString, fallback: string) => void) | null;
   readonly #decodeImage: ImageDecoder | null;
   readonly #blendScaled: ((blend: ScaledBlend) => boolean) | null;
   readonly #glyphs: GlyphSource | null;
@@ -297,6 +300,7 @@ export class Miniwindows implements MiniwinEngine {
     this.#blendScaled = options.blendScaled ?? null;
     this.#glyphs = options.glyphs ?? null;
     this.#files = options.files ?? null;
+    this.#fontMissing = options.fontMissing ?? null;
     this.#plugin = options.currentPlugin ?? (() => "");
     this.#now = options.now ?? (() => Math.floor(Date.now() / 1000));
     this.random = options.random ?? { real: () => Math.random() };
@@ -1013,10 +1017,22 @@ export class Miniwindows implements MiniwinEngine {
     const face = textOf(fontName);
     // no font name and size zero: delete the font (miniwindow.cpp line 636)
     if (face.length === 0 && size === 0) return E.eOK;
-    w.fonts.set(
-      fontId,
-      this.#makeFont(face, size, bold, italic, underline, strikeout, charset, pitchAndFamily),
+    const font = this.#makeFont(
+      face,
+      size,
+      bold,
+      italic,
+      underline,
+      strikeout,
+      charset,
+      pitchAndFamily,
     );
+    w.fonts.set(fontId, font);
+    const missing = lowerAscii(face);
+    if (font.substitute && face !== "" && !this.#missingFonts.has(missing)) {
+      this.#missingFonts.add(missing);
+      this.#fontMissing?.(face, font.face);
+    }
     return E.eOK;
   }
 

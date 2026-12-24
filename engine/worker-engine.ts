@@ -1301,6 +1301,12 @@ export class EngineWorker {
               ["output_font_name", "input_font_name"].map(
                 (name) => core.model.options.getAlpha(name) ?? "",
               ),
+            fontMissing: (name, fallback) =>
+              this.log(
+                "info",
+                `your files have no font "${optionText(name)}", so miniwindows use ` +
+                  `the fallback font "${fallback}"`,
+              ),
             ...(asker === null
               ? {}
               : {
@@ -1364,7 +1370,13 @@ export class EngineWorker {
           this.#watchImages(parts.session, extras);
           databases = createDatabaseFunctions();
           return [
-            watchAddFont(miniwin.registry, storage, (path) => extras.fonts.added(path)),
+            watchAddFont(
+              miniwin.registry,
+              storage,
+              (path) => extras.fonts.added(path),
+              (path) =>
+                this.log("warning", `the font file "${optionText(path)}" could not be loaded`),
+            ),
             createStorageRegistry({ storage }),
             databases.registry,
             ...this.#pageRegistries(extras, miniwin.engine),

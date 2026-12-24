@@ -24,6 +24,7 @@
 //                // loaded next as AddFont loads a file
 //     localFontFailed, // told the path of each of those that does not load
 //     worldFonts, // gives the names of the world's output and input fonts
+//     fontMissing, // told once of each missing family WindowFont asks for
 //     random,    // the world's random generator, for the noise filters and
 //                // the dissolve blend
 //     glyphs,    // glyphSourceFor(self, []) from fonts-runtime.ts
@@ -68,6 +69,7 @@ export interface MiniwinSessionOptions {
   /** Told the full path of each of `localFonts` that cannot be read as a font. */
   readonly localFontFailed?: (path: string) => void;
   readonly worldFonts?: MiniwinOptions["worldFonts"];
+  readonly fontMissing?: MiniwinOptions["fontMissing"];
   readonly glyphs?: GlyphSource;
   /** The owner label of the world's own Lua state (`VmState.owner`);
    * every other owner is a plugin's ID. Default "world". */
@@ -109,6 +111,7 @@ export class MiniwinSession {
       ...(options.glyphs ? { glyphs: options.glyphs } : {}),
       ...(options.files ? { files: options.files } : {}),
       ...(options.worldFonts ? { worldFonts: options.worldFonts } : {}),
+      ...(options.fontMissing ? { fontMissing: options.fontMissing } : {}),
       ...(options.random ? { random: options.random } : {}),
       now: () => Math.floor(now() / 1000),
       currentPlugin: () => this.#current,

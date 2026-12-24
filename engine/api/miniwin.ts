@@ -180,6 +180,9 @@ export interface MiniwinOptions {
    * request for a font the engine does not have. Without it there are no
    * names. */
   readonly worldFonts?: () => readonly ByteString[];
+  /** Told the first time WindowFont asks for a family the engine does not
+   * have, with the name asked for and the family used in its place. */
+  readonly fontMissing?: (name: ByteString, fallback: string) => void;
   readonly glyphs?: GlyphSource;
   readonly files?: MiniwinFiles;
   /** The plugin making the current call (WindowInfo 23, hotspots); "" for

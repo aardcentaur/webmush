@@ -186,14 +186,22 @@ test("the files a world can use: the installed fonts folder, then what AddFont a
       },
     },
   };
-  const watched = watchAddFont(miniwin, s, (p) => fonts.added(p));
+  const failed: string[] = [];
+  const watched = watchAddFont(
+    miniwin,
+    s,
+    (p) => fonts.added(p),
+    (p) => failed.push(p),
+  );
   const add = watched.functions["world.AddFont"] as {
     implementation: (c: WorldContext, a: unknown[]) => unknown;
   };
   const ctx = {} as WorldContext;
   assert.equal(add.implementation(ctx, ["worlds\\plugins\\mine.ttf"]), 0);
   assert.equal(add.implementation(ctx, ["missing.ttf"]), 30051);
-  assert.equal(calls, 2);
+  assert.equal(add.implementation(ctx, ["missing.ttf"]), 30051);
+  assert.equal(calls, 3);
+  assert.deepEqual(failed, ["missing.ttf"]);
   const paths = fonts.sources(s).map((x) => x.path);
   assert.equal(paths.length, 3);
   assert.equal(paths[0], "C:\\Windows\\Fonts\\b.ttf");

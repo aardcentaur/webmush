@@ -29,6 +29,7 @@ import type { WorldRegistry } from "./api/world.ts";
 import type { FontFileAnswer } from "../protocol/fonts.ts";
 import { FONT_FILE_LIMIT } from "../protocol/fonts.ts";
 import type { Effect } from "../protocol/session.ts";
+import { E as MiniwinError } from "./miniwin/engine.ts";
 import { looksLikeBitmapFont, readBitmapFont } from "./miniwin/fon.ts";
 import { FontFile, isSfnt } from "./miniwin/fontfile.ts";
 import { ansiUnits } from "./miniwin/fonts.ts";
@@ -319,12 +320,18 @@ export class WorldFonts {
   }
 }
 
-/** The world's `AddFont` with each success reported to `added` (the full path, as the store names it). */
+/**
+ * The world's `AddFont` with each success reported to `added` (the full
+ * path, as the store names it), and each path that no font was loaded from
+ * reported to `failed` once, as the script gave it.
+ */
 export function watchAddFont(
   registry: WorldRegistry,
   storage: Storage,
   added: (path: ByteString) => void,
+  failed: (path: ByteString) => void,
 ): WorldRegistry {
+  const reported = new Set<string>();
   const entry = registry.functions["world.AddFont"];
   if (entry === undefined || entry.status !== "done") return registry;
   return {
@@ -340,6 +347,9 @@ export function watchAddFont(
             // Resolved now: the path is relative to the folder current during the call.
             const full = storage.fullPath(path);
             if (typeof full === "string") added(full);
+          } else if (result === MiniwinError.eFileNotFound && !reported.has(path.toLowerCase())) {
+            reported.add(path.toLowerCase());
+            failed(path);
           }
           return result;
         },
