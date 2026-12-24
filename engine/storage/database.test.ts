@@ -291,8 +291,8 @@ test("a statement: prepare, columns, step through rows, values, finalize", () =>
   assert.equal(str(d.columnText("db", 1)!), "one");
   assert.equal(d.columnValue("db", 2), 1);
   assert.equal(d.columnValue("db", 3), 2.5);
-  // a blob is read as text: it stops at its first zero byte
-  assert.equal(str(d.columnValue("db", 4) as Uint8Array), "ab");
+  // A blob is read as text and keeps its zero bytes.
+  assert.equal(str(d.columnValue("db", 4) as Uint8Array), "ab\0cd");
   assert.equal(d.columnValue("db", 5), null);
   assert.equal(d.columnText("db", 5), null);
   assert.equal(d.columnType("db", 1), SQLITE_TEXT);
@@ -301,16 +301,18 @@ test("a statement: prepare, columns, step through rows, values, finalize", () =>
   assert.equal(d.columnType("db", 4), SQLITE_TEXT);
   assert.equal(d.columnType("db", 0), DATABASE_ERROR_COLUMN_OUT_OF_RANGE);
   assert.equal(d.columnType("db", 6), DATABASE_ERROR_COLUMN_OUT_OF_RANGE);
+  assert.equal(str(d.columnText("db", 4)!), "ab\0cd");
   // a column number is truncated toward zero, as a C long
   assert.equal(d.columnValue("db", 2.9), 1);
   assert.equal(d.columnValue("db", 0.5), null);
   const row = d.columnValues("db")!;
   assert.equal(row.items.length, 5);
   assert.equal(str(row.items[0] as Uint8Array), "one");
+  assert.equal(str(row.items[3] as Uint8Array), "ab\0cd");
   assert.equal(row.items[4], null);
 
   assert.equal(d.step("db"), SQLITE_ROW);
-  assert.equal(str(d.columnValue("db", 1) as Uint8Array), "two");
+  assert.equal(str(d.columnValue("db", 1) as Uint8Array), "two\0hidden");
   assert.equal(d.columnValue("db", 2), -7);
   assert.equal(str(d.columnValue("db", 4) as Uint8Array), "");
 

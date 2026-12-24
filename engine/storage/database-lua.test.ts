@@ -176,9 +176,9 @@ test("open, exec, prepare, step through rows, every column reader, finalize, clo
     // text, integer, real, blob, null
     "types-before-text 3 1 2 4 5",
     "values one 42 2.5",
-    // the blob is read as text, up to its zero byte
-    "blob ab nil nil",
-    "row one 42 2.5 ab nil",
+    // The blob is read as text and keeps its zero bytes.
+    "blob ab\0cd nil nil",
+    "row one 42 2.5 ab\0cd nil",
     // SQLite types a blob column as text once it has been read as text
     "types-after-text 3",
     "range -7 -7",

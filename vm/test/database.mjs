@@ -83,7 +83,7 @@ export async function run() {
     assert.equal(d.list(), null);
   });
 
-  await check('database.statement', 'a statement: prepare, columns, step through rows, values (a blob read as text stops at its zero byte), finalize', async () => {
+  await check('database.statement', 'a statement: prepare, columns, step through rows, values (a blob read as text keeps its zero bytes), finalize', async () => {
     const { d } = await fresh();
     d.open('db', 'a.db', 6);
     assert.equal(d.columns('db'), D.DATABASE_ERROR_NO_PREPARED_STATEMENT);
@@ -105,7 +105,7 @@ export async function run() {
     assert.equal(str(d.columnText('db', 1)), 'one');
     assert.equal(d.columnValue('db', 2), 1);
     assert.equal(d.columnValue('db', 3), 2.5);
-    assert.equal(str(d.columnValue('db', 4)), 'ab');
+    assert.equal(str(d.columnValue('db', 4)), 'ab\x00cd');
     assert.equal(d.columnValue('db', 5), null);
     assert.equal(d.columnText('db', 5), null);
     // once a blob has been read as text, SQLite reports the column as text
@@ -119,7 +119,7 @@ export async function run() {
     assert.equal(row.items.length, 5);
     assert.equal(row.items[4], null);
     assert.equal(d.step('db'), ROW);
-    assert.equal(str(d.columnValue('db', 1)), 'two');
+    assert.equal(str(d.columnValue('db', 1)), 'two\x00hidden');
     assert.equal(d.columnValue('db', 2), -7);
     assert.equal(str(d.columnValue('db', 4)), '');
     assert.equal(d.step('db'), DONE);

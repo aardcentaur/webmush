@@ -12,9 +12,10 @@
 // The SQLite calls themselves are reached through `SqliteCalls` (the VM
 // host's `sqlite`), one member per SQLite C function these functions use. Return codes, the order of the
 // checks, and what each function returns when a check fails are MUSHclient's,
-// including its quirks: an integer column comes back as a 32-bit C int; text
-// stops at its first zero byte; an empty list of databases or column names is
-// nil, not an empty table.
+// including its quirks. An integer column comes back as a 32-bit C int. An
+// empty list of databases or column names is nil, not an empty table. A text
+// or blob column keeps its zero bytes, as in Fiendish's MUSHclient, while
+// column names and error messages stop at the first one.
 
 import type { SqliteCalls, SqliteHandle } from "../api/vm.ts";
 
@@ -221,8 +222,7 @@ export class Databases {
     const c = toLong(column);
     const e = this.#cell(name, c, true);
     if (e === null) return null;
-    const t = this.#sql.columnText(e.stmt, c - 1);
-    return t === null ? null : cString(t);
+    return this.#sql.columnText(e.stmt, c - 1);
   }
 
   /** One column's value as the Lua form of MUSHclient reads it. */
@@ -234,10 +234,8 @@ export class Databases {
         return this.#sql.columnInt(stmt, i);
       case SQLITE_FLOAT:
         return this.#sql.columnDouble(stmt, i);
-      default: {
-        const t = this.#sql.columnText(stmt, i);
-        return t === null ? null : cString(t);
-      }
+      default:
+        return this.#sql.columnText(stmt, i);
     }
   }
 
