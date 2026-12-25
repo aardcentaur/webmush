@@ -105,7 +105,7 @@ lib_of() {
   case "$1" in
     external/lua-5.1.4/*) echo lua-5.1.4 ;;
     external/LuaBitOp-1.0.3/*) echo LuaBitOp-1.0.3 ;;
-    external/luasocket-3.1.0/*) echo luasocket-3.1.0 ;;
+    external/luasocket/*) echo luasocket-af10c2c ;;
     external/lua5.1-tests/*) echo lua5.1-tests ;;
     external/mushclient-fiendish/pcre/*) echo pcre-8.45 ;;
     external/mushclient-fiendish/sqlite3/*) echo sqlite-3.50.1 ;;
@@ -163,7 +163,7 @@ while IFS= read -r line; do
   f="${line#*  }"
   case "$f" in
     external/lua5.1-tests/*) continue ;;            # read by the tests in place
-    external/lua-5.1.4/*|external/LuaBitOp-1.0.3/*|external/luasocket-3.1.0/*) d="${f#external/}" ;;
+    external/lua-5.1.4/*|external/LuaBitOp-1.0.3/*|external/luasocket/*) d="${f#external/}" ;;
     external/mushclient-fiendish/*) d="mushclient-fiendish/${f#external/mushclient-fiendish/}" ;;
     third_party/openwall-md5/*|third_party/crypto-algorithms/*) d="${f#third_party/}" ;;
     external/gavinhoward-bc/*) d="bc-7.1.0/${f#external/gavinhoward-bc/}" ;;
@@ -230,7 +230,7 @@ PNG_SRC="png pngerror pngget pngmem pngpread pngread pngrio pngrtran pngrutil
 LPEG_SRC="lpcap lpcode lptree lpvm"
 BCL_SRC="data library num rand vector vm"
 BCL="$S/bc-7.1.0"
-LSOCK="$S/luasocket-3.1.0"
+LSOCK="$S/luasocket/src"
 # bc's library build (bcl), as bc's configure.sh --library and Makefile.in
 # compile it: a release build (NDEBUG), bc and dc on, extra math on (the
 # library build always has it), history and NLS off, no line library.

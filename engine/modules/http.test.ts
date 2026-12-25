@@ -5,7 +5,7 @@
 // every request table and answers from a script: both call forms, what is
 // sent (URL, method, headers, body, timeout, redirect), what comes back, the
 // refusals the modules make themselves, that neither module needs a Lua
-// file, and, where the stock MUSHclient files exist, stock `ltn12.lua`'s
+// file, and, where LuaSocket's files exist, stock `ltn12.lua`'s
 // sources and sinks through the request.
 
 import assert from "node:assert/strict";
@@ -17,7 +17,7 @@ import { type TestWorld, testWorld } from "../script/world-testing.test.ts";
 import { PRODUCTION_MODULES } from "./index.ts";
 
 const ROOT = new URL("../../", import.meta.url);
-const STOCK = new URL("external/mushclient/lua/", ROOT);
+const STOCK = new URL("external/luasocket/src/", ROOT);
 const LTN12 = new URL("ltn12.lua", STOCK);
 const SKIP_STOCK = fs.existsSync(LTN12)
   ? false

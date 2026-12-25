@@ -17,13 +17,10 @@
 //
 // The list is JSON: an object with one key, "sources", an array of entries.
 // Every entry has a "name" (a plain folder name: no path separator, not "."
-// or "..", not starting with "."), and is one of three kinds:
+// or "..", not starting with "."), and is one of two kinds:
 //
 //   {"name": "...", "git": "https://...", "commit": "<40 or 64 hex digits>"}
 //       a git checkout of that one commit, detached, in <folder>/<name>
-//   {"name": "...", "files": [{"url": "https://...", "to": "<file name>",
-//                              "sha256": "<64 hex digits>"}, ...]}
-//       single files, each downloaded from its url to <folder>/<name>/<to>
 //   {"name": "...", "archive": "https://....tar.gz", "sha256": "<64 hex digits>"}
 //       a gzipped tar file with one folder at its top, unpacked with `tar` into
 //       <folder>/<name> (that top folder's contents); the archive's SHA-256 is
@@ -36,20 +33,19 @@
 //
 //   present   a git entry is present when <folder>/<name> is the top of a git
 //             checkout whose HEAD is exactly the listed commit and which has no
-//             uncommitted changes and no untracked files; a files entry is
-//             present when each file exists with the listed SHA-256; an archive
-//             entry is present when its recorded SHA-256 is the listed one.
-//             Nothing is done.
+//             uncommitted changes and no untracked files; an archive entry is
+//             present when its recorded SHA-256 is the listed one. Nothing is
+//             done.
 //   absent    <folder>/<name> does not exist. It is fetched into a temporary
 //             folder inside <folder> (named .fetch-<name>-<random>, holding a
 //             marker file), verified there, then renamed into place. A git
 //             entry fetches that one commit (git fetch --depth 1 origin
 //             <commit>), or everything if the server refuses a fetch by commit,
-//             checks it out detached and confirms HEAD; a files or archive
-//             entry checks every download's SHA-256 before anything is moved.
-//   wrong     anything else: another commit, local changes, a file missing or
-//             with another hash, or something at the path that is not what the
-//             entry describes. Every entry is examined before anything is
+//             checks it out detached and confirms HEAD; an archive entry
+//             checks the download's SHA-256 before anything is moved.
+//   wrong     anything else: another commit, local changes, another archive's
+//             contents, or something at the path that is not what the entry
+//             describes. Every entry is examined before anything is
 //             fetched, and if any is wrong the script stops with exit status 1
 //             having changed nothing. Nothing already there is ever deleted,
 //             overwritten or reset.
@@ -125,17 +121,15 @@ function keys(obj, required, where, errors) {
 
 /**
  * @typedef {{ name: string, git: string, commit: string }} GitEntry
- * @typedef {{ url: string, to: string, sha256: string }} FileItem
- * @typedef {{ name: string, files: FileItem[] }} FilesEntry
  * @typedef {{ name: string, archive: string, sha256: string }} ArchiveEntry
- * @typedef {GitEntry | FilesEntry | ArchiveEntry} Entry
+ * @typedef {GitEntry | ArchiveEntry} Entry
  */
 
 /** The file in an unpacked archive's folder that records the archive's SHA-256. */
 export const ARCHIVE_RECORD = ".archive-sha256";
 
 /** The kind of an entry. @param {Entry} e */
-const kindOf = (e) => ("git" in e ? "git" : "files" in e ? "files" : "archive");
+const kindOf = (e) => ("git" in e ? "git" : "archive");
 
 /**
  * Validates a parsed list. Returns the entries, or throws an Error whose
@@ -168,24 +162,17 @@ export function validateList(list, opts = {}) {
         ? `entry ${i + 1} ("${entry["name"]}")`
         : `entry ${i + 1}`;
     const isGit = "git" in entry || "commit" in entry;
-    const isFiles = "files" in entry;
     const isArchive = "archive" in entry;
-    if ([isGit, isFiles, isArchive].filter(Boolean).length > 1) {
-      errors.push(
-        `${where}: has more than one of "git", "files" and "archive"; an entry is one kind`,
-      );
+    if (isGit && isArchive) {
+      errors.push(`${where}: has both "git" and "archive"; an entry is one kind`);
       return;
     }
-    if (!isGit && !isFiles && !isArchive) {
-      errors.push(`${where}: has none of "git", "files" and "archive"`);
+    if (!isGit && !isArchive) {
+      errors.push(`${where}: has neither "git" nor "archive"`);
     }
     keys(
       entry,
-      isFiles
-        ? ["name", "files"]
-        : isArchive
-          ? ["name", "archive", "sha256"]
-          : ["name", "git", "commit"],
+      isArchive ? ["name", "archive", "sha256"] : ["name", "git", "commit"],
       where,
       errors,
     );
@@ -225,44 +212,6 @@ export function validateList(list, opts = {}) {
           errors.push(`${where}: "sha256" is not 64 lower-case hex digits`);
         }
       }
-    }
-    if (isFiles) {
-      const files = entry["files"];
-      if (!Array.isArray(files) || files.length === 0) {
-        errors.push(`${where}: "files" is not a non-empty array`);
-        return;
-      }
-      const tos = new Set();
-      files.forEach((f, j) => {
-        const fw = `${where}, file ${j + 1}`;
-        if (!isObject(f)) {
-          errors.push(`${fw}: not an object`);
-          return;
-        }
-        const file = /** @type {Record<string, unknown>} */ (f);
-        keys(file, ["url", "to", "sha256"], fw, errors);
-        if ("url" in file) {
-          const u = file["url"];
-          if (typeof u !== "string" || !u.startsWith("https://")) {
-            errors.push(`${fw}: "url" is not an https:// URL`);
-          }
-        }
-        if ("to" in file) {
-          if (!plainName(file["to"])) {
-            errors.push(
-              `${fw}: "to" must be a plain file name (no path separator, not starting with ".")`,
-            );
-          } else if (tos.has(file["to"])) {
-            errors.push(`${fw}: "to" is used twice`);
-          } else tos.add(file["to"]);
-        }
-        if ("sha256" in file) {
-          const h = file["sha256"];
-          if (typeof h !== "string" || !HEX64.test(h)) {
-            errors.push(`${fw}: "sha256" is not 64 lower-case hex digits`);
-          }
-        }
-      });
     }
   });
   if (errors.length > 0) throw new Error(errors.join("\n"));
@@ -364,40 +313,22 @@ export function examine(entry, dir, gitEnv = {}) {
     }
     return { state: "present", why: `commit ${entry.commit}` };
   }
-  if ("archive" in entry) {
-    let recorded;
-    try {
-      recorded = readFileSync(path.join(dir, ARCHIVE_RECORD), "utf8").trim();
-    } catch {
-      return {
-        state: "wrong",
-        why: `${dir} has no ${ARCHIVE_RECORD}: not unpacked by this script`,
-      };
-    }
-    if (recorded !== entry.sha256) {
-      return {
-        state: "wrong",
-        why: `unpacked from SHA-256 ${recorded}, the list says ${entry.sha256}`,
-      };
-    }
-    return { state: "present", why: "SHA-256 as listed" };
+  let recorded;
+  try {
+    recorded = readFileSync(path.join(dir, ARCHIVE_RECORD), "utf8").trim();
+  } catch {
+    return {
+      state: "wrong",
+      why: `${dir} has no ${ARCHIVE_RECORD}: not unpacked by this script`,
+    };
   }
-  for (const f of entry.files) {
-    const p = path.join(dir, f.to);
-    let fst;
-    try {
-      fst = statSync(p);
-    } catch {
-      return { state: "wrong", why: `${f.to} is missing` };
-    }
-    if (!fst.isFile()) return { state: "wrong", why: `${f.to} is not a file` };
-    const h = sha256File(p);
-    if (h !== f.sha256) {
-      return { state: "wrong", why: `${f.to} has SHA-256 ${h}, the list says ${f.sha256}` };
-    }
+  if (recorded !== entry.sha256) {
+    return {
+      state: "wrong",
+      why: `unpacked from SHA-256 ${recorded}, the list says ${entry.sha256}`,
+    };
   }
-  const n = entry.files.length;
-  return { state: "present", why: `${n} file${n === 1 ? "" : "s"}, SHA-256 as listed` };
+  return { state: "present", why: "SHA-256 as listed" };
 }
 
 /**
@@ -477,24 +408,6 @@ export async function download(url) {
   const r = await fetch(url, { redirect: "follow" });
   if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
   return new Uint8Array(await r.arrayBuffer());
-}
-
-/**
- * Fetches one files entry into `work`. Throws on any failure, including a
- * file whose SHA-256 is not the listed one.
- * @param {FilesEntry} entry
- * @param {string} work
- * @param {(url: string) => Promise<Uint8Array>} get
- */
-async function fetchFiles(entry, work, get) {
-  for (const f of entry.files) {
-    const bytes = await get(f.url);
-    const h = sha256(bytes);
-    if (h !== f.sha256) {
-      throw new Error(`${f.url} has SHA-256 ${h}, the list says ${f.sha256}`);
-    }
-    writeFileSync(path.join(work, f.to), bytes);
-  }
 }
 
 /**
@@ -618,7 +531,6 @@ export async function run(o = {}) {
     const { tmp, work } = makeTemp(target, e.name);
     try {
       if ("git" in e) fetchGit(e, work, gitEnv);
-      else if ("files" in e) await fetchFiles(e, work, get);
       else await fetchArchive(e, work, get);
       const again = examine(e, work, gitEnv);
       if (again.state !== "present") throw new Error(`after the fetch: ${again.why}`);

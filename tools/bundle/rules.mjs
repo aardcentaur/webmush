@@ -46,7 +46,9 @@
 //                  lie under a folder "exclude" names
 //     "add"        [{ "from": ..., "to": ... }]: files from elsewhere in the
 //                  input, put at "to" in the bundle, which is a path in the
-//                  install folder or a full path ("C:\Windows\Fonts\x.ttf")
+//                  install folder or a full path ("C:\Windows\Fonts\x.ttf").
+//                  A layer with neither "installer" nor "folder" is these
+//                  files alone.
 //   "notices": [{ "name": "...", "texts": ["path", ...] }, ...]
 //       the license files in the bundle, by the software they belong to.
 //       Rows of one name are merged, and the notices show each name once, in
@@ -487,8 +489,8 @@ function layerProblems(layer, i, name) {
     if (k in layer && typeof layer[k] !== "string") out.push(`${where}: ${str(k)} must be text`);
   }
   const has = ["installer", "folder"].filter((k) => k in layer);
-  if (has.length !== 1) {
-    out.push(`${where} must have exactly one of "installer" and "folder"`);
+  if (has.length > 1 || (has.length === 0 && !("add" in layer))) {
+    out.push(`${where} must have one of "installer" and "folder", or "add" alone`);
   }
   for (const k of has) {
     const p = diskPathProblem(layer[k], `${where}: ${str(k)}`, true);

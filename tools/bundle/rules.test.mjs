@@ -79,6 +79,13 @@ test("the repository's rules files pass the check: the base as a base, the clien
   assert.deepEqual(rulesProblems(full(), "r.json"), []);
 });
 
+test("a layer of added files alone passes the check", () => {
+  /** @type {any} */
+  const r = full();
+  delete r.layers[0].folder;
+  assert.deepEqual(rulesProblems(r, "r.json"), []);
+});
+
 test("the check refuses a key it does not know, at every level", () => {
   /** @type {[(r: any) => unknown, string][]} */
   const cases = [
@@ -121,8 +128,14 @@ test("the check refuses a missing key and a value of the wrong type", () => {
   /** @type {[(r: any) => unknown, string][]} */
   const cases = [
     [(r) => delete r.layers[0].input, 'layers[0] ("A package") is missing the key "input"'],
-    [(r) => delete r.layers[0].folder, 'must have exactly one of "installer" and "folder"'],
-    [(r) => (r.layers[0].installer = "a.nsi"), 'must have exactly one of "installer" and "folder"'],
+    [
+      (r) => delete r.layers[0].folder && delete r.layers[0].add,
+      'must have one of "installer" and "folder", or "add" alone',
+    ],
+    [
+      (r) => (r.layers[0].installer = "a.nsi"),
+      'must have one of "installer" and "folder", or "add" alone',
+    ],
     [(r) => delete r.layers[0].add[0].to, 'add[0] is missing the key "to"'],
     [(r) => delete r.notices[0].texts, 'notices[0] is missing the key "texts"'],
     [(r) => (r.notices[0].texts = []), 'notices[0]: "texts" names no file'],
@@ -315,10 +328,29 @@ test("merging over a base: extensions joined, neverReplaced the client's, layers
   }
 });
 
-test("midgaard.json names the base, and the base holds the stock layer", () => {
+test("midgaard.json names the base, and the base holds the stock layer and LuaSocket's files", () => {
   const base = read("stock-install.json");
-  assert.equal(base.layers.length, 1);
-  const stock = base.layers[0];
+  assert.equal(base.layers.length, 2);
+  const [stock, luasocket] = base.layers;
+  assert.equal(luasocket.name, "LuaSocket");
+  assert.equal(luasocket.input, "luasocket");
+  assert.ok(!("installer" in luasocket) && !("folder" in luasocket));
+  assert.deepEqual(
+    luasocket.add.map((a) => a.to),
+    [
+      "lua\\socket.lua",
+      "lua\\ltn12.lua",
+      "lua\\mime.lua",
+      "socket\\ftp.lua",
+      "socket\\headers.lua",
+      "socket\\http.lua",
+      "socket\\mbox.lua",
+      "socket\\smtp.lua",
+      "socket\\tp.lua",
+      "socket\\url.lua",
+      "licences\\LuaSocket 3.1.0 licence.txt",
+    ],
+  );
   assert.equal(stock.name, "Stock MUSHclient install");
   assert.equal(stock.input, "mushclient");
   assert.equal(stock.installer, "install/mushclient.nsi");
@@ -334,14 +366,15 @@ test("midgaard.json names the base, and the base holds the stock layer", () => {
     assert.deepEqual(merged.excludeExtensions, base.excludeExtensions, f);
     assert.deepEqual(merged.notices.slice(0, base.notices.length), base.notices, f);
   }
-  // The stock input is the repository's own outside source.
+  // The inputs are the repository's own outside sources.
   const own = readSources();
   assert.equal(own.get("mushclient")?.commit, "0f3064d2ca58e24b38399a8a1ecd3e3253e1a4d9");
+  assert.equal(own.get("luasocket")?.commit, "af10c2ceb0633082d711104e5dac53998d5fe7c9");
 });
 
 test("midgaard.json keeps its client and relay settings; no rules file names a placeholder", () => {
   const rules = loadRules(path.join(HERE, "midgaard.json"));
-  assert.equal(rules.layers.length, 1);
+  assert.equal(rules.layers.length, 2);
   assert.ok(!("edition" in rules));
   const c = rules.client;
   assert.equal(c.target, "midgaard");

@@ -126,19 +126,17 @@ export function missingInputs(rules, external) {
   const out = [];
   for (const layer of rules.layers) {
     const src = layerSource(layer);
-    if (src === undefined) {
-      out.push(`layer "${layer.name}" names neither an installer nor a folder`);
-      continue;
-    }
-    const want = layer.installer !== undefined ? "file" : "folder";
-    let st = null;
-    try {
-      st = fs.statSync(inInput(external, layer, src));
-    } catch {
-      // absent
-    }
-    if (st === null || (want === "file" ? !st.isFile() : !st.isDirectory())) {
-      out.push(`layer "${layer.name}": no ${want} at ${layer.input}/${src}`);
+    if (src !== undefined) {
+      const want = layer.installer !== undefined ? "file" : "folder";
+      let st = null;
+      try {
+        st = fs.statSync(inInput(external, layer, src));
+      } catch {
+        // absent
+      }
+      if (st === null || (want === "file" ? !st.isFile() : !st.isDirectory())) {
+        out.push(`layer "${layer.name}": no ${want} at ${layer.input}/${src}`);
+      }
     }
     for (const a of layer.add ?? []) {
       if (!fs.existsSync(inInput(external, layer, a.from))) {
@@ -166,7 +164,7 @@ export function layerContents(layer, external) {
     for (const [abs, rel] of stock.files) files.push({ rel: winPath(rel), abs });
     for (const f of stock.folders) folders.push(winPath(f));
     supplied = stock.supplied;
-  } else {
+  } else if (layer.folder !== undefined) {
     const walk = (abs, rel) => {
       for (const name of fs.readdirSync(abs).sort()) {
         if (name.startsWith(".")) {

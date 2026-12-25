@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 // `socket.core` and `mime.core` alone, then beneath LuaSocket's own Lua files
-// as stock MUSHclient ships them (read from external/mushclient/lua at run
+// as the stock bundle carries them (read from external/luasocket/src at run
 // time when that folder is present; those tests are skipped, with a message,
 // when it is not): the clock and the sleep, the exception helpers, the
 // network's failures in LuaSocket's documented form, Base64 against the
@@ -19,25 +19,18 @@ import { MIME_CORE_MODULE } from "./mime.ts";
 import { HOST_NOT_FOUND, MAX_SLEEP, SOCKET_CORE_MODULE, UNREACHABLE } from "./socket.ts";
 
 const ROOT = new URL("../../", import.meta.url);
-const STOCK = new URL("external/mushclient/lua/", ROOT);
-const LUASOCKET_FILES = [
-  "socket.lua",
-  "ltn12.lua",
-  "mime.lua",
-  "socket/http.lua",
-  "socket/url.lua",
-  "socket/tp.lua",
-  "socket/smtp.lua",
-  "socket/ftp.lua",
-];
+const STOCK = new URL("external/luasocket/src/", ROOT);
+const IN_LUA = ["socket", "ltn12", "mime"];
+const IN_SOCKET = ["ftp", "headers", "http", "mbox", "smtp", "tp", "url"];
 
-/** LuaSocket's Lua files from a stock MUSHclient's lua folder, by store path; null when absent. */
+/** LuaSocket's Lua files, by the store path the stock bundle puts each at; null when absent. */
 function stockLuaSocket(): Record<string, string> | null {
   const out: Record<string, string> = {};
-  for (const f of LUASOCKET_FILES) {
-    const p = new URL(f, STOCK);
+  for (const name of [...IN_LUA, ...IN_SOCKET]) {
+    const p = new URL(`${name}.lua`, STOCK);
     if (!fs.existsSync(p)) return null;
-    out["lua\\" + f.replace("/", "\\")] = fs.readFileSync(p, "latin1");
+    const folder = IN_LUA.includes(name) ? "lua" : "socket";
+    out[`${folder}\\${name}.lua`] = fs.readFileSync(p, "latin1");
   }
   return out;
 }
@@ -291,6 +284,20 @@ test("the network fails in LuaSocket's documented form; unbuilt parts raise", as
     ),
     [null, UNREACHABLE, null, UNREACHABLE, null, HOST_NOT_FOUND, null, HOST_NOT_FOUND],
   );
+  for (const name of ["tcp4", "tcp6", "udp4", "udp6", "connect"]) {
+    assert.deepEqual(
+      w.lua(null, `return require("socket.core").${name}("example.com", 80)`),
+      [null, UNREACHABLE],
+      name,
+    );
+  }
+  for (const name of ["getaddrinfo", "getnameinfo"]) {
+    assert.deepEqual(
+      w.lua(null, `return require("socket.core").dns.${name}("example.com")`),
+      [null, HOST_NOT_FOUND],
+      name,
+    );
+  }
   const unbuilt: [string, string][] = [
     ["select({}, {}, 0)", "select"],
     ["dns.gethostname()", "dns\\.gethostname"],
@@ -396,9 +403,22 @@ test("the stock socket.http file is replaced; connecting still fails as with no 
        local http = require "socket.http"
        local e, f = socket.connect("www.example.com", 80)
        local g, h = socket.bind("*", 4000)
-       return http == socket.http, type(http.request), e, f, g, h`,
+       local i, j = socket.connect4("www.example.com", 80)
+       local k, l = socket.connect6("www.example.com", 80)
+       return http == socket.http, type(http.request), e, f, g, h, i, j, k, l`,
     ),
-    [true, "function", null, UNREACHABLE, null, UNREACHABLE],
+    [
+      true,
+      "function",
+      null,
+      UNREACHABLE,
+      null,
+      HOST_NOT_FOUND,
+      null,
+      UNREACHABLE,
+      null,
+      UNREACHABLE,
+    ],
   );
 });
 

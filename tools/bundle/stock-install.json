@@ -34,9 +34,29 @@
         "licences\\MD5 licence.txt",
         "licences\\SHA license.txt",
         "licences\\big numbers licence.txt",
-        "licences\\GNU General Public License.txt"
+        "licences\\GNU General Public License.txt",
+        "licences\\Luasocket licence.txt"
       ],
-      "keep": ["docs\\LuaSocket_license.txt", "docs\\re.html"]
+      "keep": ["docs\\re.html"]
+    },
+    {
+      "name": "LuaSocket",
+      "work": "LuaSocket",
+      "copyright": "Copyright (C) 2004-2022 Diego Nehab",
+      "input": "luasocket",
+      "add": [
+        { "from": "src/socket.lua", "to": "lua\\socket.lua" },
+        { "from": "src/ltn12.lua", "to": "lua\\ltn12.lua" },
+        { "from": "src/mime.lua", "to": "lua\\mime.lua" },
+        { "from": "src/ftp.lua", "to": "socket\\ftp.lua" },
+        { "from": "src/headers.lua", "to": "socket\\headers.lua" },
+        { "from": "src/http.lua", "to": "socket\\http.lua" },
+        { "from": "src/mbox.lua", "to": "socket\\mbox.lua" },
+        { "from": "src/smtp.lua", "to": "socket\\smtp.lua" },
+        { "from": "src/tp.lua", "to": "socket\\tp.lua" },
+        { "from": "src/url.lua", "to": "socket\\url.lua" },
+        { "from": "LICENSE", "to": "licences\\LuaSocket 3.1.0 licence.txt" }
+      ]
     }
   ],
   "notices": [
@@ -49,6 +69,6 @@
     { "name": "Lua", "texts": ["licences\\Lua licence.txt"] },
     { "name": "Lua Colors", "texts": ["licences\\Lua Colors licence.txt"] },
     { "name": "LuaCOM", "texts": ["licences\\LuaCOM licence.txt"] },
-    { "name": "LuaSocket", "texts": ["docs\\LuaSocket_license.txt", "licences\\Luasocket licence.txt"] }
+    { "name": "LuaSocket", "texts": ["licences\\LuaSocket 3.1.0 licence.txt"] }
   ]
 }

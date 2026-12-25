@@ -365,6 +365,44 @@ test("an absent layer is named, and nothing is laid", () => {
   }
 });
 
+test("a layer of added files alone lays them, and a missing one is named", () => {
+  const { root, rules } = inventedLayers();
+  try {
+    put(root, "lib/src/a.lua", "-- library a");
+    put(root, "lib/src/new.lua", "-- library new");
+    rules.layers.splice(1, 0, {
+      name: "Invented library",
+      work: "an invented library",
+      copyright: "Copyright Somebody",
+      input: "lib",
+      add: [
+        { from: "src/a.lua", to: "lua\\a.lua" },
+        { from: "src/new.lua", to: "lua\\extra\\new.lua" },
+      ],
+    });
+    assert.deepEqual(missingInputs(rules, root), []);
+    const laid = layBundle(rules, root);
+    const layerOf = (p) => laid.entries.find((e) => e.path === p)?.layer;
+    assert.equal(layerOf("lua\\a.lua"), 2);
+    assert.equal(layerOf("lua\\extra"), 1);
+    assert.equal(layerOf("lua\\extra\\new.lua"), 1);
+    assert.deepEqual(
+      laid.layers.map((l) => [l.offered, l.excluded, l.replaced, l.inBundle]),
+      [
+        [6, 2, 0, 2],
+        [2, 0, 1, 1],
+        [10, 2, 2, 8],
+      ],
+    );
+    rmSync(path.join(root, "lib", "src", "new.lua"));
+    assert.deepEqual(missingInputs(rules, root), [
+      'layer "Invented library": no file at lib/src/new.lua',
+    ]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("keep: a path under a folder left out is kept, as is one whose extension is left out", () => {
   const { root, rules } = inventedLayers();
   try {

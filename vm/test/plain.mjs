@@ -11,7 +11,10 @@
 import { Instance, OUTCOME, pass } from './lib.mjs';
 
 const firstLine = (s) => String(s || '').split('\n')[0];
-const SOCKET_KEYS = ['_VERSION', '__unload', 'dns', 'gettime', 'newtry', 'protect', 'select', 'skip', 'sleep', 'tcp', 'udp'];
+const SOCKET_KEYS = [
+  '_VERSION', '__unload', 'connect', 'dns', 'gettime', 'newtry', 'protect', 'select', 'skip',
+  'sleep', 'tcp', 'tcp4', 'tcp6', 'udp', 'udp4', 'udp6',
+];
 
 // The bytes of a world table (src/world.c): "MW", format 1, u16 function count, each function as
 // u8 table, u8 name length, the name, u8 0 declared arguments, u8 0 checked, u8 0 variadic kind;
@@ -127,7 +130,7 @@ print(type(s.gettime()), s.gettime() > 1.7e9, s.gettime() - os.time() < 2)
       && lines[3] === 'false\tsocket.core.dns.gethostname is not implemented in WebMUSH yet'
       && lines[4] === 'number\ttrue\ttrue';
     rows.push(pass('socket.core', ok, r.ok ? lines.join(' | ') : firstLine(r.error),
-      "H.native['socket.core'] is a C function; calling it returns LuaSocket's table (_VERSION, gettime, sleep, newtry, protect, skip, tcp, udp, dns, select, and LuaSocket's __unload) and sets the global socket and package.loaded.socket, as luaL_openlib does; the network parts fail as the stand-ins say"));
+      "H.native['socket.core'] is a C function; calling it returns LuaSocket's table (_VERSION, gettime, sleep, newtry, protect, skip, connect, tcp, tcp4, tcp6, udp, udp4, udp6, dns, select, and LuaSocket's __unload) and sets the global socket and package.loaded.socket, as luaL_openlib does; the network parts fail as the stand-ins say"));
     const e = inst.run(L, `
 local s = require "socket.core"
 `, '=nopreload');

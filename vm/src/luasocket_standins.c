@@ -6,16 +6,18 @@
  * (luasocket.c, compiled unchanged) needs beyond the parts of LuaSocket that
  * are compiled with it (auxiliar.c, except.c, timeout.c, compat.c): the
  * platform's start and stop, and the modules that open sockets. A page cannot
- * open a socket. Those modules register the functions that LuaSocket 2.0.2's
- * do, because MUSHclient ships that version's Lua files, and the functions
- * fail:
+ * open a socket. Those modules register the functions that LuaSocket's do,
+ * and the functions fail:
  *
- *   socket.tcp, socket.udp      nil, "network is unreachable", as on a
- *                               machine whose network cannot be reached, so
- *                               that socket.http's request returns nil and
- *                               that message instead of raising
+ *   socket.tcp, tcp4, tcp6,     nil, "network is unreachable", as on a
+ *   socket.udp, udp4, udp6,     machine whose network cannot be reached, so
+ *   socket.connect              that socket.http's request and socket.lua's
+ *                               connect4 and connect6 return nil and that
+ *                               message instead of raising
  *   socket.dns.toip,            nil, "host not found", the original's
- *   socket.dns.tohostname       message for a name that does not resolve
+ *   socket.dns.tohostname,      message for a name that does not resolve,
+ *   socket.dns.getaddrinfo,     so that socket.lua's bind returns nil and
+ *   socket.dns.getnameinfo      that message
  *   socket.dns.gethostname,     a Lua error naming the function, as every
  *   socket.select               function WebMUSH has not built raises
  *
@@ -101,11 +103,24 @@ static int global_select(lua_State *L) {
 static const luaL_Reg dns_func[] = {
   { "toip", host_not_found },
   { "tohostname", host_not_found },
+  { "getaddrinfo", host_not_found },
+  { "getnameinfo", host_not_found },
   { "gethostname", dns_gethostname },
   { NULL, NULL }
 };
-static const luaL_Reg tcp_func[] = { { "tcp", unreachable }, { NULL, NULL } };
-static const luaL_Reg udp_func[] = { { "udp", unreachable }, { NULL, NULL } };
+static const luaL_Reg tcp_func[] = {
+  { "tcp", unreachable },
+  { "tcp4", unreachable },
+  { "tcp6", unreachable },
+  { "connect", unreachable },
+  { NULL, NULL }
+};
+static const luaL_Reg udp_func[] = {
+  { "udp", unreachable },
+  { "udp4", unreachable },
+  { "udp6", unreachable },
+  { NULL, NULL }
+};
 static const luaL_Reg select_func[] = { { "select", global_select }, { NULL, NULL } };
 
 int buffer_open(lua_State *L) {

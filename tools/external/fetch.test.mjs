@@ -42,7 +42,7 @@ function git(args, cwd) {
   return r.stdout.trim();
 }
 
-/** @param {string} s */
+/** @param {string | Uint8Array} s */
 const sha = (s) => createHash("sha256").update(s).digest("hex");
 
 /** A temporary folder, removed after the test. @param {import("node:test").TestContext} t */
@@ -85,6 +85,26 @@ async function go(o) {
     log: (l) => lines.push(l),
   });
   return { status, lines, text: lines.join("\n") };
+}
+
+/**
+ * Makes a gzipped tar file in `root` with the folder `top` at its top, as
+ * releases are published, holding `files` by path. Returns its bytes and
+ * their SHA-256.
+ * @param {string} root
+ * @param {string} top
+ * @param {Record<string, string>} files
+ */
+function tarball(root, top, files) {
+  for (const [rel, text] of Object.entries(files)) {
+    const file = path.join(root, top, rel);
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, text);
+  }
+  const made = spawnSync("tar", ["-czf", `${top}.tar.gz`, top], { cwd: root });
+  assert.equal(made.status, 0);
+  const bytes = readFileSync(path.join(root, `${top}.tar.gz`));
+  return { bytes, hash: sha(bytes) };
 }
 
 const C40 = "0123456789abcdef0123456789abcdef01234567";
@@ -133,10 +153,12 @@ test("list validation names each entry and each problem", () => {
     /"git" is not an https:\/\/ URL/,
   );
   bad(
-    { sources: [{ name: "a", git: "https://x/y.git", commit: C40, files: [] }] },
-    /has more than one of "git", "files" and "archive"/,
+    {
+      sources: [{ name: "a", git: "https://x/y.git", commit: C40, archive: "https://x/a.tar.gz" }],
+    },
+    /has both "git" and "archive"/,
   );
-  bad({ sources: [{ name: "a" }] }, /entry 1 \("a"\): has none of "git", "files" and "archive"/);
+  bad({ sources: [{ name: "a" }] }, /entry 1 \("a"\): has neither "git" nor "archive"/);
   bad(
     { sources: [{ name: "z", archive: "https://x/z.zip", sha256: H64 }] },
     /"archive" is not an https:\/\/ URL of a \.tar\.gz file/,
@@ -158,29 +180,6 @@ test("list validation names each entry and each problem", () => {
     },
     /entry 2 \("a"\): the name is used twice/,
   );
-  bad(
-    { sources: [{ name: "m", files: [{ url: "ftp://x/m.c", to: "m.c", sha256: H64 }] }] },
-    /entry 1 \("m"\), file 1: "url" is not an https:\/\/ URL/,
-  );
-  bad(
-    { sources: [{ name: "m", files: [{ url: "https://x/m.c", to: "m.c", sha256: "00" }] }] },
-    /entry 1 \("m"\), file 1: "sha256" is not 64/,
-  );
-  bad(
-    { sources: [{ name: "m", files: [{ url: "https://x/m.c", to: "d/m.c", sha256: H64 }] }] },
-    /file 1: "to" must be a plain file name/,
-  );
-  bad(
-    { sources: [{ name: "m", files: [{ url: "https://x/m.c", sha256: H64 }] }] },
-    /file 1: missing key "to"/,
-  );
-  bad(
-    {
-      sources: [{ name: "m", files: [{ url: "https://x/m.c", to: "m.c", sha256: H64, size: 3 }] }],
-    },
-    /file 1: unknown key "size"/,
-  );
-  bad({ sources: [{ name: "m", files: [] }] }, /entry 1 \("m"\): "files" is not a non-empty array/);
   // A 64-digit commit (a SHA-256 repository) is accepted.
   assert.equal(
     validateList({ sources: [{ name: "a", git: "https://x/y.git", commit: H64 }] }).length,
@@ -314,7 +313,7 @@ test("a folder that is not a checkout of its own, or a plain file, is wrong", as
   const list = writeList(root, {
     sources: [
       { name: "lib", git: up.dir, commit: up.first },
-      { name: "other", files: [{ url: "https://x/o", to: "o", sha256: H64 }] },
+      { name: "other", archive: "https://x/o.tar.gz", sha256: H64 },
     ],
   });
   const r = await go({ list, target });
@@ -325,66 +324,14 @@ test("a folder that is not a checkout of its own, or a plain file, is wrong", as
   assert.deepEqual(readdirSync(path.join(target, "lib")), ["a.c"]);
 });
 
-test("a files source: fetched through the given download, then present", async (t) => {
-  const root = scratch(t);
-  const target = path.join(root, "ext");
-  const body = { "https://x/m.c": "int md5;\n", "https://x/m.h": "int md5(void);\n" };
-  const list = writeList(root, {
-    sources: [
-      {
-        name: "md5",
-        files: [
-          { url: "https://x/m.c", to: "md5.c", sha256: sha(body["https://x/m.c"]) },
-          { url: "https://x/m.h", to: "md5.h", sha256: sha(body["https://x/m.h"]) },
-        ],
-      },
-    ],
-  });
-  /** @type {string[]} */
-  const asked = [];
-  const download = (/** @type {string} */ url) => {
-    asked.push(url);
-    return Promise.resolve(
-      new TextEncoder().encode(/** @type {Record<string, string>} */ (body)[url]),
-    );
-  };
-  let r = await go({ list, target, download });
-  assert.equal(r.status, 0, r.text);
-  assert.equal(r.text, "md5: fetched (files, SHA-256 as listed)");
-  assert.deepEqual(asked, ["https://x/m.c", "https://x/m.h"]);
-  assert.equal(readFileSync(path.join(target, "md5", "md5.c"), "utf8"), "int md5;\n");
-  assert.deepEqual(readdirSync(target), ["md5"]);
-
-  r = await go({ list, target, download, check: true });
-  assert.equal(r.status, 0);
-  assert.equal(r.text, "md5: present (files, 2 files, SHA-256 as listed)");
-  assert.equal(asked.length, 2, "nothing is downloaded when present");
-
-  // A file there with another hash is refused and kept.
-  writeFileSync(path.join(target, "md5", "md5.h"), "changed\n");
-  r = await go({ list, target, download });
-  assert.equal(r.status, 1);
-  assert.match(r.text, /md5: wrong: md5\.h has SHA-256 [0-9a-f]{64}, the list says/);
-  assert.match(r.text, /nothing was changed/);
-  assert.equal(readFileSync(path.join(target, "md5", "md5.h"), "utf8"), "changed\n");
-  assert.equal(asked.length, 2);
-});
-
 test("an archive source: unpacked through the given download, then present", async (t) => {
   const root = scratch(t);
-  // A gzipped tar file with one folder at its top, as releases are published.
-  mkdirSync(path.join(root, "pkg-1.0", "src"), { recursive: true });
-  writeFileSync(path.join(root, "pkg-1.0", "README"), "pkg\n");
-  writeFileSync(path.join(root, "pkg-1.0", "src", "a.c"), "int a;\n");
-  const made = spawnSync("tar", ["-czf", "pkg-1.0.tar.gz", "pkg-1.0"], { cwd: root });
-  assert.equal(made.status, 0);
-  const tarball = readFileSync(path.join(root, "pkg-1.0.tar.gz"));
-  const hash = createHash("sha256").update(tarball).digest("hex");
+  const { bytes, hash } = tarball(root, "pkg-1.0", { README: "pkg\n", "src/a.c": "int a;\n" });
   const target = path.join(root, "ext");
   const url = "https://x/pkg-1.0.tar.gz";
   const list = writeList(root, { sources: [{ name: "pkg", archive: url, sha256: hash }] });
   let asked = 0;
-  const download = () => (asked++, Promise.resolve(new Uint8Array(tarball)));
+  const download = () => (asked++, Promise.resolve(new Uint8Array(bytes)));
 
   let r = await go({ list, target, download });
   assert.equal(r.status, 0, r.text);
@@ -413,30 +360,6 @@ test("an archive source: unpacked through the given download, then present", asy
   assert.deepEqual(readdirSync(fresh), []);
 });
 
-test("a download with the wrong hash is refused before anything is moved", async (t) => {
-  const root = scratch(t);
-  const target = path.join(root, "ext");
-  const list = writeList(root, {
-    sources: [
-      {
-        name: "md5",
-        files: [{ url: "https://x/m.c", to: "md5.c", sha256: sha("good\n") }],
-      },
-    ],
-  });
-  const r = await go({
-    list,
-    target,
-    download: () => Promise.resolve(new TextEncoder().encode("bad\n")),
-  });
-  assert.equal(r.status, 1);
-  assert.match(
-    r.text,
-    /md5: fetch failed: https:\/\/x\/m\.c has SHA-256 [0-9a-f]{64}, the list says/,
-  );
-  assert.deepEqual(readdirSync(target), [], "neither the folder nor a temporary one is left");
-});
-
 test("only temporary folders this script made are removed", async (t) => {
   const root = scratch(t);
   const target = path.join(root, "ext");
@@ -448,15 +371,11 @@ test("only temporary folders this script made are removed", async (t) => {
     "a temporary folder of tools/external/fetch.mjs\n",
   );
   mkdirSync(theirs);
+  const { bytes, hash } = tarball(root, "md5-1.0", { "md5.c": "good\n" });
   const list = writeList(root, {
-    sources: [
-      {
-        name: "md5",
-        files: [{ url: "https://x/m.c", to: "md5.c", sha256: sha("good\n") }],
-      },
-    ],
+    sources: [{ name: "md5", archive: "https://x/md5-1.0.tar.gz", sha256: hash }],
   });
-  const download = () => Promise.resolve(new TextEncoder().encode("good\n"));
+  const download = () => Promise.resolve(new Uint8Array(bytes));
 
   const c = await go({ list, target, download, check: true });
   assert.equal(c.status, 1);
@@ -473,15 +392,11 @@ test("the checksums of vm/sources.sha256 under external/ are checked when asked"
   const root = scratch(t);
   const target = path.join(root, "ext");
   const sums = path.join(root, "sums");
+  const { bytes, hash } = tarball(root, "md5-1.0", { "md5.c": "good\n" });
   const list = writeList(root, {
-    sources: [
-      {
-        name: "md5",
-        files: [{ url: "https://x/m.c", to: "md5.c", sha256: sha("good\n") }],
-      },
-    ],
+    sources: [{ name: "md5", archive: "https://x/md5-1.0.tar.gz", sha256: hash }],
   });
-  const download = () => Promise.resolve(new TextEncoder().encode("good\n"));
+  const download = () => Promise.resolve(new Uint8Array(bytes));
   writeFileSync(sums, `${sha("lua\n")}  third_party/x.c\n${sha("good\n")}  external/md5/md5.c\n`);
   let r = await go({ list, target, download, sourcesCheck: true, sumsFile: sums });
   assert.equal(r.status, 0, r.text);
@@ -505,7 +420,7 @@ test("the repository's own external.json is valid and agrees with vm/sources.sha
     "gavinhoward-bc",
     "lua-5.1.4",
     "LuaBitOp-1.0.3",
-    "luasocket-3.1.0",
+    "luasocket",
     "lua5.1-tests",
     "liberation-fonts-ttf-2.1.5",
   ]);
