@@ -340,7 +340,7 @@ test("a header that cannot be read at all at start: named by the browser's file 
   assert.deepEqual(folderOf(o), before);
 });
 
-/** A header of version 2, as a newer WebMUSH might write: magic right, version unknown. */
+/** A header of version 3, as a newer WebMUSH might write: magic right, version unknown. */
 function newerHeader(): Uint8Array {
   const raw = new Uint8Array(HEADER);
   raw.set(
@@ -355,7 +355,7 @@ function newerHeader(): Uint8Array {
       name: "future.dat",
     }),
   );
-  new DataView(raw.buffer).setUint32(4, 2, true);
+  new DataView(raw.buffer).setUint32(4, 3, true);
   raw.set(raw.subarray(0, COPY), COPY);
   return raw;
 }

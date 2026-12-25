@@ -232,8 +232,10 @@ test("a folder that is not a plain relative path of allowed names: that file is 
 
 test("the budget counts a dropped folder's folders as a zip's", async () => {
   const o = fakeOrigin();
+  // every file keeps a slot of its own, so that each folder and file takes a place
   const store = await Store.open(await openOpfsBackend(limitHandles(o.env, 40)), [], {
     poolTarget: 8,
+    packs: false,
   });
   assert.equal(err(await store.prepare(100)).errno, EMFILE); // the limit learned: budget 32
   const files: PickedFile[] = [];

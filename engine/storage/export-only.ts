@@ -40,6 +40,13 @@
 // with why; one whose header could not be read is named by the browser's
 // own file name. An export is never refused whole for want of one file.
 //
+// The player's small files may be kept together in one pack (pack.ts),
+// which the store's pointer names. The pack is read whole without a handle
+// and used only where its length and SHA-256 are the ones the pointer
+// holds. A pack is never rewritten, so a file from it is not named in
+// `notLatest`. Where the pack cannot be read as it was written, the files
+// it holds are not in the export, and the export says so.
+//
 // A zip cannot carry a file's second stream (Windows' `name:stream`) nor a
 // deletion mark over a preloaded file: the streams are named and the marks
 // counted in every export.
@@ -102,8 +109,14 @@ class HeaderCopies implements Backend {
   readonly name = "export-only";
   readonly persistent = false;
   private readonly files: Map<number, HeaderCopy>;
-  constructor(files: Map<number, HeaderCopy>) {
+  private readonly reader: BackendReader;
+  constructor(files: Map<number, HeaderCopy>, reader: BackendReader) {
     this.files = files;
+    this.reader = reader;
+  }
+  /** The pack the store's pointer names, as the reader gives it. */
+  async readPack(generation: number): Promise<Uint8Array | null> {
+    return (await this.reader.readPack?.(generation)) ?? null;
   }
   openAll(): Promise<Map<number, BackendFile>> {
     return Promise.resolve(new Map(this.files));
@@ -151,6 +164,9 @@ const STREAM =
 
 const NOT_LATEST = "read without a handle: it may not hold the latest changes";
 
+/** The name under which a pack that could not be read is reported. */
+const PACK_NAME = "your small files";
+
 export class ExportOnlyStore implements ExportOnlyStorage {
   readonly opened: number;
   readonly backendFiles: number;
@@ -165,6 +181,8 @@ export class ExportOnlyStore implements ExportOnlyStorage {
   private readonly unread: ReadonlyArray<{ readonly n: number; readonly reason: string }>;
   /** Backend files whose header was read without a handle at start. */
   private readonly unsure: ReadonlySet<number>;
+  /** Why the pack could not be read, or null where it was or there is none. */
+  readonly packProblem: string | null;
   /** The export running now: one at a time. */
   private busy: Promise<unknown> = Promise.resolve();
 
@@ -201,7 +219,7 @@ export class ExportOnlyStore implements ExportOnlyStorage {
       heads.set(n, raw);
       copies.set(n, new HeaderCopy(raw.slice(0, Math.min(r.size, HEADER)), r.size));
     }
-    const store = await Store.open(new HeaderCopies(copies), [], {
+    const store = await Store.open(new HeaderCopies(copies, reader), [], {
       poolTarget: 0,
       maxSpare: 0,
       readOnly: true,
@@ -209,8 +227,9 @@ export class ExportOnlyStore implements ExportOnlyStorage {
     const layout = store.layout();
     const marks = store.markCount();
     const repairs = [...store.repairs];
+    const packProblem = store.packProblem;
     await store.shutdown();
-    return new ExportOnlyStore(reader, layout, marks, heads, unread, unsure, repairs);
+    return new ExportOnlyStore(reader, layout, marks, heads, unread, unsure, repairs, packProblem);
   }
 
   private constructor(
@@ -221,6 +240,7 @@ export class ExportOnlyStore implements ExportOnlyStorage {
     unread: ReadonlyArray<{ n: number; reason: string }>,
     unsure: ReadonlySet<number>,
     repairs: readonly string[],
+    packProblem: string | null,
   ) {
     this.reader = reader;
     this.opened = reader.opened;
@@ -231,6 +251,7 @@ export class ExportOnlyStore implements ExportOnlyStorage {
     this.unread = unread;
     this.unsure = unsure;
     this.repairs = repairs;
+    this.packProblem = packProblem;
   }
 
   private files(): ReturnType<Store["layout"]> {
@@ -276,7 +297,7 @@ export class ExportOnlyStore implements ExportOnlyStorage {
     let got;
     try {
       got = await this.reader.read(
-        files.map((f) => f.slot),
+        files.filter((f) => f.data === undefined).map((f) => f.slot),
         "whole",
       );
     } catch (err) {
@@ -290,6 +311,16 @@ export class ExportOnlyStore implements ExportOnlyStorage {
         continue;
       }
       if (e.stream) continue;
+      if (e.data !== undefined) {
+        // a file of the pack, checked whole at start
+        out.push({
+          path: fromRoot(e.path),
+          kind: "file",
+          data: e.data.slice(),
+          modifiedMs: e.modifiedMs,
+        });
+        continue;
+      }
       const r = got.get(e.slot);
       if (r === undefined || "refused" in r) {
         notExported.push({ path: e.path, reason: r === undefined ? "it was not read" : r.refused });
@@ -325,6 +356,14 @@ export class ExportOnlyStore implements ExportOnlyStorage {
         reason:
           `WebMUSH could not read even its name (${u.reason}); it is the browser's own ` +
           `file ${backendName(u.n)} in WebMUSH's folder`,
+      });
+    }
+    if (this.packProblem !== null) {
+      notExported.push({
+        path: PACK_NAME,
+        reason:
+          "WebMUSH keeps your small files together in one file of the browser's, and could " +
+          `not read it as it was saved (${this.packProblem}), so they are not in the zip`,
       });
     }
     return { entries: out, notExported, notCarried, notLatest, marks: this.marks };

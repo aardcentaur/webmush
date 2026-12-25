@@ -775,7 +775,20 @@ export class EngineWorker {
           "player's): the store is open only to be copied out, nothing in it is written, and " +
           "no world opens in this session",
       );
-      this.#post({ version: V, kind: "exportOnly", files, folders });
+      if (typeof eo.packProblem === "string") {
+        this.log(
+          "warning",
+          "storage: the file that keeps the player's small files together could not be read " +
+            `as it was written (${eo.packProblem}); those files are not in an export`,
+        );
+      }
+      this.#post({
+        version: V,
+        kind: "exportOnly",
+        files,
+        folders,
+        ...(typeof eo.packProblem === "string" ? { unreadable: true } : {}),
+      });
       return;
     }
     // Every user of the store from here on (the VM, the scripts, the

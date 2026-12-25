@@ -149,15 +149,23 @@ export interface LockState {
   exclusive: number;
 }
 
-/** A file or folder of the bundle layer. Runtime fields are the store's. */
+/**
+ * A file or folder of the store's lower layer, which is held in memory. It
+ * is the bundle's, or with `own` one of the player's own from the pack
+ * (pack.ts). Runtime fields are the store's.
+ */
 export interface BNode {
   readonly name: ByteString;
   readonly folder: boolean;
   readonly children: Map<ByteString, BNode> | null;
-  readonly data: Uint8Array | null;
-  readonly mtime: number;
+  data: Uint8Array | null;
+  /** When it was created. A bundle entry has only a modified time, which stands here too. */
+  ctime: number;
+  mtime: number;
   /** A file never replaced by a newer client's (`BundleEntry.keep`). */
   readonly keep: boolean;
+  /** One of the player's own entries, from the pack, and so not a file that came with the client. */
+  readonly own: boolean;
   /** Open handles (the store's). */
   opens: number;
   lock: LockState | null;
@@ -173,8 +181,32 @@ function folderNode(name: ByteString, mtime: number): BNode {
     folder: true,
     children: new Map(),
     data: null,
+    ctime: mtime,
     mtime,
     keep: false,
+    own: false,
+    opens: 0,
+    lock: null,
+    id: nextBundleId--,
+  };
+}
+
+/** A node for one of the player's own entries from the pack. */
+export function ownNode(
+  name: ByteString,
+  data: Uint8Array | null,
+  ctime: number,
+  mtime: number,
+): BNode {
+  return {
+    name,
+    folder: data === null,
+    children: data === null ? new Map() : null,
+    data,
+    ctime,
+    mtime,
+    keep: false,
+    own: true,
     opens: 0,
     lock: null,
     id: nextBundleId--,
@@ -239,8 +271,10 @@ export function bundleTree(
         folder: false,
         children: null,
         data: d,
+        ctime: mtime,
         mtime,
         keep,
+        own: false,
         opens: 0,
         lock: null,
         id: nextBundleId--,

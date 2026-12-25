@@ -73,6 +73,31 @@
 // the backend throws `HandleShortage` and the store is opened for export
 // only (export-only.ts).
 //
+// The pack (pack.ts). Where the backend knows such a limit, the player's
+// own small files are kept together in one backend file that is never held
+// open, and their slots are freed. The pack is read into memory at start
+// and its entries join the bundle's tree as the lower layer, marked as the
+// player's own. Reading one takes no slot, writing one copies it up into a
+// slot and deleting one leaves a whiteout, as for a file of the bundle. A
+// file goes into the pack only if it is the player's own (no file of the
+// bundle at its path, no opaque folder above it), smaller than
+// `PACK_FILE_CEILING`, closed, not a SQLite database or one of SQLite's own
+// files, without a second stream, and not the record of default files. A
+// repack writes a new pack that takes in slots and frees them:
+//
+//   repack            the new pack file whole, flushed, read back and
+//                     compared, then the pointer's header, which puts it in
+//                     use, then the slots it took in freed, then the old
+//                     pack file removed. A kill before the pointer leaves a
+//                     pack file nobody names, which the start removes. A
+//                     kill after it leaves slots beside pack entries of the
+//                     same content, which hide them, and the start frees
+//                     the slots the pack's retire list names
+//
+// Scripts can run while the new pack is written and read back. From the
+// check that no slot it took in has changed until the last slot is freed
+// nothing else runs.
+//
 // The store never deletes or truncates a backend file, and never writes a
 // header that moves an entry, on evidence it did not read whole through a
 // handle it holds at that moment. A header of a newer version of the store
@@ -99,7 +124,7 @@ import type {
   StorageUsage,
   WholeFileOptions,
 } from "../api/storage.ts";
-import { type BNode, bundleTree, type LockState } from "./bundle.ts";
+import { type BNode, bundleTree, type LockState, ownNode } from "./bundle.ts";
 import {
   decodeRecord,
   DEFAULTS_RECORD,
@@ -112,6 +137,7 @@ import {
   EBADF,
   EEXIST,
   EINVAL,
+  EIO,
   EMFILE,
   ENOENT,
   ENOSPC,
@@ -122,6 +148,7 @@ import {
   isError,
   isQuotaThrown,
   NewerStore,
+  PackUnreadable,
   PlacesWithheld,
   ReadOnlySession,
   refuse,
@@ -134,6 +161,7 @@ import {
   type Budget,
   budgetFor,
   budgetSentence,
+  folderMoveSentence,
   importSentence,
   isSqliteOwnName,
   markSentence,
@@ -152,9 +180,24 @@ import {
   T_DIR,
   T_FILE,
   T_FREE,
+  T_POINTER,
   T_WHITEOUT,
 } from "./header.ts";
 import { MemFile } from "./memory-backend.ts";
+import {
+  decodePack,
+  decodePointer,
+  encodePack,
+  encodePointer,
+  isSqliteDatabase,
+  PACK_CAP,
+  PACK_FILE_CEILING,
+  type PackEntry,
+  type PackSource,
+  type Pointer,
+  type Retired,
+  sha256Hex,
+} from "./pack.ts";
 import { decodeText, encodeText, rawLengthOfLast } from "./textmode.ts";
 import {
   compileWildcard,
@@ -202,6 +245,13 @@ export interface StoreOptions {
    * read nor written, and no default file is copied in at start.
    */
   readonly readOnly?: boolean;
+  /**
+   * False makes no pack (pack.ts). Every file of the player's then keeps a
+   * slot of its own, also where the backend knows a limit on files open at
+   * once. A pack the store already has is still read. Tests of the budget
+   * use it.
+   */
+  readonly packs?: boolean;
 }
 
 /** The record's path from the drive's root. */
@@ -313,6 +363,60 @@ interface Mode {
   readonly text: boolean;
   readonly exclusive: boolean;
   readonly deleteOnClose: boolean;
+}
+
+/** A slot a planned pack makes unnecessary, as it stood when the plan was made. */
+interface Fold {
+  readonly node: PNode;
+  readonly slot: Slot;
+  readonly seq: number;
+  readonly type: 1 | 2 | 3;
+}
+
+/** What a new pack would hold, and the slots it would make unnecessary, children before parents. */
+interface PackPlan {
+  readonly entries: Array<PackEntry | PackSource>;
+  readonly retire: Fold[];
+  /** File data the entries hold. */
+  readonly bytes: number;
+}
+
+/** An entry an import puts into the pack. */
+interface Extra {
+  readonly entry: BundleEntry;
+  readonly item: PackEntry;
+}
+
+/**
+ * Where an import's entry goes. That is into a slot, as every entry does
+ * where no pack is kept, into the pack, or nowhere, because the folder is
+ * there already or the file is and may not be replaced.
+ */
+type Route =
+  | { readonly kind: "slot" }
+  | { readonly kind: "pack"; readonly item: PackEntry }
+  | { readonly kind: "there" }
+  | { readonly kind: "skip" };
+
+/** An import's entries by where they go. */
+interface Split {
+  readonly rest: BundleEntry[];
+  readonly extras: Extra[];
+  readonly skipped: ByteString[];
+  /** Folders that exist already. */
+  readonly there: number;
+}
+
+/** How a repack ended. "retry" means it was given up because a slot it took in changed meanwhile. */
+type Repacked = "done" | "nothing" | "retry" | StorageError;
+
+const NO_BYTES = new Uint8Array(0);
+
+/** Whether two byte arrays hold the same bytes. */
+function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
 }
 
 /** The C library's `fopen` modes, as the Microsoft C runtime accepts them. */
@@ -448,6 +552,8 @@ export class Store implements Storage {
   private placesShort = false;
   /** Opened only to read a copy of the headers: no record, no copies at start. */
   private readonly readOnly: boolean;
+  /** New packs are made where the backend knows a limit (`StoreOptions.packs`). */
+  private readonly packsWanted: boolean;
   /**
    * The record of default files the player's layer hides (defaults.ts), by
    * folded full path: what each default was when it was first hidden. The
@@ -460,6 +566,24 @@ export class Store implements Storage {
   private savingRecord = false;
   /** Above 0 while an import runs: the record is written after it. */
   private holdRecord = 0;
+  /** The pointer's slot (pack.ts), or null while the store has no pack. */
+  private pointer: Slot | null = null;
+  /** The pack in use, as the pointer names it. */
+  private pack: Pointer | null = null;
+  /** The highest generation of any pack in use, on disk or tried. */
+  private lastGeneration = 0;
+  /** Repacks run one after another. */
+  private packQueue: Promise<unknown> = Promise.resolve();
+  /** A repack waits for the script that is running to end. */
+  private repackDue = false;
+  /** How many entries the player's layer held when a repack last found nothing to take in. */
+  private futileAt = -1;
+  /** No more packs are written in this session, because what the pointer holds on disk is not known. */
+  private packsOff = false;
+  /** Above 0 while entries are made that the budget does not refuse. */
+  private exempt = 0;
+  /** Why the pack could not be read, in a store opened only to read its tree, or null. */
+  packProblem: string | null = null;
 
   /** Opens a store on `backend` with `bundle` as its read-only layer. */
   static async open(
@@ -482,6 +606,7 @@ export class Store implements Storage {
     this.onLimit = options.onLimit ?? null;
     this.onMark = options.onMark ?? null;
     this.readOnly = options.readOnly === true;
+    this.packsWanted = options.packs !== false;
     this.proot = this.makeNode(ROOT_UID, T_DIR, "", null, null);
     const t = bundleTree(bundle, this.now());
     this.broot = t.root;
@@ -562,6 +687,7 @@ export class Store implements Storage {
     await this.backend.started?.();
     mark("started");
     const live: Array<{ slot: Slot; node: PNode; parentUid: number }> = [];
+    const pointers: Array<{ slot: Slot; named: Pointer | null }> = [];
     for (const { slot, raw, size } of found) {
       const n = slot.n;
       const file = slot.file;
@@ -581,6 +707,11 @@ export class Store implements Storage {
         continue;
       }
       slot.seq = h.seq;
+      if (h.type === T_POINTER) {
+        // It names the pack and is no entry of the tree.
+        pointers.push({ slot, named: decodePointer(h.name) });
+        continue;
+      }
       const node = this.makeNode(h.uid, h.type, h.name, null, slot);
       node.ctime = h.ctime;
       node.mtime = h.mtime;
@@ -748,6 +879,8 @@ export class Store implements Storage {
       }
     }
     mark("tree");
+    const conflicts = await this.loadPack(pointers);
+    mark("pack");
     // Spare files above the pool go first; then the pool is filled.
     await this.trimSpares(Math.min(this.maxSpare, this.spareTarget()));
     mark("trim");
@@ -765,7 +898,10 @@ export class Store implements Storage {
     mark("fill");
     if (!this.readOnly) {
       this.loadRecord();
+      await this.settleConflicts(conflicts);
       this.sweep();
+      await this.repackAtStart(conflicts.length > 0);
+      mark("repack");
       await this.seedKeeps();
       this.flushRecord();
       mark("defaults");
@@ -916,12 +1052,13 @@ export class Store implements Storage {
   private room(n: number): undefined | StorageError {
     const b = this.limits();
     let keep = 0;
-    if (b !== null && n > 0) {
+    if (b !== null && n > 0 && this.exempt === 0) {
       if (this.mode === "sqlite") {
         const beyond =
           Math.max(0, this.sqlNodes.size + n - b.sqlite) -
           Math.max(0, this.sqlNodes.size - b.sqlite);
         if (beyond > 0 && this.ownEntries() + beyond > b.files) {
+          this.scheduleRepack();
           this.log(
             `SQLite's file was refused: its ${b.sqlite} places are all taken and the player's ` +
               `layer fills its budget of ${b.files}`,
@@ -930,9 +1067,19 @@ export class Store implements Storage {
         }
       } else {
         const own = this.ownEntries();
-        if (this.mode === "mark") {
-          if (own + n > b.files + b.marks) return refuse(EMFILE, markSentence(b, own));
-        } else if (own + n > b.files) {
+        const over = this.mode === "mark" ? own + n > b.files + b.marks : own + n > b.files;
+        if (over) {
+          // A repack between runs may free the places. Until one has found
+          // nothing to take in, room is short, as with the spare pool, and
+          // not used up.
+          if (this.packsUsable() && own !== this.futileAt) {
+            this.scheduleRepack();
+            return fail(
+              ENOSPC,
+              "no place for a new file until the store packs small files together",
+            );
+          }
+          if (this.mode === "mark") return refuse(EMFILE, markSentence(b, own));
           return this.budgetRefusal(b);
         }
         keep = this.sqliteFree(b);
@@ -970,20 +1117,6 @@ export class Store implements Storage {
     } finally {
       this.mode = was;
     }
-  }
-
-  /** The full path of a player entry (a stream as `file:stream`). */
-  private pathOf(node: PNode): ByteString {
-    const segs: ByteString[] = [];
-    let q: PNode | null = node;
-    let stream: ByteString | null = null;
-    if (node.parent !== null && node.parent.type === T_FILE) {
-      stream = node.name;
-      q = node.parent;
-    }
-    for (; q !== null && q !== this.proot; q = q.parent) segs.unshift(q.name);
-    const base = joinPath(segs, node.type === T_DIR);
-    return stream === null ? base : `${base}:${stream}`;
   }
 
   private freeSlot(slot: Slot): void {
@@ -1078,11 +1211,49 @@ export class Store implements Storage {
     return refuse(EMFILE, importSentence(b, own, count));
   }
 
+  refusalForImport(
+    folder: ByteString,
+    entries: readonly BundleEntry[],
+    options: { readonly replace?: boolean } = {},
+  ): StorageError | null {
+    const b = this.limits();
+    const base = this.parse(folder);
+    if (b === null || isError(base) || base.device !== null || base.stream !== null) return null;
+    const replace = options.replace === true;
+    const need = this.entriesNeeded(
+      base.segs,
+      this.splitImport(base.segs, entries, replace).rest,
+      replace,
+    );
+    if (need === 0) return null;
+    // the places a repack would free before the import is written
+    const freed = this.packsUsable()
+      ? this.planPack((node, segs) => this.packable(node, segs)).retire.length
+      : 0;
+    const own = this.ownEntries() - freed;
+    return own + need <= b.files ? null : refuse(EMFILE, importSentence(b, own, need));
+  }
+
   async prepare(count: number): Promise<undefined | StorageError> {
+    return await this.prepareRoom(count, true);
+  }
+
+  /** `prepare`. With `said` false, a refusal for the budget is not put in the engine's log. */
+  private async prepareRoom(count: number, said: boolean): Promise<undefined | StorageError> {
     if (this.topUp !== null) await this.topUp;
+    // a repack under way frees places
+    await this.packQueue;
+    let folded = false;
     for (let tries = 0; ; tries++) {
       const b = this.limits();
       if (b !== null && count > 0 && this.ownEntries() + count > b.files) {
+        // a repack may free the places first
+        if (!folded && this.packsUsable()) {
+          folded = true;
+          tries--;
+          if ((await this.repack({ room: count })) === "done") continue;
+        }
+        if (!said) return refuse(EMFILE, budgetSentence(b, this.ownEntries()));
         return this.budgetRefusal(b);
       }
       const want = count + (b === null || count === 0 ? 0 : this.sqliteFree(b));
@@ -1195,6 +1366,7 @@ export class Store implements Storage {
     const slot = this.free.pop()!;
     this.limitArmed = true;
     this.scheduleTopUp();
+    this.scheduleRepack();
     return slot;
   }
 
@@ -1210,6 +1382,7 @@ export class Store implements Storage {
     data: Uint8Array | null,
     mtime: number | null,
     reuse: PNode | null,
+    created: number | null = null,
   ): PNode | StorageError {
     const t = this.now();
     const sql = this.mode === "sqlite";
@@ -1226,7 +1399,7 @@ export class Store implements Storage {
       try {
         if (slot.file.size() !== HEADER) slot.file.truncate(HEADER);
         if (data !== null && data.length > 0) slot.file.write(data, HEADER);
-        this.writeHeader(slot, type, opaque, reuse.uid, parent.uid, t, mtime ?? t, name);
+        this.writeHeader(slot, type, opaque, reuse.uid, parent.uid, created ?? t, mtime ?? t, name);
       } catch (err) {
         // The new header may be on disk (a write that landed and a flush
         // that failed): the mark is written back over it, so that the disk
@@ -1237,7 +1410,7 @@ export class Store implements Storage {
       reuse.type = type;
       reuse.opaque = opaque;
       reuse.name = name;
-      reuse.ctime = t;
+      reuse.ctime = created ?? t;
       reuse.mtime = mtime ?? t;
       reuse.size = data?.length ?? 0;
       reuse.sql = sql;
@@ -1252,12 +1425,12 @@ export class Store implements Storage {
     try {
       if (slot.file.size() !== HEADER) slot.file.truncate(HEADER);
       if (data !== null && data.length > 0) slot.file.write(data, HEADER);
-      this.writeHeader(slot, type, opaque, uid, parent.uid, t, mtime ?? t, name);
+      this.writeHeader(slot, type, opaque, uid, parent.uid, created ?? t, mtime ?? t, name);
     } catch (err) {
       return this.thrown(this.giveBack(slot, uid, err), `creating ${name}`);
     }
     const node = this.makeNode(uid, type, name, parent, slot);
-    node.ctime = t;
+    node.ctime = created ?? t;
     node.mtime = mtime ?? t;
     node.opaque = opaque;
     node.size = data?.length ?? 0;
@@ -1548,6 +1721,7 @@ export class Store implements Storage {
       data ? b.data : null,
       data ? b.mtime : null,
       null,
+      b.own ? b.ctime : null,
     );
     if (isError(node)) return node;
     for (const o of this.opens.values()) {
@@ -1922,10 +2096,10 @@ export class Store implements Storage {
       name: b.name,
       path: joinPath(segs, folder),
       size: b.data?.length ?? 0,
-      createdMs: b.mtime,
+      createdMs: b.ctime,
       modifiedMs: b.mtime,
-      layer: "bundle",
-      origin: "default",
+      layer: b.own ? "player" : "bundle",
+      origin: b.own ? "own" : "default",
     };
   }
 
@@ -1936,7 +2110,10 @@ export class Store implements Storage {
    * folder above) and whether the record marks it as an untouched copy.
    */
   private originOf(f: Found, segs: readonly ByteString[]): FileOrigin {
-    if (f.kind === "folder") return f.root || this.levelOf(f).b !== null ? "default" : "own";
+    if (f.kind === "folder") {
+      const b = f.root ? this.broot : this.levelOf(f).b;
+      return b !== null && !b.own ? "default" : "own";
+    }
     if (this.bundleFileAt(segs) === null) return "own";
     return this.defaults.get(this.keyOf(segs))?.pristine === true ? "default" : "modified";
   }
@@ -1944,7 +2121,7 @@ export class Store implements Storage {
   private entry(name: ByteString, p: PNode | null, b: BNode | null): DirEntry {
     const folder = p !== null ? p.type === T_DIR : b!.folder;
     const size = p !== null ? p.size : (b!.data?.length ?? 0);
-    const created = p !== null ? p.ctime : b!.mtime;
+    const created = p !== null ? p.ctime : b!.ctime;
     const modified = p !== null ? p.mtime : b!.mtime;
     return {
       name,
@@ -2127,6 +2304,7 @@ export class Store implements Storage {
           b.folder ? null : b.data,
           b.mtime,
           null,
+          b.own ? b.ctime : null,
         );
         if (isError(made)) return made;
         if (b.folder) {
@@ -2187,14 +2365,31 @@ export class Store implements Storage {
       if (fa.kind === "folder") need += this.countBundleOnly(this.levelOf(fa));
     }
     const r = this.room(need);
-    if (r !== undefined) return r;
+    if (r !== undefined) {
+      // A folder whose files are in the pack is copied into slots to be
+      // moved, and one call can take only the spare slots that are ready.
+      const packed = fa.kind === "folder" ? this.ownUnder(this.levelOf(fa)) : 0;
+      if (packed === 0) return r;
+      // the folders and the mark the move makes take places too
+      const movable = Math.max(0, this.roomForNewFiles() - (need - packed));
+      return refuse(EMFILE, folderMoveSentence(packed, movable));
+    }
     const target = this.ensureDirs(fb.levels);
     if (isError(target)) return target;
 
     if (fa.p === null && fa.kind === "file") {
       // a bundle file: a copy at the target, then a whiteout at the source
       const b = fa.b!;
-      const made = this.createNode(target, newName, T_FILE, false, b.data, b.mtime, fb.w);
+      const made = this.createNode(
+        target,
+        newName,
+        T_FILE,
+        false,
+        b.data,
+        b.mtime,
+        fb.w,
+        b.own ? b.ctime : null,
+      );
       if (isError(made)) return made;
       const parent = this.ensureDirs(fa.levels);
       if (isError(parent)) return parent;
@@ -2205,7 +2400,16 @@ export class Store implements Storage {
     if (node === null) {
       const parent = this.ensureDirs(fa.levels);
       if (isError(parent)) return parent;
-      const made = this.createNode(parent, fa.name, T_DIR, false, null, fa.b!.mtime, null);
+      const made = this.createNode(
+        parent,
+        fa.name,
+        T_DIR,
+        false,
+        null,
+        fa.b!.mtime,
+        null,
+        fa.b!.own ? fa.b!.ctime : null,
+      );
       if (isError(made)) return made;
       node = made;
     }
@@ -2312,6 +2516,7 @@ export class Store implements Storage {
       b.folder ? null : b.data,
       b.mtime,
       null,
+      b.own ? b.ctime : null,
     );
     return isError(made) ? made : undefined;
   }
@@ -2426,7 +2631,8 @@ export class Store implements Storage {
     // cannot be undone, and the file the caller is told was not made is
     // there, whole, at the next start.
     const reuse = mark !== null && !this.quietRoom(1) ? mark : null;
-    const made = this.createNode(parent, f.name, T_FILE, false, bytes, null, reuse);
+    const created = shipped !== null && shipped.own ? shipped.ctime : null;
+    const made = this.createNode(parent, f.name, T_FILE, false, bytes, null, reuse, created);
     if (isError(made)) return made;
     if (mark !== null && reuse === null) {
       this.freeChildren(mark);
@@ -2746,7 +2952,7 @@ export class Store implements Storage {
     for (const seg of segs) {
       const last = chain[chain.length - 1]!;
       const next = last.children?.get(fold(seg));
-      if (next === undefined) break;
+      if (next === undefined || next.own) break;
       chain.push(next);
       if (!next.folder) break;
     }
@@ -2923,6 +3129,8 @@ export class Store implements Storage {
       segs: ByteString[],
     ) => {
       for (const bc of b.children!.values()) {
+        // the player's own entries from the pack are no files of the bundle
+        if (bc.own) continue;
         const pc = p?.children.get(fold(bc.name)) ?? null;
         const real = pc !== null && pc.type !== T_WHITEOUT ? pc : null;
         const here = [...segs, bc.name];
@@ -2950,7 +3158,7 @@ export class Store implements Storage {
     const segs: ByteString[] = [];
     for (const seg of start) {
       const bc = b.children?.get(fold(seg));
-      if (bc === undefined) return;
+      if (bc === undefined || bc.own) return;
       if (!bc.folder) return;
       const pc: PNode | null = p?.children.get(fold(seg)) ?? null;
       const real: PNode | null = pc !== null && pc.type !== T_WHITEOUT ? pc : null;
@@ -3200,6 +3408,942 @@ export class Store implements Storage {
     return undefined;
   }
 
+  // ---- the pack ----
+
+  /**
+   * Whether the store keeps a pack. It does where the backend knows a limit
+   * on files open at once and can hold a pack, and the platform can check
+   * one.
+   */
+  private packsUsable(): boolean {
+    return (
+      this.packsWanted &&
+      !this.readOnly &&
+      !this.closed &&
+      !this.packsOff &&
+      this.backend.writePack !== undefined &&
+      this.backend.readPack !== undefined &&
+      this.limits() !== null &&
+      (globalThis as { crypto?: { subtle?: unknown } }).crypto?.subtle !== undefined
+    );
+  }
+
+  /** The lower layer's node at `segs`, whatever the player's layer does there, or null. */
+  private lowerAt(segs: readonly ByteString[]): BNode | null {
+    let b: BNode = this.broot;
+    for (const seg of segs) {
+      const next = b.children?.get(fold(seg));
+      if (next === undefined) return null;
+      b = next;
+    }
+    return b;
+  }
+
+  /** Whether a node of the lower layer is an entry of the pack or has one under it. */
+  private hasOwn(b: BNode): boolean {
+    if (b.own) return true;
+    if (b.children === null) return false;
+    for (const c of b.children.values()) if (this.hasOwn(c)) return true;
+    return false;
+  }
+
+  /**
+   * Whether a visible entry is the player's. It is when it is in a slot or
+   * in the pack, or is a folder of the bundle's with entries of the pack
+   * under it.
+   */
+  private players(e: { readonly p: PNode | null; readonly b: BNode | null }): boolean {
+    return e.p !== null || (e.b !== null && this.hasOwn(e.b));
+  }
+
+  /** How many files of the pack are visible under a folder level. */
+  private ownUnder(dir: Level): number {
+    const count = (b: BNode): number => {
+      if (!b.folder) return b.own ? 1 : 0;
+      let n = 0;
+      for (const c of b.children!.values()) n += count(c);
+      return n;
+    };
+    let n = 0;
+    for (const e of this.list(dir)) {
+      if (e.p === null) n += count(e.b!);
+      else if (e.p.type === T_DIR && e.b !== null && e.b.folder && !e.p.opaque) {
+        n += this.ownUnder({ p: e.p, b: e.b, name: "" });
+      }
+    }
+    return n;
+  }
+
+  /** Whether `segs` names the record of default files. */
+  private isRecord(segs: readonly ByteString[]): boolean {
+    return (
+      segs.length === RECORD_SEGS.length && segs.every((x, i) => fold(x) === fold(RECORD_SEGS[i]!))
+    );
+  }
+
+  /** Removes every pack file of `present` but `keep`. A removal that fails is left for a later start. */
+  private async removePacks(present: readonly number[], keep: number | null): Promise<void> {
+    if (this.readOnly) return;
+    for (const g of present) {
+      if (g === keep) continue;
+      try {
+        await this.backend.removePack?.(g);
+      } catch {
+        // tried again at the next start
+      }
+    }
+  }
+
+  /**
+   * The pack `named` whole, with the length and SHA-256 the pointer holds,
+   * or why not as a string. It is read without a handle first. Where that
+   * does not give the pack as written, it is read once more through a
+   * handle.
+   */
+  private async readPack(named: Pointer): Promise<Uint8Array | string> {
+    const read = this.backend.readPack?.bind(this.backend);
+    if (read === undefined) return "this session cannot read it";
+    const attempt = async (throughHandle: boolean): Promise<Uint8Array | string> => {
+      let bytes: Uint8Array | null;
+      try {
+        bytes = await read(named.generation, throughHandle);
+      } catch (err) {
+        return thrownDetail(err);
+      }
+      if (bytes === null) return "it is missing";
+      if (bytes.length !== named.length) {
+        return `it is ${bytes.length} bytes long and was written as ${named.length}`;
+      }
+      const hash = await sha256Hex(bytes);
+      if (hash === null) return "this browser cannot check it";
+      return hash === named.sha256 ? bytes : "its bytes are not the ones that were written";
+    };
+    const first = await attempt(false);
+    if (typeof first !== "string" || this.readOnly) return first;
+    return await attempt(true);
+  }
+
+  /**
+   * Reads the pack the pointer names at start and puts its entries into
+   * the lower layer, frees the slots its retire list names, and removes
+   * pack files the pointer does not name. Returns the entries that could not
+   * be placed because the bundle has something else at their path.
+   *
+   * A pack that cannot be read whole as it was written ends the start with
+   * `PackUnreadable`. A store opened only to read its tree goes on without
+   * the pack and keeps the reason (`packProblem`).
+   */
+  private async loadPack(
+    pointers: Array<{ slot: Slot; named: Pointer | null }>,
+  ): Promise<PackEntry[]> {
+    let present: number[] = [];
+    if (!this.readOnly) {
+      try {
+        present = (await this.backend.listPacks?.()) ?? [];
+      } catch {
+        present = [];
+      }
+    }
+    for (const g of present) this.lastGeneration = Math.max(this.lastGeneration, g);
+    // The store writes one pointer. Of several, the one that names the
+    // highest generation is in use and the others are freed.
+    pointers.sort((x, y) => (y.named?.generation ?? -1) - (x.named?.generation ?? -1));
+    for (const other of pointers.slice(1)) {
+      this.repairs.push(`slot ${other.slot.n}: a second pointer to a pack; discarded`);
+      this.freePointer(other.slot);
+    }
+    const first = pointers[0];
+    if (first === undefined) {
+      await this.removePacks(present, null);
+      return [];
+    }
+    this.pointer = first.slot;
+    const unreadable = (what: string, why: string): PackEntry[] => {
+      if (!this.readOnly) throw new PackUnreadable(what, why);
+      this.packProblem = why;
+      return [];
+    };
+    const named = first.named;
+    if (named === null) return unreadable("the pack", "its pointer names no pack");
+    this.lastGeneration = Math.max(this.lastGeneration, named.generation);
+    const what = `pack ${named.generation}`;
+    const bytes = await this.readPack(named);
+    if (typeof bytes === "string") return unreadable(what, bytes);
+    const pack = decodePack(bytes);
+    if (isError(pack)) return unreadable(what, pack.detail);
+    this.pack = named;
+    const conflicts = this.setOwn(pack.entries);
+    this.finishRetired(pack.retired);
+    await this.removePacks(present, named.generation);
+    return conflicts;
+  }
+
+  /**
+   * Frees a slot that held a pointer. Both header copies are overwritten,
+   * so that no copy of the pointer's header version stays in the slot.
+   */
+  private freePointer(slot: Slot): void {
+    this.writeHeader(slot, T_FREE, false, 0, 0, 0, 0, "");
+    this.writeHeader(slot, T_FREE, false, 0, 0, 0, 0, "");
+    slot.file.truncate(HEADER);
+    this.free.push(slot);
+  }
+
+  /**
+   * Makes the pack's entries in the lower layer exactly `entries`. Nodes of
+   * the pack that are not among them are dropped. The others are kept, so
+   * that an open handle on one goes on reading it, with their bytes and
+   * times as given. New ones are made, with the folders above them. Returns
+   * the entries that cannot be placed, because the bundle has a file where
+   * the entry needs a folder, or something of another kind at its path.
+   */
+  private setOwn(entries: readonly PackEntry[]): PackEntry[] {
+    const want = new Map<ByteString, boolean>();
+    for (const e of entries) {
+      const segs = e.path.split("\\").map(fold);
+      for (let i = 1; i < segs.length; i++) want.set(segs.slice(0, i).join("\\"), true);
+    }
+    for (const e of entries) want.set(fold(e.path), e.kind === "folder");
+    const prune = (b: BNode, prefix: ByteString) => {
+      for (const [key, c] of [...b.children!]) {
+        const path = prefix + key;
+        if (c.own && want.get(path) !== c.folder) b.children!.delete(key);
+        else if (c.folder) prune(c, path + "\\");
+      }
+    };
+    prune(this.broot, "");
+    const conflicts: PackEntry[] = [];
+    for (const e of entries) {
+      const segs = e.path.split("\\");
+      let dir: BNode | null = this.broot;
+      for (let i = 0; i < segs.length - 1 && dir !== null; i++) {
+        const key = fold(segs[i]!);
+        let next: BNode | undefined = dir.children!.get(key);
+        if (next === undefined) {
+          next = ownNode(segs[i]!, null, e.modifiedMs, e.modifiedMs);
+          dir.children!.set(key, next);
+        }
+        dir = next.folder ? next : null;
+      }
+      if (dir === null) {
+        conflicts.push(e);
+        continue;
+      }
+      const name = segs[segs.length - 1]!;
+      const there = dir.children!.get(fold(name));
+      const data = e.kind === "file" ? (e.data ?? NO_BYTES) : null;
+      if (there === undefined) {
+        dir.children!.set(fold(name), ownNode(name, data, e.createdMs, e.modifiedMs));
+      } else if (there.own && there.folder === (data === null)) {
+        there.data = data;
+        there.ctime = e.createdMs;
+        there.mtime = e.modifiedMs;
+      } else if (there.own || !there.folder || data !== null) {
+        conflicts.push(e);
+      }
+    }
+    return conflicts;
+  }
+
+  /**
+   * Frees, at start, each slot of the pack's retire list that is still
+   * there as the list names it (the same uid, type and header sequence),
+   * children before parents. A file's slot is freed only where the pack
+   * holds the same bytes at its path, and a folder's only where it is empty
+   * and the lower layer has the folder. A mark is freed as it is. The list
+   * names only marks over entries of an earlier pack, and a mark left
+   * behind would hide a file a newer client brings at that path.
+   */
+  private finishRetired(retired: readonly Retired[]): void {
+    if (retired.length === 0) return;
+    const bySlot = new Map<number, PNode>();
+    const index = (n: PNode) => {
+      for (const c of n.children.values()) {
+        if (c.slot !== null) bySlot.set(c.slot.n, c);
+        index(c);
+      }
+    };
+    index(this.proot);
+    for (const r of retired) {
+      const node = bySlot.get(r.slot);
+      if (node === undefined || node.uid !== r.uid || node.type !== r.type) continue;
+      if (node.slot!.seq !== r.seq || node.children.size > 0) continue;
+      if (node.type !== T_WHITEOUT) {
+        const b = this.lowerAt(this.segsOf(node));
+        if (b === null || b.folder !== (node.type === T_DIR)) continue;
+        if (node.type === T_FILE) {
+          if (!b.own || b.data!.length !== node.size) continue;
+          if (!this.readOnly) {
+            const held = this.readNode(node);
+            if (isError(held) || !sameBytes(held, b.data!)) continue;
+          }
+        }
+      }
+      const n = node.slot!.n;
+      const freed = this.freeNode(node);
+      if (freed !== undefined) throw new Error(freed.detail);
+      this.repairs.push(
+        `slot ${n}: ${JSON.stringify(node.name)} is in the pack; its slot was freed`,
+      );
+    }
+  }
+
+  /** Makes spare slots until `n` are ready, whatever the budget. Throws where the backend makes none. */
+  private async forceSpares(n: number): Promise<void> {
+    if (this.topUp !== null) await this.topUp;
+    while (this.free.length < n) this.free.push(await this.newSlot());
+  }
+
+  /** Whether the record of default files names `segs` or a file under it. */
+  private recordNames(segs: readonly ByteString[]): boolean {
+    const key = this.keyOf(segs);
+    if (this.defaults.has(key)) return true;
+    for (const k of this.defaults.keys()) if (k.startsWith(key + "\\")) return true;
+    return false;
+  }
+
+  /**
+   * Deals, at start, with each entry of the pack the bundle now stands in
+   * the way of, because a newer client brought a file or folder to its
+   * path. The entry is made in a slot, where it stands over the bundle's as
+   * any file of the player's does. Nothing is made where something of the
+   * player's stands at the path already or a folder above was deleted. A
+   * deletion mark at the path was made over the pack's entry, not over the
+   * bundle's, so it is freed and the bundle's entry shows. Where the record
+   * of default files names the path, the mark was made over the bundle's
+   * and stays.
+   */
+  private async settleConflicts(conflicts: readonly PackEntry[]): Promise<void> {
+    for (const e of conflicts) {
+      const segs = e.path.split("\\");
+      await this.forceSpares(segs.length);
+      this.exempt++;
+      try {
+        this.settle(e, segs);
+      } finally {
+        this.exempt--;
+      }
+    }
+  }
+
+  private settle(e: PackEntry, segs: readonly ByteString[]): void {
+    const levels: Level[] = [this.rootLevel()];
+    for (let i = 0; i < segs.length; i++) {
+      const last = i === segs.length - 1;
+      const c = this.child(levels[levels.length - 1]!, segs[i]!);
+      if (c.w !== null) {
+        if (last && c.b !== null && !c.b.own && !this.recordNames(segs)) {
+          const n = c.w.slot!.n;
+          const freed = this.freeNode(c.w);
+          if (freed !== undefined) throw new Error(freed.detail);
+          this.repairs.push(
+            `slot ${n}: a deletion mark over ${JSON.stringify(e.path)} of the pack, where ` +
+              "the client now has its own; discarded",
+          );
+        }
+        return;
+      }
+      if (c.p !== null) {
+        if (last || c.p.type !== T_DIR) return;
+        const b = c.b !== null && c.b.folder && !c.p.opaque ? c.b : null;
+        levels.push({ p: c.p, b, name: c.p.name });
+        continue;
+      }
+      if (c.b !== null && c.b.own) return;
+      if (!last && c.b !== null && c.b.folder) {
+        levels.push({ p: null, b: c.b, name: c.b.name });
+        continue;
+      }
+      const parent = this.ensureDirs(levels);
+      if (isError(parent)) throw new Error(parent.detail);
+      const file = last && e.kind === "file";
+      const made = this.createNode(
+        parent,
+        segs[i]!,
+        file ? T_FILE : T_DIR,
+        false,
+        file ? (e.data ?? null) : null,
+        e.modifiedMs,
+        null,
+        e.createdMs,
+      );
+      if (isError(made)) throw new Error(made.detail);
+      if (last) {
+        this.repairs.push(
+          `${JSON.stringify(e.path)} of the pack is where the client now has its own; ` +
+            `kept as the player's in slot ${made.slot!.n}`,
+        );
+        return;
+      }
+      levels.push({ p: made, b: null, name: made.name });
+    }
+  }
+
+  /** Whether a file in a slot may go into the pack, its place in the tree apart. */
+  private packable(node: PNode, segs: readonly ByteString[]): boolean {
+    if (node.children.size > 0 || node.opens > 0 || lockHeld(node.lock)) return false;
+    if (node.sql || isSqliteOwnName(node.name) || node.size >= PACK_FILE_CEILING) return false;
+    if (this.isRecord(segs)) return false;
+    if (node.size < 16) return true;
+    const head = new Uint8Array(16);
+    try {
+      node.slot!.file.read(head, HEADER);
+    } catch {
+      return false;
+    }
+    return !isSqliteDatabase(head);
+  }
+
+  /**
+   * What a new pack would hold and which slots it would make unnecessary,
+   * with the files `pick` chooses taken in. `pick` is asked only for a file
+   * whose place allows it. That is a file with no entry of the bundle at
+   * its path, and no opaque folder and no file of the lower layer above it.
+   *
+   * The pack's entries that the player's layer does not hide are carried
+   * over, and the hidden ones left out. A deletion mark over nothing of the
+   * bundle's is unnecessary once the pack leaves out what it hid. A plain
+   * folder of the player's with nothing left in a slot under it goes too,
+   * and the pack names it where the bundle does not have it.
+   */
+  private planPack(pick: (node: PNode, segs: readonly ByteString[]) => boolean): PackPlan {
+    const entries: Array<PackEntry | PackSource> = [];
+    const retire: Fold[] = [];
+    const gone = new Set<PNode>();
+    let bytes = 0;
+    const take = (node: PNode) => {
+      retire.push({ node, slot: node.slot!, seq: node.slot!.seq, type: node.type });
+      gone.add(node);
+    };
+    const folder = (segs: readonly ByteString[], createdMs: number, modifiedMs: number) => {
+      entries.push({ path: segs.join("\\"), kind: "folder", createdMs, modifiedMs });
+    };
+    const carry = (b: BNode, segs: readonly ByteString[]) => {
+      if (b.folder) {
+        folder(segs, b.ctime, b.mtime);
+        for (const c of b.children!.values()) carry(c, [...segs, c.name]);
+      } else {
+        bytes += b.data!.length;
+        entries.push({
+          path: segs.join("\\"),
+          kind: "file",
+          createdMs: b.ctime,
+          modifiedMs: b.mtime,
+          data: b.data!,
+        });
+      }
+    };
+    const lowerOnly = (b: BNode, segs: readonly ByteString[]) => {
+      if (b.own) carry(b, segs);
+      else if (b.folder) for (const c of b.children!.values()) lowerOnly(c, [...segs, c.name]);
+    };
+    // `p` is a folder of the player's and `b` the lower layer's folder
+    // merged with it, or null. `plain` says that no opaque folder and no
+    // file of the lower layer stands at or above `p`.
+    const walk = (p: PNode, b: BNode | null, segs: readonly ByteString[], plain: boolean) => {
+      if (b !== null) {
+        for (const [key, bc] of b.children!) {
+          if (!p.children.has(key)) lowerOnly(bc, [...segs, bc.name]);
+        }
+      }
+      for (const [key, pc] of p.children) {
+        const bc = b?.children?.get(key) ?? null;
+        const here = [...segs, pc.name];
+        const bundles = bc !== null && !bc.own;
+        if (pc.type === T_WHITEOUT) {
+          if (plain && !bundles && pc.children.size === 0) take(pc);
+          continue;
+        }
+        if (pc.type === T_FILE) {
+          if (plain && !bundles && pick(pc, here)) {
+            const node = pc;
+            const size = node.size;
+            const file = node.slot!.file;
+            bytes += size;
+            entries.push({
+              path: here.join("\\"),
+              kind: "file",
+              createdMs: node.ctime,
+              modifiedMs: node.mtime,
+              size,
+              fill: (into) => {
+                if (file.read(into, HEADER) !== size) throw new Error(`${node.name} read short`);
+              },
+            });
+            take(pc);
+          }
+          continue;
+        }
+        const lower = !pc.opaque && bc !== null && bc.folder ? bc : null;
+        const fine = plain && !pc.opaque && (bc === null || bc.folder);
+        walk(pc, lower, here, fine);
+        let empty = true;
+        for (const c of pc.children.values()) if (!gone.has(c)) empty = false;
+        if (fine && empty) {
+          if (!bundles) folder(here, pc.ctime, pc.mtime);
+          take(pc);
+        } else if (lower !== null && lower.own) {
+          folder(here, lower.ctime, lower.mtime);
+        }
+      }
+    };
+    walk(this.proot, this.broot, [], true);
+    return { entries, retire, bytes };
+  }
+
+  /**
+   * The plan that brings the player's entries down to `target` by taking in
+   * the files changed longest ago first, within the pack's cap beside
+   * `extraBytes` an import adds. It takes as few of them as reach the
+   * target, or all of them where that is not enough.
+   */
+  private planFor(target: number, extraBytes: number): PackPlan {
+    const candidates: PNode[] = [];
+    const base = this.planPack((node, segs) => {
+      if (this.packable(node, segs)) candidates.push(node);
+      return false;
+    });
+    const after = (plan: PackPlan) => this.ownEntries() - plan.retire.length;
+    if (after(base) <= target) return base;
+    candidates.sort((x, y) => x.mtime - y.mtime || x.uid - y.uid);
+    const fit: PNode[] = [];
+    let bytes = base.bytes + extraBytes;
+    for (const c of candidates) {
+      if (bytes + c.size > PACK_CAP) continue;
+      bytes += c.size;
+      fit.push(c);
+    }
+    if (fit.length === 0) return base;
+    const planOf = (k: number) => {
+      const chosen = new Set(fit.slice(0, k));
+      return this.planPack((node) => chosen.has(node));
+    };
+    let hi = fit.length;
+    let best = planOf(hi);
+    if (after(best) > target) return best;
+    let lo = 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      const plan = planOf(mid);
+      if (after(plan) <= target) {
+        hi = mid;
+        best = plan;
+      } else {
+        lo = mid + 1;
+      }
+    }
+    return best;
+  }
+
+  /** Whether every slot a plan makes unnecessary is as it was when the plan was made. */
+  private stillTrue(plan: PackPlan): boolean {
+    const gone = new Set(plan.retire.map((f) => f.node));
+    for (const f of plan.retire) {
+      const n = f.node;
+      if (n.gone || n.slot !== f.slot || f.slot.seq !== f.seq || n.type !== f.type) return false;
+      if (n.opens > 0 || lockHeld(n.lock)) return false;
+      for (const c of n.children.values()) if (!gone.has(c)) return false;
+    }
+    return true;
+  }
+
+  /**
+   * Writes a folder as plain where it is marked opaque over nothing. The
+   * lower layer has no folder at its path then, so the mark hides nothing
+   * and only keeps what is under the folder out of the pack.
+   */
+  private plainFolders(): void {
+    const walk = (p: PNode, b: BNode | null) => {
+      for (const [key, c] of p.children) {
+        if (c.type !== T_DIR) continue;
+        const bc = b?.children?.get(key) ?? null;
+        if (c.opaque && (bc === null || !bc.folder)) {
+          try {
+            this.writeHeader(c.slot!, T_DIR, false, c.uid, p.uid, c.ctime, c.mtime, c.name);
+            c.opaque = false;
+          } catch {
+            this.writeBack(c);
+          }
+        }
+        walk(c, bc !== null && bc.folder ? bc : null);
+      }
+    };
+    walk(this.proot, this.broot);
+  }
+
+  /** Whether the player's entries are past half the budget and a repack may still free some. */
+  private underPressure(): boolean {
+    const b = this.limits();
+    if (b === null || !this.packsUsable()) return false;
+    const own = this.ownEntries();
+    return own > Math.floor(b.files / 2) && own !== this.futileAt;
+  }
+
+  /** Has a repack run between script runs where the player's entries are past half the budget. */
+  private scheduleRepack(): void {
+    if (this.repackDue || !this.underPressure()) return;
+    this.repackDue = true;
+    void Promise.resolve().then(async () => {
+      try {
+        await this.relieve();
+      } finally {
+        this.repackDue = false;
+      }
+    });
+  }
+
+  /**
+   * Repacks while the player's entries are past half the budget. A second
+   * pass takes in what the first made plain (`plainFolders`), or tries
+   * again where a script changed a file the first was taking in. A repack
+   * that fails is said in the engine's log and tried again once the
+   * player's entries have changed.
+   */
+  private async relieve(): Promise<void> {
+    for (let pass = 0; pass < 2 && this.underPressure(); pass++) {
+      const r = await this.repack();
+      if (r === "done" || r === "retry") continue;
+      if (isError(r)) {
+        this.futileAt = this.ownEntries();
+        this.log(`the player's small files could not be packed together now: ${r.detail}`);
+      }
+      return;
+    }
+  }
+
+  /** Repacks at start where the pack holds entries the bundle stands in the way of, or half the budget is used. */
+  private async repackAtStart(conflicts: boolean): Promise<void> {
+    if (conflicts) {
+      const r = await this.repack({ force: true });
+      if (isError(r)) this.log(`the pack could not be written again at start: ${r.detail}`);
+    }
+    await this.relieve();
+  }
+
+  /**
+   * Writes a new pack and puts it in use (see the file's head). With
+   * `extras`, an import's entries go into it. With `room`, slots are taken
+   * in until that many more entries fit the budget, not only down to a
+   * quarter of it. Without either, nothing is done unless the player's
+   * entries are past half the budget (or `force`).
+   *
+   * The result is "retry" where a slot the pack took in was written,
+   * opened, renamed or removed while the pack was being written, or
+   * `stillGood` said the import's entries no longer go where they were to
+   * go. The new file is removed then and nothing has changed.
+   */
+  private repack(
+    opts: {
+      readonly extras?: readonly Extra[];
+      readonly stillGood?: () => boolean;
+      readonly room?: number;
+      readonly force?: boolean;
+    } = {},
+  ): Promise<Repacked> {
+    const run = async (): Promise<Repacked> => {
+      try {
+        return await this.repackNow(opts);
+      } catch (err) {
+        return fromThrown(err, "writing the pack");
+      }
+    };
+    const done = this.packQueue.then(run, run);
+    this.packQueue = done;
+    return done;
+  }
+
+  private async repackNow(opts: {
+    readonly extras?: readonly Extra[];
+    readonly stillGood?: () => boolean;
+    readonly room?: number;
+    readonly force?: boolean;
+  }): Promise<Repacked> {
+    const extras = opts.extras ?? [];
+    const forced = extras.length > 0 || opts.force === true;
+    const b = this.limits();
+    if (b === null || !this.packsUsable()) {
+      return forced ? fail(EIO, "no pack is kept in this session") : "nothing";
+    }
+    if (!forced && opts.room === undefined && !this.underPressure()) return "nothing";
+    const target = Math.max(0, Math.min(Math.floor(b.files / 4), b.files - (opts.room ?? 0)));
+    // The pointer takes a spare slot the first time a pack is made.
+    let pointer = this.pointer;
+    if (pointer === null) {
+      if (this.free.length === 0 && this.topUp !== null) await this.topUp;
+      pointer = this.free.pop() ?? (await this.newSlot());
+    }
+    const fresh = this.pointer === null;
+    const giveBack = () => {
+      if (fresh) this.free.push(pointer);
+    };
+    const drop = async (generation: number) => {
+      try {
+        await this.backend.removePack!(generation);
+      } catch {
+        // a later start removes a pack the pointer does not name
+      }
+    };
+
+    // The plan and the new pack's bytes are made in one go, so nothing changes in between.
+    this.plainFolders();
+    let extraBytes = 0;
+    for (const x of extras) extraBytes += x.item.data?.length ?? 0;
+    const plan = this.planFor(target, extraBytes);
+    if (!forced && plan.retire.length === 0) {
+      giveBack();
+      this.futileAt = this.ownEntries();
+      return "nothing";
+    }
+    const replaced = new Set(extras.map((x) => fold(x.item.path)));
+    const entries = [
+      ...plan.entries.filter((e) => !replaced.has(fold(e.path))),
+      ...extras.map((x) => x.item),
+    ];
+    const generation = ++this.lastGeneration;
+    const created = this.now();
+    const retired: Retired[] = plan.retire.map((f) => ({
+      slot: f.slot.n,
+      uid: f.node.uid,
+      seq: f.seq,
+      type: f.type,
+    }));
+    let bytes: Uint8Array;
+    try {
+      bytes = encodePack(generation, created, entries, retired);
+    } catch (err) {
+      giveBack();
+      return this.thrown(err, "reading files for the pack");
+    }
+    const decoded = decodePack(bytes);
+    if (isError(decoded)) {
+      giveBack();
+      return decoded;
+    }
+
+    // Scripts can run from here until the check below.
+    const sha256 = await sha256Hex(bytes);
+    if (sha256 === null) {
+      giveBack();
+      return fail(EIO, "this browser cannot check a pack");
+    }
+    try {
+      await this.backend.writePack!(generation, bytes);
+    } catch (err) {
+      giveBack();
+      // no place for the handle the write needs is said as for any new file
+      if (placesRefusal(err)) return forced ? this.short(err) : refuse(EMFILE, placesSentence());
+      return forced ? this.thrown(err, "writing the pack") : fromThrown(err, "writing the pack");
+    }
+    let same = false;
+    try {
+      const back = await this.backend.readPack!(generation);
+      same = back !== null && back.length === bytes.length && (await sha256Hex(back)) === sha256;
+    } catch {
+      same = false;
+    }
+    if (!same) {
+      giveBack();
+      await drop(generation);
+      return fail(EIO, "the pack read back from the browser was not the one written");
+    }
+
+    // No pause from here until the last slot is freed.
+    const stale = !this.stillTrue(plan) || (opts.stillGood !== undefined && !opts.stillGood());
+    if (this.closed || stale) {
+      giveBack();
+      await drop(generation);
+      return this.closed ? fail(EIO, "the store was closed") : "retry";
+    }
+    const before = this.pack;
+    const next: Pointer = { generation, length: bytes.length, sha256 };
+    try {
+      this.writeHeader(pointer, T_POINTER, false, 0, 0, created, created, encodePointer(next));
+    } catch (err) {
+      // The new header may be on disk although its flush failed. The
+      // pointer is written back as it was, so that the disk holds what the
+      // store goes on with. Where that fails too, which pack the pointer
+      // names is not known. Both pack files are kept, either is whole, and
+      // no more packs are written in this session.
+      let restored = true;
+      try {
+        if (before === null) {
+          this.writeHeader(pointer, T_FREE, false, 0, 0, 0, 0, "");
+          this.writeHeader(pointer, T_FREE, false, 0, 0, 0, 0, "");
+        } else {
+          this.writeHeader(
+            pointer,
+            T_POINTER,
+            false,
+            0,
+            0,
+            created,
+            created,
+            encodePointer(before),
+          );
+        }
+      } catch {
+        restored = false;
+      }
+      if (restored) {
+        giveBack();
+        await drop(generation);
+      } else {
+        this.packsOff = true;
+        if (fresh) this.untouched.add(pointer);
+      }
+      return this.thrown(err, "putting the pack in use");
+    }
+    this.pointer = pointer;
+    this.pack = next;
+    const unplaced = this.setOwn(decoded.entries);
+    if (unplaced.length > 0) {
+      this.log(`${unplaced.length} entries of the new pack could not be placed in the tree`);
+    }
+    for (const f of plan.retire) {
+      if (f.node.children.size > 0) continue;
+      // A slot that cannot be freed hides the pack's entry of the same content. The next start frees it.
+      if (this.freeNode(f.node) !== undefined) break;
+    }
+    this.plainFolders();
+    this.futileAt = -1;
+    this.wrote();
+    if (before !== null) await drop(before.generation);
+    return "done";
+  }
+
+  /** An import's entries by where they go (`route`). Everything goes to slots where no pack is kept. */
+  private splitImport(
+    baseSegs: readonly ByteString[],
+    entries: readonly BundleEntry[],
+    replace: boolean,
+  ): Split {
+    const rest: BundleEntry[] = [];
+    const extras: Extra[] = [];
+    const skipped: ByteString[] = [];
+    let there = 0;
+    if (!this.packsUsable()) return { rest: [...entries], extras, skipped, there };
+    let left = PACK_CAP - this.planPack(() => false).bytes;
+    const planned = new Map<ByteString, "file" | "folder">();
+    const now = this.now();
+    for (const e of entries) {
+      const r = this.route(baseSegs, e, replace, planned, left, now);
+      if (r.kind === "slot") rest.push(e);
+      else if (r.kind === "skip") skipped.push(e.path);
+      else if (r.kind === "there") there++;
+      else {
+        left -= r.item.data?.length ?? 0;
+        extras.push({ entry: e, item: r.item });
+      }
+    }
+    return { rest, extras, skipped, there };
+  }
+
+  /**
+   * Where one entry of an import goes. A folder, or a file the pack may
+   * hold (`PACK_FILE_CEILING`, `left` bytes of the cap, not a database),
+   * goes into the pack where nothing of the player's is in a slot at its
+   * path, nothing of the bundle's stands at it or in its way, and no opaque
+   * folder is above it. A deletion mark over an entry of the pack does not
+   * stand in the way, since the repack leaves both out. `planned` holds
+   * what earlier entries of the same import put into the pack. Anything
+   * else goes to a slot, where it is written or refused as it is without a
+   * pack.
+   */
+  private route(
+    baseSegs: readonly ByteString[],
+    e: BundleEntry,
+    replace: boolean,
+    planned: Map<ByteString, "file" | "folder">,
+    left: number,
+    now: number,
+  ): Route {
+    const SLOT: Route = { kind: "slot" };
+    if (/^([A-Za-z]:|[\\/])/.test(e.path)) return SLOT;
+    const rel = parsePath(e.path, baseSegs);
+    if (isError(rel) || rel.device !== null || rel.stream !== null) return SLOT;
+    const segs = rel.segs;
+    if (segs.length <= baseSegs.length) return SLOT;
+    if (!baseSegs.every((s, i) => fold(s) === fold(segs[i]!))) return SLOT;
+    const written = segs[segs.length - 1]!;
+    const data = e.kind === "file" ? (e.data ?? NO_BYTES) : null;
+    if (data !== null) {
+      if (data.length >= PACK_FILE_CEILING || data.length > left) return SLOT;
+      if (isSqliteDatabase(data) || isSqliteOwnName(written) || this.isRecord(segs)) return SLOT;
+    }
+    // A deletion mark the repack frees is over nothing of the bundle's and has nothing left under it.
+    const passable = (w: PNode, b: BNode | null) => (b === null || b.own) && w.children.size === 0;
+    const names: ByteString[] = [];
+    let level: Level | null = this.rootLevel();
+    for (let i = 0; i < segs.length - 1; i++) {
+      const seg = segs[i]!;
+      if (
+        planned.get(
+          segs
+            .slice(0, i + 1)
+            .map(fold)
+            .join("\\"),
+        ) === "file"
+      )
+        return SLOT;
+      if (level === null) {
+        names.push(seg);
+        continue;
+      }
+      const c = this.child(level, seg);
+      if (c.p !== null) {
+        if (c.p.type !== T_DIR || c.p.opaque) return SLOT;
+        if (c.b !== null && !c.b.folder) return SLOT;
+        names.push(c.p.name);
+        level = { p: c.p, b: c.b, name: c.p.name };
+      } else if (c.w !== null) {
+        if (!passable(c.w, c.b)) return SLOT;
+        names.push(seg);
+        level = null;
+      } else if (c.b !== null) {
+        if (!c.b.folder) return SLOT;
+        names.push(c.b.name);
+        level = { p: null, b: c.b, name: c.b.name };
+      } else {
+        names.push(seg);
+        level = null;
+      }
+    }
+    let stored = written;
+    let createdMs = now;
+    if (level !== null) {
+      const c = this.child(level, written);
+      if (c.p !== null) return SLOT;
+      if (c.w !== null) {
+        if (!passable(c.w, c.b)) return SLOT;
+      } else if (c.b !== null) {
+        if (data === null) return c.b.folder ? { kind: "there" } : SLOT;
+        if (!c.b.own || c.b.folder) return SLOT;
+        if (!replace) return { kind: "skip" };
+        stored = c.b.name;
+        createdMs = c.b.ctime;
+      }
+    }
+    const key = segs.map(fold).join("\\");
+    const earlier = planned.get(key);
+    if (earlier !== undefined) {
+      if (earlier !== e.kind) return SLOT;
+      if (data === null) return { kind: "there" };
+      if (!replace) return { kind: "skip" };
+    }
+    for (let i = 1; i < segs.length; i++)
+      planned.set(segs.slice(0, i).map(fold).join("\\"), "folder");
+    planned.set(key, e.kind);
+    const path = [...names, stored].join("\\");
+    const modifiedMs = e.modifiedMs ?? now;
+    return {
+      kind: "pack",
+      item:
+        data === null
+          ? { path, kind: "folder", createdMs, modifiedMs }
+          : { path, kind: "file", createdMs, modifiedMs, data },
+    };
+  }
+
   // ---- usage, export, import, shut-down ----
 
   async usage(): Promise<StorageUsage> {
@@ -3218,7 +4362,29 @@ export class Store implements Storage {
       }
     };
     walk(this.proot);
-    let storedBytes = 0;
+    // the pack's entries that the player's layer does not hide
+    const packed = (b: BNode) => {
+      if (b.folder) {
+        folders++;
+        for (const c of b.children!.values()) packed(c);
+      } else {
+        files++;
+        dataBytes += b.data!.length;
+      }
+    };
+    const lower = (p: PNode | null, b: BNode) => {
+      for (const [key, bc] of b.children!) {
+        const pc = p?.children.get(key) ?? null;
+        if (pc === null) {
+          if (bc.own) packed(bc);
+          else if (bc.folder) lower(null, bc);
+        } else if (pc.type === T_DIR && !pc.opaque && bc.folder) {
+          lower(pc, bc);
+        }
+      }
+    };
+    lower(this.proot, this.broot);
+    let storedBytes = this.pack?.length ?? 0;
     for (const s of this.slots.values()) {
       try {
         storedBytes += s.file.size();
@@ -3261,14 +4427,7 @@ export class Store implements Storage {
     const merged = options.layers === "merged";
     const out: BundleEntry[] = [];
     const walk = (dir: Level, prefix: string) => {
-      const kids = merged
-        ? this.list(dir)
-        : [...(dir.p?.children.values() ?? [])]
-            .filter((p) => p.type !== T_WHITEOUT)
-            .map((p) => ({
-              p,
-              b: null,
-            }));
+      const kids = merged ? this.list(dir) : this.list(dir).filter((e) => this.players(e));
       kids.sort((x, y) => {
         const a = fold(x.p?.name ?? x.b!.name);
         const b = fold(y.p?.name ?? y.b!.name);
@@ -3281,7 +4440,7 @@ export class Store implements Storage {
         const modifiedMs = e.p !== null ? e.p.mtime : e.b!.mtime;
         if (isFolder) {
           out.push({ path, kind: "folder", modifiedMs });
-          const b = merged && e.b !== null && e.b.folder && !(e.p?.opaque ?? false) ? e.b : null;
+          const b = e.b !== null && e.b.folder && !(e.p?.opaque ?? false) ? e.b : null;
           walk({ p: e.p, b, name }, path + "\\");
         } else {
           const data = e.p !== null ? this.readNode(e.p) : e.b!.data!.slice();
@@ -3291,7 +4450,7 @@ export class Store implements Storage {
       }
     };
     try {
-      walk(merged ? this.levelOf(f) : { p: f.p, b: null, name: f.name }, "");
+      walk(this.levelOf(f), "");
     } catch (err) {
       return this.thrown(err, `exporting ${folder}`);
     }
@@ -3299,10 +4458,11 @@ export class Store implements Storage {
   }
 
   /**
-   * Every folder and file of the player's layer, its streams included, with
-   * the backend file that holds it: for a store opened only for export,
-   * whose tree was built from headers alone (export-only.ts). Paths are
-   * full (`C:\\...`); a folder's has no trailing `\\`.
+   * Every folder and file of the player's, its streams included, with the
+   * backend file that holds it (`slot`), or -1 and its bytes for a file of
+   * the pack. It is for a store opened only for export, whose tree was
+   * built from headers alone (export-only.ts). Paths are full (`C:\\...`),
+   * and a folder's has no trailing `\\`.
    */
   layout(): Array<{
     readonly path: ByteString;
@@ -3311,42 +4471,90 @@ export class Store implements Storage {
     readonly size: number;
     readonly modifiedMs: number;
     readonly stream: boolean;
+    readonly data?: Uint8Array;
   }> {
     const out: ReturnType<Store["layout"]> = [];
-    const walk = (n: PNode) => {
-      const kids = [...n.children.values()].filter((c) => c.type !== T_WHITEOUT);
-      kids.sort((x, y) => (fold(x.name) < fold(y.name) ? -1 : fold(x.name) > fold(y.name) ? 1 : 0));
-      for (const c of kids) {
-        const folder = c.type === T_DIR;
-        const path = this.pathOf(c);
-        out.push({
-          path: folder ? path.replace(/\\$/, "") : path,
-          kind: folder ? "folder" : "file",
-          slot: c.slot!.n,
-          size: folder ? 0 : c.size,
-          modifiedMs: c.mtime,
-          stream: n.type === T_FILE,
-        });
-        walk(c);
+    const byName = (x: ByteString, y: ByteString) =>
+      fold(x) < fold(y) ? -1 : fold(x) > fold(y) ? 1 : 0;
+    const walk = (dir: Level, prefix: ByteString) => {
+      const kids = this.list(dir)
+        .filter((e) => this.players(e))
+        .map((e) => ({ ...e, name: e.p !== null ? e.p.name : e.b!.name }))
+        .sort((x, y) => byName(x.name, y.name));
+      for (const e of kids) {
+        const path = prefix + e.name;
+        const folder = e.p !== null ? e.p.type === T_DIR : e.b!.folder;
+        if (e.p !== null) {
+          out.push({
+            path,
+            kind: folder ? "folder" : "file",
+            slot: e.p.slot!.n,
+            size: folder ? 0 : e.p.size,
+            modifiedMs: e.p.mtime,
+            stream: false,
+          });
+          if (!folder) {
+            const streams = [...e.p.children.values()].sort((x, y) => byName(x.name, y.name));
+            for (const c of streams) {
+              out.push({
+                path: `${path}:${c.name}`,
+                kind: "file",
+                slot: c.slot!.n,
+                size: c.size,
+                modifiedMs: c.mtime,
+                stream: true,
+              });
+            }
+          }
+        } else if (folder) {
+          out.push({
+            path,
+            kind: "folder",
+            slot: -1,
+            size: 0,
+            modifiedMs: e.b!.mtime,
+            stream: false,
+          });
+        } else {
+          const data = e.b!.data!;
+          out.push({
+            path,
+            kind: "file",
+            slot: -1,
+            size: data.length,
+            modifiedMs: e.b!.mtime,
+            stream: false,
+            data,
+          });
+        }
+        if (folder) {
+          const b = e.b !== null && e.b.folder && !(e.p?.opaque ?? false) ? e.b : null;
+          walk({ p: e.p, b, name: e.name }, path + "\\");
+        }
       }
     };
-    walk(this.proot);
+    walk(this.rootLevel(), "C:\\");
     return out;
   }
 
   /**
-   * How many deletion marks the player's layer holds: each hides a
-   * preloaded file or folder (with what was under it).
+   * How many deletion marks the player's layer holds over the files that
+   * came with the client. Each hides a preloaded file or folder, with what
+   * was under it. A mark over an entry of the pack is not counted.
    */
   markCount(): number {
     let n = 0;
-    const walk = (p: PNode) => {
-      for (const c of p.children.values()) {
-        if (c.type === T_WHITEOUT) n++;
-        else walk(c);
+    const walk = (p: PNode, b: BNode | null) => {
+      for (const [key, c] of p.children) {
+        const bc = b?.children?.get(key) ?? null;
+        if (c.type === T_WHITEOUT) {
+          if (bc === null || !bc.own) n++;
+        } else {
+          walk(c, bc !== null && bc.folder && !c.opaque ? bc : null);
+        }
       }
     };
-    walk(this.proot);
+    walk(this.proot, this.broot);
     return n;
   }
 
@@ -3382,34 +4590,119 @@ export class Store implements Storage {
     if (base.device !== null || base.stream !== null) {
       return fail(EINVAL, `${folder} is not a folder`);
     }
-    // Every new entry is counted and its room prepared before anything is
-    // written: an import the budget cannot take is refused whole.
     const replace = options.replace === true;
-    const need = this.entriesNeeded(base.segs, entries, replace);
+    const report = {
+      files: 0,
+      folders: 0,
+      skipped: [] as ByteString[],
+      failed: [] as Array<{ path: ByteString; error: StorageError }>,
+    };
+    // Entries the pack can hold go into it in one repack, after the others
+    // are written to slots. A round is run again where the files changed
+    // while the pack was written, or where the first round met the
+    // browser's limit and so learned that a pack is to be kept.
+    let pending: readonly BundleEntry[] = entries;
+    let nothingWritten = true;
+    const said: { line: string | null } = { line: null };
+    for (let round = 0; ; round++) {
+      const usable = this.packsUsable();
+      const split = this.splitImport(base.segs, pending, replace);
+      if (split.rest.length > 0 || (nothingWritten && split.extras.length === 0)) {
+        const refused = await this.importToSlots(base.segs, split.rest, replace, report, said);
+        if (refused !== undefined) {
+          // the limit just met: the round is run again with a pack
+          if (nothingWritten && !usable && this.packsUsable() && round < 2) continue;
+          if (said.line !== null) this.log(said.line);
+          if (nothingWritten) return refused;
+          for (const e of split.rest) report.failed.push({ path: e.path, error: refused });
+        }
+      }
+      nothingWritten = false;
+      report.folders += split.there;
+      report.skipped.push(...split.skipped);
+      if (split.extras.length === 0) break;
+      // what was just written to slots may stand where a packed entry was to go
+      const packed = split.extras.map((x) => x.entry);
+      const now = this.splitImport(base.segs, packed, replace);
+      let result: Repacked = "retry";
+      if (now.extras.length === packed.length) {
+        const paths = now.extras.map((x) => x.item.path).join("\n");
+        result = await this.repack({
+          extras: now.extras,
+          stillGood: () => {
+            const again = this.splitImport(base.segs, packed, replace);
+            return (
+              again.extras.length === packed.length &&
+              again.extras.map((x) => x.item.path).join("\n") === paths
+            );
+          },
+        });
+      }
+      if (result === "done") {
+        for (const x of now.extras) {
+          if (x.item.kind === "file") report.files++;
+          else report.folders++;
+        }
+        break;
+      }
+      if (result === "retry" && round < 3) {
+        pending = packed;
+        continue;
+      }
+      const error =
+        result === "retry" || result === "nothing"
+          ? fail(EIO, "the files kept changing while the import was written")
+          : result;
+      for (const e of packed) report.failed.push({ path: e.path, error });
+      break;
+    }
+    return report;
+  }
+
+  /**
+   * Writes `entries` of an import into slots. Every new entry is counted
+   * and its room prepared before anything is written. An import the budget
+   * cannot take is refused whole, with nothing written, and `said` gets the
+   * line for the engine's log, which the caller writes if it gives up.
+   */
+  private async importToSlots(
+    baseSegs: readonly ByteString[],
+    entries: readonly BundleEntry[],
+    replace: boolean,
+    report: {
+      files: number;
+      folders: number;
+      skipped: ByteString[];
+      failed: Array<{ path: ByteString; error: StorageError }>;
+    },
+    said: { line: string | null },
+  ): Promise<undefined | StorageError> {
+    const need = this.entriesNeeded(baseSegs, entries, replace);
+    said.line = null;
     const overBudget = (): StorageError | null => {
       const refusal = this.refusalForNewFiles(need);
       const b = this.limits();
       if (refusal === null || b === null) return null;
-      this.log(
+      said.line =
         `an import of ${need} new files and folders was refused: the player's layer holds ` +
-          `${this.ownEntries()} and the budget is ${b.files}, below the ${b.limit} files the ` +
-          "browser let WebMUSH open at once",
-      );
+        `${this.ownEntries()} and the budget is ${b.files}, below the ${b.limit} files the ` +
+        "browser let WebMUSH open at once";
       return refusal;
     };
+    // a repack may free the places the import needs
+    if (this.refusalForNewFiles(need) !== null && this.packsUsable()) {
+      await this.repack({ room: need });
+    }
     const early = overBudget();
     if (early !== null) return early;
-    const room = await this.prepare(need);
+    const room = await this.prepareRoom(need, false);
     if (room !== undefined) return overBudget() ?? room;
-    const mk = this.mkdirs(base.segs);
+    const mk = this.mkdirs(baseSegs);
     if (mk !== undefined) return mk;
-    const skipped: ByteString[] = [];
-    const failed: Array<{ path: ByteString; error: StorageError }> = [];
-    let files = 0;
-    let folders = 0;
+    const { skipped, failed } = report;
     for (const e of entries) {
       // the count above covers every entry; this only matters if it fell short
-      const one = this.entriesNeeded(base.segs, [e], replace);
+      const one = this.entriesNeeded(baseSegs, [e], replace);
       if (this.free.length < one) {
         const more = await this.prepare(one);
         if (more !== undefined) {
@@ -3419,14 +4712,14 @@ export class Store implements Storage {
       }
       const rel = /^([A-Za-z]:|[\\/])/.test(e.path)
         ? fail(EINVAL, "an absolute path")
-        : parsePath(e.path, base.segs);
+        : parsePath(e.path, baseSegs);
       if (isError(rel)) {
         failed.push({ path: e.path, error: rel });
         continue;
       }
       const inside =
-        rel.segs.length > base.segs.length &&
-        base.segs.every((s, i) => fold(s) === fold(rel.segs[i]!));
+        rel.segs.length > baseSegs.length &&
+        baseSegs.every((s, i) => fold(s) === fold(rel.segs[i]!));
       if (!inside || rel.device !== null || rel.stream !== null) {
         failed.push({
           path: e.path,
@@ -3437,7 +4730,7 @@ export class Store implements Storage {
       if (e.kind === "folder") {
         const r = this.mkdirs(rel.segs);
         if (r !== undefined) failed.push({ path: e.path, error: r });
-        else folders++;
+        else report.folders++;
         continue;
       }
       const parentDone = this.mkdirs(rel.segs.slice(0, -1));
@@ -3454,7 +4747,7 @@ export class Store implements Storage {
         failed.push({ path: e.path, error: fail(EACCES, "a folder has that name") });
         continue;
       }
-      if (f.kind !== null && !options.replace) {
+      if (f.kind !== null && !replace) {
         skipped.push(e.path);
         continue;
       }
@@ -3478,9 +4771,9 @@ export class Store implements Storage {
         r = isError(made) ? made : undefined;
       }
       if (r !== undefined) failed.push({ path: e.path, error: r });
-      else files++;
+      else report.files++;
     }
-    return { files, folders, skipped, failed };
+    return undefined;
   }
 
   /**
@@ -3550,6 +4843,8 @@ export class Store implements Storage {
     for (const id of [...this.opens.keys()]) this.close(id);
     this.closed = true;
     if (this.topUp !== null) await this.topUp;
+    // a repack under way ends without putting its pack in use
+    await this.packQueue;
     await this.backend.close();
   }
 }

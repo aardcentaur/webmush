@@ -105,7 +105,11 @@ export async function load(
   const figureBefore = figureNow(o);
   const leftovers = new Set(recordNow(o)?.empties ?? []);
   const before = folderOf(o);
-  const r = await startStorage({ backend: "browser", bundle: [] }, { opfs: env });
+  // every file keeps a slot of its own, as `storeOf` made them
+  const r = await startStorage(
+    { backend: "browser", bundle: [] },
+    { opfs: env, store: { packs: false } },
+  );
   let outcome: string = r.kind;
   let wrote = false;
   if (r.kind === "exportOnly") {

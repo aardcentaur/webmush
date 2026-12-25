@@ -82,15 +82,20 @@ test("the panel's storage line says the size and the quota, and only a browser t
   );
 });
 
-test("the files a browser that limits open files lets WebMUSH keep, in words; nothing when no limit is known", () => {
+test("the places a browser that limits open files lets WebMUSH keep, in words once three quarters are in use; nothing before, or when no limit is known", () => {
   const base = { used: 2 * MB, quota: 1024 * MB, persistent: true, evictionProtected: true };
-  const counts = { ownFiles: 37, fileBudget: 221, handleLimit: 253 };
+  const counts = { ownFiles: 170, fileBudget: 221, handleLimit: 253 };
   assert.equal(
     fileCountText(fileCounts(counts)),
-    "Your files: 37 of about 221 files and folders. This browser lets a site keep only so many " +
-      "files, so new ones past about 221 are refused.",
+    "Databases, logs and files over 1 MB: 170 of about 221 places in use. This browser lets a " +
+      "site keep only so many of these, so new ones past about 221 are refused.",
   );
-  assert.match(usageSummary({ ...base, ...counts }), /this site\. Your files: 37 of about 221/);
+  assert.match(usageSummary({ ...base, ...counts }), /this site\. Databases, logs and files over/);
+  // fewer than three quarters in use: nothing is said
+  const few = { ...counts, ownFiles: 165 };
+  assert.equal(fileCountText(fileCounts(few)), null);
+  assert.equal(fileCountText(fileCounts({ ...counts, ownFiles: 166 })) === null, false);
+  assert.equal(usageSummary({ ...base, ...few }), usageSummary(base));
   // no limit known, or an engine that does not say: nothing new
   const none = { ownFiles: 37, fileBudget: null, handleLimit: null };
   assert.equal(fileCountText(fileCounts(none)), null);

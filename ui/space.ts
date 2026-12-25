@@ -134,7 +134,7 @@ export function persistenceNotice(p: Persistence): PersistenceNotice {
 
 /** What the store says about the browser's limit on files open at once (`storageUsage`). */
 export interface FileCounts {
-  /** The player's own files and folders, as the budget counts them. */
+  /** The places in use, as the budget counts them. */
   readonly own: number;
   /** How many this browser lets WebMUSH keep; null when no limit is known. */
   readonly budget: number | null;
@@ -157,16 +157,19 @@ export function fileCounts(u: {
 }
 
 /**
- * How many files the player has of how many this browser lets WebMUSH keep,
- * with why: "37 of about 221 files and folders. …". Null when no limit is
- * known, when nothing more is said.
+ * How many of the places this browser lets WebMUSH keep are in use, with
+ * why. Each database, log and large file takes a place. The player's small
+ * files are kept together and take none. Null when no limit is known, and
+ * while fewer than three quarters of the places are in use, so that
+ * nothing is said until the limit is near.
  */
 export function fileCountText(c: FileCounts | null): string | null {
-  if (c === null || c.budget === null) return null;
+  if (c === null || c.budget === null || c.own * 4 < c.budget * 3) return null;
   const n = (x: number) => x.toLocaleString("en-GB");
   return (
-    `Your files: ${n(c.own)} of about ${n(c.budget)} files and folders. This browser lets ` +
-    `a site keep only so many files, so new ones past about ${n(c.budget)} are refused.`
+    `Databases, logs and files over 1 MB: ${n(c.own)} of about ${n(c.budget)} places in use. ` +
+    `This browser lets a site keep only so many of these, so new ones past about ` +
+    `${n(c.budget)} are refused.`
   );
 }
 

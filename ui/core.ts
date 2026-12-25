@@ -333,9 +333,14 @@ export interface PageView {
   files: FileCounts | null;
   /**
    * In the `exportOnly` phase: how many files and folders of the player's
-   * own WebMUSH holds; null otherwise.
+   * own WebMUSH holds, and whether it met an error reading them
+   * (`unreadable`); null otherwise.
    */
-  exportOnly: { readonly files: number; readonly folders: number } | null;
+  exportOnly: {
+    readonly files: number;
+    readonly folders: number;
+    readonly unreadable: boolean;
+  } | null;
   /** Where asking the browser to keep the data stands; null when the engine has not asked. */
   persistence: Persistence | null;
   /** The open world's options as the engine last gave them, or null. */
@@ -364,7 +369,7 @@ const MAX_LOG = 500;
 const handlers = {
   ready: (m, c) => c.onReady(m.worlds, m.degraded, m.client, m.settings),
   failed: (m, c) => c.fail(describeFailure(m.reason, m.message), m.reason),
-  exportOnly: (m, c) => c.onExportOnly(m.files, m.folders),
+  exportOnly: (m, c) => c.onExportOnly(m.files, m.folders, m.unreadable === true),
   lines: (m, c) => c.onLines(m.changes),
   status: (m, c) => c.onStatus(m.world, m.connection, m.lines),
   ask: (m, c) => c.onAsk(m),
@@ -577,13 +582,15 @@ export class PageCore {
   }
 
   /** The engine opened the player's files only to copy them out: no world opens. */
-  onExportOnly(files: number, folders: number): void {
+  onExportOnly(files: number, folders: number, unreadable = false): void {
     this.view.phase = "exportOnly";
-    this.view.exportOnly = { files, folders };
+    this.view.exportOnly = { files, folders, unreadable };
     this.addLog(
       "warning",
-      `WebMUSH could not open all of its files just now: your ${files} files in ${folders} ` +
-        "folders are open only to copy them out",
+      (unreadable
+        ? "WebMUSH encountered an error reading your files"
+        : "WebMUSH could not open all of its files just now") +
+        `: your ${files} files in ${folders} folders are open only to copy them out`,
     );
     this.env.changed("startup");
     this.env.changed("worlds");

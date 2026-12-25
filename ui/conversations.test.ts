@@ -1073,7 +1073,7 @@ const PLAYED: Record<string, () => Promise<void>> = {
     const p = await play("files-export-only", {
       2: ({ core }) => {
         assert.equal(core.view.phase, "exportOnly");
-        assert.deepEqual(core.view.exportOnly, { files: 2, folders: 3 });
+        assert.deepEqual(core.view.exportOnly, { files: 2, folders: 3, unreadable: false });
         assert.match(exportOnlyMessage(2, 3), /^WebMUSH could not open all of its files/);
       },
     });

@@ -76,8 +76,10 @@
 //              needs) may take, so that a file can still be deleted with the
 //              budget reached (8)
 //   files      ceiling - sqlite - marks: the files, folders and marks of the
-//              player's own layer, and SQLite's files beyond its own places
-//              (217)
+//              player's own layer that are in slots, and SQLite's files
+//              beyond its own places (217). The player's small files that
+//              the pack holds (pack.ts) take none of them, and the pointer
+//              to the pack takes one.
 //
 // The spare files the store keeps ready are counted against the ceiling,
 // not the budget: the pool shrinks as the player's files grow, and new
@@ -314,20 +316,39 @@ export function afterHolding(
 
 const ELSEWHERE = "use a browser without this limit, such as Chrome";
 
+/**
+ * What takes one of the budget's places each. The player's other files are
+ * kept together in the pack (pack.ts) and take none.
+ */
+const PLACED = "databases, logs, large files and files changed lately";
+
 /** A new file refused for the budget. */
 export function budgetSentence(b: Budget, own: number): string {
   return (
-    `WebMUSH can keep about ${b.files} files and folders of your own in this browser, and ` +
+    `WebMUSH can keep about ${b.files} ${PLACED} in this browser, and ` +
     `there are ${own} now, so no more can be made. Delete some you do not need, or ${ELSEWHERE}.`
+  );
+}
+
+/**
+ * A folder's move refused. Its files are kept together in the pack, the
+ * move copies each into a place of its own, and one call can take only the
+ * `room` places that are ready.
+ */
+export function folderMoveSentence(files: number, room: number): string {
+  return (
+    `This folder holds ${files} files that WebMUSH keeps together in this browser, and a ` +
+    `script can move only about ${room} of them in one step. Move its files a few at a time, ` +
+    "or export the folder, delete it, and import it under the new name."
   );
 }
 
 /** A deletion of the client's own file refused because its mark has no place. */
 export function markSentence(b: Budget, own: number): string {
   return (
-    `WebMUSH cannot record more deletions of its own files now. You have ${own} files and ` +
-    `folders of your own, and it can keep about ${b.files} in this browser. Delete some of ` +
-    `your own files first, or ${ELSEWHERE}.`
+    `WebMUSH cannot record more deletions of its own files now. It can keep about ${b.files} ` +
+    `${PLACED} in this browser, and there are ${own}. Delete some you do not need first, or ` +
+    `${ELSEWHERE}.`
   );
 }
 
@@ -356,9 +377,9 @@ export function importSentence(b: Budget, own: number, adding: number): string {
   const advice =
     room === 0
       ? "There is no room for more. Delete some you do not need"
-      : `There is room for ${room} more in total. Import fewer files`;
+      : `There is room for ${room} more in total. Import fewer of them`;
   return (
-    `WebMUSH can keep about ${b.files} files and folders of your own in this browser. There ` +
+    `WebMUSH can keep about ${b.files} ${PLACED} in this browser. There ` +
     `are ${own} now and this import would add ${adding}, so nothing was imported. ` +
     `${advice}, or ${ELSEWHERE}.`
   );

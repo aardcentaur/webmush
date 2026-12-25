@@ -31,6 +31,7 @@
 // `ready`: WebMUSH "could not open all of its files". Then only `listFiles`
 // and `exportEverything` are answered; with `exportonly-partial` the first
 // download leaves one file out and names another as read without a handle.
+// With `exportonly-unreadable` it says it met an error reading the files.
 //
 // Worlds, options, import and export, and the triggers, aliases, timers,
 // variables and plugins (stand-in-items.ts, one set for every world) are kept in the stand-in's memory
@@ -286,7 +287,13 @@ async function onStart(m: StartMessage): Promise<void> {
   if (m.stopSignal === null) degraded.push("no-stop");
   if (/exportonly/i.test(m.servedFrom)) {
     st.exportOnly = { leaveOut: /exportonly-partial/i.test(m.servedFrom) ? 1 : 0 };
-    post({ version: V, kind: "exportOnly", files: st.files.size, folders: 3 });
+    post({
+      version: V,
+      kind: "exportOnly",
+      files: st.files.size,
+      folders: 3,
+      ...(/exportonly-unreadable/i.test(m.servedFrom) ? { unreadable: true } : {}),
+    });
     return;
   }
   post({

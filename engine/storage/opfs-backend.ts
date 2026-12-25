@@ -6,8 +6,11 @@
 // Each numbered file is `s000000`, `s000001`, ... in one folder of the
 // origin private file system, opened once with `createSyncAccessHandle()`
 // and held open, because the browser allows synchronous access only to
-// files already open. Any other name in the folder is not one of the
-// store's files and nothing is done on its account.
+// files already open. A pack file (pack.ts) is `p000001`, `p000002`, ... in
+// the same folder. It is never held open. It is read with `getFile()` and
+// written through a handle opened for the write alone. Any other name in
+// the folder is not one of the store's files and nothing is done on its
+// account.
 //
 // A call the browser refuses is rethrown as a `BackendFailure`: the browser's
 // exception name and message, which call, which file, how many handles were
@@ -249,6 +252,11 @@ export const RAISE_CAP = 256;
 /** The backend's own name for file `n`. */
 export function slotName(n: number): string {
   return "s" + String(n).padStart(6, "0");
+}
+
+/** The backend's own name for pack file `generation`. */
+export function packName(generation: number): string {
+  return "p" + String(generation).padStart(6, "0");
 }
 
 /**
@@ -968,6 +976,13 @@ export async function openOpfsBackend(
       for (const n of last) out.set(n, await readWithout(slotName(n), part));
       return out;
     },
+    async readPack(generation) {
+      try {
+        return await packWithout(generation);
+      } catch {
+        return null;
+      }
+    },
     close() {
       closeAll();
       release();
@@ -983,6 +998,52 @@ export async function openOpfsBackend(
     reader.opened = opened;
     reader.trusted = trusted;
     throw new HandleShortage(opened, names.length, reader);
+  };
+
+  /**
+   * A handle on one file of the folder for a single read or write, let go
+   * of straight after. It is asked for only where a place is known to be
+   * free. That is where the name was not refused in this session, the count
+   * held is below the figure, and, where the site has met the limit, a
+   * probe file opened first. Otherwise it throws `PlacesWithheld`, and no
+   * file is spoiled.
+   */
+  const briefHandle = async (name: string, create: boolean): Promise<SyncHandleLike> => {
+    const f = figure();
+    if (refused.has(name) || (f !== null && open.size + 1 > f)) throw new PlacesWithheld(name);
+    if (record !== null) {
+      const p = await askProbes(1);
+      for (const h of p.got) closeQuietly(h);
+      await removeProbes();
+      if (p.got.length !== 1) throw new PlacesWithheld(name);
+    }
+    const fh = await ask("getFileHandle", name, () => dir.getFileHandle(name, { create }));
+    try {
+      const h = await openNow(fh, name);
+      held(1);
+      return h;
+    } catch (err) {
+      if (refusedForPlaces(err)) refused.add(name);
+      throw err;
+    }
+  };
+
+  /** Whether a browser call failed because the file is not there. */
+  const notFound = (err: unknown): boolean => thrownName(err) === "NotFoundError";
+
+  /** Pack file `generation` whole, read without a handle, or null where it is absent or `getFile()` is. */
+  const packWithout = async (generation: number): Promise<Uint8Array | null> => {
+    const name = packName(generation);
+    let fh: FileHandleLike;
+    try {
+      fh = await ask("getFileHandle", name, () => dir.getFileHandle(name, { create: false }));
+    } catch (err) {
+      if (notFound(err)) return null;
+      throw err;
+    }
+    if (fh.getFile === undefined) return null;
+    const blob = await ask("getFile", name, () => fh.getFile!());
+    return new Uint8Array(await ask("arrayBuffer", name, () => blob.arrayBuffer()));
   };
 
   /** A leftover empty file removed by the ordinary rule: held, read as holding nothing, removed. */
@@ -1288,6 +1349,73 @@ export async function openOpfsBackend(
       open.delete(k);
       armed = true;
       closeQuietly(h);
+    },
+    async listPacks(): Promise<number[]> {
+      const out: number[] = [];
+      for await (const name of dir.keys()) {
+        const m = /^p(\d{6,})$/.exec(name);
+        if (m) out.push(Number(m[1]));
+      }
+      return out.sort((a, b) => a - b);
+    },
+    async readPack(generation: number, throughHandle = false): Promise<Uint8Array | null> {
+      if (!throughHandle) {
+        const got = await packWithout(generation);
+        if (got !== null) return got;
+      }
+      const name = packName(generation);
+      let h: SyncHandleLike;
+      try {
+        h = await briefHandle(name, false);
+      } catch (err) {
+        if (notFound(err)) return null;
+        throw err;
+      }
+      try {
+        const data = new Uint8Array(h.getSize());
+        if (data.length > 0) h.read(data, { at: 0 });
+        return data;
+      } catch (err) {
+        throw new BackendFailure(err, { op: "read", file: name, openHandles: open.size });
+      } finally {
+        closeQuietly(h);
+      }
+    },
+    async writePack(generation: number, data: Uint8Array): Promise<void> {
+      const name = packName(generation);
+      const h = await briefHandle(name, true);
+      try {
+        h.truncate(0);
+        const n = h.write(data, { at: 0 });
+        if (n !== data.length) {
+          const short = new Error(`short write: ${n} of ${data.length} bytes`);
+          short.name = "ShortWriteError";
+          throw short;
+        }
+        h.flush();
+      } catch (err) {
+        closeQuietly(h);
+        try {
+          await ask("removeEntry", name, () => dir.removeEntry(name));
+        } catch {
+          // A later start removes a pack the pointer does not name.
+        }
+        throw new BackendFailure(err, {
+          op: "write",
+          file: name,
+          openHandles: open.size,
+          bytes: data.length,
+        });
+      }
+      closeQuietly(h);
+    },
+    async removePack(generation: number): Promise<void> {
+      const name = packName(generation);
+      try {
+        await ask("removeEntry", name, () => dir.removeEntry(name));
+      } catch (err) {
+        if (!notFound(err)) throw err;
+      }
     },
     async close(): Promise<void> {
       closeAll();

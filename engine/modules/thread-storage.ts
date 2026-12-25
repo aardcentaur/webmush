@@ -85,6 +85,7 @@ export function refusingStorage(installFolder = "C:\\MUSHclient\\"): Storage {
     roomForNewFiles: () => 0,
     prepare: failed,
     refusalForNewFiles: refuse,
+    refusalForImport: refuse,
     usage: () => Promise.reject(new Error("a thread's store holds nothing")),
     exportFolder: failed,
     importEntries: failed,

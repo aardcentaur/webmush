@@ -8,8 +8,8 @@
 import type { PageCore } from "./core.ts";
 import { downloadBytes } from "./dom-files.ts";
 import {
-  DOWNLOAD_BUTTON,
-  EXPORT_ONLY_HEADING,
+  downloadButton,
+  exportOnlyHeading,
   ExportOnlyFlow,
   exportOnlyMessage,
   stepText,
@@ -47,6 +47,7 @@ export class DomExportOnly {
     this.#flow ??= new ExportOnlyFlow({
       files: v.exportOnly.files,
       folders: v.exportOnly.folders,
+      unreadable: v.exportOnly.unreadable,
       requests: this.#core.requests,
       download: (name, zip) => downloadBytes(name, zip, "application/zip"),
       changed: () => this.#draw(),
@@ -59,15 +60,15 @@ export class DomExportOnly {
     const f = this.#flow;
     if (f === null) return;
     const step = f.step;
-    const title = el("h2", "", EXPORT_ONLY_HEADING);
+    const title = el("h2", "", exportOnlyHeading(f.unreadable));
     title.id = "export-only-title";
-    const download = el("button", "export-only-download", DOWNLOAD_BUTTON);
+    const download = el("button", "export-only-download", downloadButton(f.unreadable));
     download.type = "button";
     download.disabled = f.busy;
     download.addEventListener("click", () => void f.downloadEverything());
     const parts: Node[] = [
       title,
-      el("p", "export-only-lead", exportOnlyMessage(f.files, f.folders)),
+      el("p", "export-only-lead", exportOnlyMessage(f.files, f.folders, f.unreadable)),
       el("div", "export-only-actions", download),
     ];
     const said = stepText(step);

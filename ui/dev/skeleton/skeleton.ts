@@ -38,6 +38,11 @@
 //   nostorage     the worker keeps the store in memory, as a private window
 //                 does (its `ready` says the missing storage was forced);
 //                 step 6 is then UNTESTED, since nothing can survive a reload
+//   limithandles=N
+//                 for testing, never in the automatic run: the worker lets
+//                 the store hold at most N files open at once, as Safari
+//                 limits them, so that the store keeps a pack (step 6 says
+//                 so)
 //   restart       forget a run in progress and start again
 //   report=PORT   when the run ends, post the results to the receiver that
 //                 `make serve` runs on this port of 127.0.0.1
@@ -190,6 +195,10 @@ const DIE_LIMITS = params.has("dielimits");
 const FORCE_OTHER = params.has("forceother");
 /** The worker keeps the store in memory, as a private window does. */
 const NO_STORAGE = params.has("nostorage");
+/** The worker limits the files the store holds open to this many; null for no limit. */
+const LIMIT_HANDLES = /^\d+$/.test(params.get("limithandles") ?? "")
+  ? Number(params.get("limithandles"))
+  : null;
 /** How many nested captures the `dielimits` run matches: past what the VM's
  * 4 MB data stack holds (about 3,900 levels), so every engine dies. */
 const DIE_CAPTURES = 5000;
@@ -635,7 +644,8 @@ async function startEngine(
   const worker =
     `../../../engine/worker.js?skeleton${build === "module" ? "" : `&${build}`}` +
     (FORCE_OTHER ? "&forceother" : "") +
-    (NO_STORAGE ? "&nostorage" : "");
+    (NO_STORAGE ? "&nostorage" : "") +
+    (LIMIT_HANDLES === null ? "" : `&limithandles=${LIMIT_HANDLES}`);
   const core = await boot(root, new URL(worker, location.href));
   watch(core);
   await until(
@@ -924,7 +934,10 @@ async function checkAfterReload(core: PageCore): Promise<void> {
     const ok = r.match[1] === progress.token && r.match[2] === progress.token;
     const what =
       `after the reload the file holds "${r.match[1]}" and the newest row ` +
-      `"${r.match[2]}" (written: "${progress.token}"); ${storage.words}`;
+      `"${r.match[2]}" (written: "${progress.token}"); ${storage.words}` +
+      (LIMIT_HANDLES === null
+        ? ""
+        : `; OPEN FILES LIMITED to ${LIMIT_HANDLES} for testing (limithandles)`);
     if (storage.none) {
       record("6", "UNTESTED", `there is no storage to survive a reload; ${what}`);
       return;

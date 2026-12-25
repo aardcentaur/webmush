@@ -54,8 +54,9 @@ import { unzipEntries, zipEntries } from "./zip.ts";
 
 const L = "C:\\MUSHclient\\";
 
+/** A store that keeps every file in a slot of its own, so that the budget is what limits it. */
 async function storeOn(env: OpfsEnvironment, options: StoreOptions = {}): Promise<Store> {
-  return await Store.open(await openOpfsBackend(env), [], options);
+  return await Store.open(await openOpfsBackend(env), [], { packs: false, ...options });
 }
 
 /** The figure's file beside the store's folder, as JSON; null when there is none. */
@@ -115,7 +116,7 @@ function manyFiles(files: number): BundleEntry[] {
   ];
 }
 
-test("a limit of 253 met for the first time by an import of 1,000 files: refused, nothing written, kept beside the folder and known to the next session", async () => {
+test("a limit of 253 met for the first time by an import of 1,000 files, without a pack: refused, nothing written, kept beside the folder and known to the next session", async () => {
   const o = fakeOrigin();
   // Safari at its limit refuses even to remove a file
   const env = limitHandles(o.env, 253);
@@ -133,7 +134,7 @@ test("a limit of 253 met for the first time by an import of 1,000 files: refused
   assert.equal(e.message, "Too many open files");
   assert.match(
     plainReason(e),
-    /^WebMUSH can keep about 217 files and folders of your own in this browser\. There are 3 now and this import would add 1009, so nothing was imported\. There is room for 214 more in total\. Import fewer files, or use a browser without this limit, such as Chrome\.$/,
+    /^WebMUSH can keep about 217 databases, logs, large files and files changed lately in this browser\. There are 3 now and this import would add 1009, so nothing was imported\. There is room for 214 more in total\. Import fewer of them, or use a browser without this limit, such as Chrome\.$/,
   );
   assert.deepEqual(
     ok(listFiles(store)).map((f) => f.path),
@@ -231,7 +232,7 @@ async function lowLimitStore(o = fakeOrigin(), lines: string[] = []) {
   const store = await Store.open(
     await openOpfsBackend(env),
     [{ path: "worlds\\given.txt", kind: "file", data: bytes("given") }],
-    { poolTarget: 8, onLimit: (l) => lines.push(l) },
+    { poolTarget: 8, packs: false, onLimit: (l) => lines.push(l) },
   );
   const e = err(await store.prepare(100));
   assert.equal(e.errno, EMFILE);
@@ -300,7 +301,7 @@ test("a store filled to its budget at a limit of 40: a new file is Too many open
     { backend: "browser", bundle: [] },
     {
       opfs: limitHandles(o.env, 40),
-      store: { poolTarget: 8 },
+      store: { poolTarget: 8, packs: false },
     },
   );
   assert.equal(again.kind, "started");
@@ -546,7 +547,7 @@ test("a creation refused at the limit leaves one empty file, never removed on a 
   const how = { ...SAFARI_MEASURED, taken: () => taken };
   const env = limitHandles(o.env, 253, how);
   const backend = await openOpfsBackend(env);
-  const store = await Store.open(backend, [], {});
+  const store = await Store.open(backend, [], { packs: false });
   assert.equal(err(await store.prepare(1000)).errno, EMFILE); // the figure met
   const { made } = await fillToBudget(store);
   assert.equal((await store.usage()).ownFiles, 217);
@@ -592,7 +593,7 @@ test("spare files the browser would not remove stay, free; never removed at star
   let refuse = true;
   dir.refuseRemove = () => refuse;
   const backend = await openOpfsBackend(limitHandles(o.env, 40));
-  const store = await Store.open(backend, [], { poolTarget: 8 });
+  const store = await Store.open(backend, [], { poolTarget: 8, packs: false });
   write(store, L + "kept.txt", "kept");
   // the limit met while preparing room: the spares made beyond the pool
   // are let go, and the browser refuses every removal

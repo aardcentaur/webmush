@@ -62,12 +62,15 @@ async function betweenRuns(s: Store): Promise<void> {
   }
 }
 
+/** Every file keeps a slot of its own, so that the store stays at its budget. */
+const SLOTS_ONLY = { packs: false } as const;
+
 /** A Safari store filled to its budget over three sessions; the limit met on the way. */
 async function fullBudgetStore(): Promise<{ o: FakeOrigin; want: Map<string, string> }> {
   const o = fakeOrigin("Safari/27.2");
   const want = new Map<string, string>();
   for (let session = 0; session < 3; session++) {
-    const s = await Store.open(await openOpfsBackend(safari(o.env)), [], {});
+    const s = await Store.open(await openOpfsBackend(safari(o.env)), [], SLOTS_ONLY);
     for (let i = 0; i < 300; i++) {
       const path = `${L}f${session}_${i}.txt`;
       const r = s.writeFile(path, bytes(`file ${session} ${i}`));
@@ -102,7 +105,10 @@ for (const taken of [16, 32, 48]) {
     const n = [...(await storeFolder(o.root)).files.keys()].filter((k) => /^s\d+$/.test(k)).length;
     for (const _ of [1, 2]) {
       const env = safari(o.env, 253, { taken, poisonMs: 100 });
-      const r = await startStorage({ backend: "browser", bundle: [] }, { opfs: env });
+      const r = await startStorage(
+        { backend: "browser", bundle: [] },
+        { opfs: env, store: SLOTS_ONLY },
+      );
       if (n <= 253 - taken) {
         // the places left are enough for every file: a normal start
         assert.equal(r.kind, "started");
@@ -124,6 +130,7 @@ for (const taken of [16, 32, 48]) {
       { backend: "browser", bundle: [] },
       {
         opfs: safari(o.env, 253, { poisonMs: 100 }),
+        store: SLOTS_ONLY,
       },
     );
     assert.equal(again.kind, "started", JSON.stringify(again));

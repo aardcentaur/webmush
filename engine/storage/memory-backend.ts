@@ -7,7 +7,7 @@
 // For tests it can also: hold a quota (a write past it throws QuotaExceededError, as the
 // browser does), log every change it makes, and rebuild its files as they
 // were after the first k logged changes (`replay`), which is what a killed
-// tab leaves.
+// tab leaves. Pack files (pack.ts) are kept beside the numbered files.
 
 import type { Backend, BackendFile } from "../api/storage.ts";
 import { HEADER, holdsNothing } from "./header.ts";
@@ -49,7 +49,9 @@ export type MemoryOp =
   | { readonly kind: "create"; readonly n: number }
   | { readonly kind: "delete"; readonly n: number }
   | { readonly kind: "write"; readonly n: number; readonly at: number; readonly data: Uint8Array }
-  | { readonly kind: "truncate"; readonly n: number; readonly size: number };
+  | { readonly kind: "truncate"; readonly n: number; readonly size: number }
+  | { readonly kind: "writePack"; readonly generation: number; readonly data: Uint8Array }
+  | { readonly kind: "removePack"; readonly generation: number };
 
 function stateError(message: string): Error {
   const e = new Error(message);
@@ -112,6 +114,8 @@ export class MemoryBackend implements Backend {
   readonly name = "memory";
   readonly persistent = false;
   readonly files: Map<number, MemFile>;
+  /** The pack files (pack.ts), by generation. */
+  readonly packs: Map<number, Uint8Array>;
   /** When an array, every change is appended to it. */
   log: MemoryOp[] | null = null;
   /** Total bytes the backend may hold; null for no limit. */
@@ -119,8 +123,9 @@ export class MemoryBackend implements Backend {
   flushes = 0;
   closed = false;
 
-  constructor(files: Map<number, MemFile> = new Map()) {
+  constructor(files: Map<number, MemFile> = new Map(), packs: Map<number, Uint8Array> = new Map()) {
     this.files = files;
+    this.packs = packs;
   }
 
   openAll(): Promise<Map<number, BackendFile>> {
@@ -164,6 +169,31 @@ export class MemoryBackend implements Backend {
   /** Memory holds no handles: nothing to let go of. */
   release(_n: number): void {}
 
+  listPacks(): Promise<number[]> {
+    return Promise.resolve([...this.packs.keys()].sort((a, b) => a - b));
+  }
+
+  readPack(generation: number): Promise<Uint8Array | null> {
+    return Promise.resolve(this.packs.get(generation)?.slice() ?? null);
+  }
+
+  writePack(generation: number, data: Uint8Array): Promise<void> {
+    if (this.closed) return Promise.reject(stateError("backend closed"));
+    try {
+      this.charge(data.length);
+    } catch (err) {
+      return Promise.reject(err);
+    }
+    this.record({ kind: "writePack", generation, data: data.slice() });
+    this.packs.set(generation, data.slice());
+    return Promise.resolve();
+  }
+
+  removePack(generation: number): Promise<void> {
+    if (this.packs.delete(generation)) this.record({ kind: "removePack", generation });
+    return Promise.resolve();
+  }
+
   close(): Promise<void> {
     this.closed = true;
     return Promise.resolve();
@@ -179,6 +209,7 @@ export class MemoryBackend implements Backend {
   bytes(): number {
     let n = 0;
     for (const f of this.files.values()) n += f.len;
+    for (const p of this.packs.values()) n += p.length;
     return n;
   }
 
@@ -197,6 +228,11 @@ export class MemoryBackend implements Backend {
   snapshot(): Map<number, MemFile> {
     return new Map([...this.files].map(([k, f]) => [k, f.copy()]));
   }
+
+  /** A copy of the pack files as they are now. */
+  packSnapshot(): Map<number, Uint8Array> {
+    return new Map([...this.packs].map(([k, p]) => [k, p.slice()]));
+  }
 }
 
 /**
@@ -210,9 +246,19 @@ export function replay(
   log: readonly MemoryOp[],
   k: number,
   torn = false,
+  basePacks: ReadonlyMap<number, Uint8Array> = new Map(),
 ): MemoryBackend {
   const files = new Map([...base].map(([n, f]) => [n, f.copy()]));
+  const packs = new Map([...basePacks].map(([n, p]) => [n, p.slice()]));
   const apply = (op: MemoryOp, half: boolean) => {
+    if (op.kind === "writePack") {
+      packs.set(op.generation, half ? op.data.slice(0, op.data.length >> 1) : op.data.slice());
+      return;
+    }
+    if (op.kind === "removePack") {
+      packs.delete(op.generation);
+      return;
+    }
     if (op.kind === "create") {
       if (!files.has(op.n)) files.set(op.n, new MemFile());
       return;
@@ -228,6 +274,8 @@ export function replay(
   };
   for (let i = 0; i < k && i < log.length; i++) apply(log[i]!, false);
   const next = log[k];
-  if (torn && next !== undefined && next.kind === "write") apply(next, true);
-  return new MemoryBackend(files);
+  if (torn && next !== undefined && (next.kind === "write" || next.kind === "writePack")) {
+    apply(next, true);
+  }
+  return new MemoryBackend(files, packs);
 }

@@ -214,6 +214,18 @@ export class NewerStore extends Error {
   }
 }
 
+/**
+ * The pack the store's pointer names (pack.ts) could not be read whole as it
+ * was written. The store is not opened for use, because files would be
+ * missing from it and a later pack would leave them out for good.
+ */
+export class PackUnreadable extends Error {
+  constructor(file: string, why: string) {
+    super(`${file}, which holds the player's small files, could not be read whole: ${why}`);
+    this.name = "PackUnreadable";
+  }
+}
+
 /** The player's sentence for a store a newer WebMUSH wrote. */
 export const NEWER_STORE_SENTENCE =
   "Your files here were saved by a newer version of WebMUSH, " +

@@ -4305,6 +4305,47 @@ test("a store the browser would not give a handle on every file: exportOnly in p
   }
 });
 
+test("a store whose pack cannot be read: exportOnly says the files are unreadable, and counts the files it can still read", async () => {
+  // twelve small files in the pack and one database in a slot, under a limit of 40
+  const o = fakeOrigin();
+  const open = () =>
+    startStorage(
+      { backend: "browser", bundle: [] },
+      { opfs: limitHandles(o.env, 40, SAFARI_MEASURED), store: { poolTarget: 8 } },
+    );
+  const made = await open();
+  assert.ok(made.kind === "started");
+  await made.storage.prepare(100); // the limit met
+  const small = Array.from({ length: 12 }, (_, i) => ({
+    path: `MUSHclient\\worlds\\plugins\\p${i}.xml`,
+    kind: "file" as const,
+    data: enc.encode(`<plugin ${i}/>`),
+  }));
+  const database = {
+    path: "MUSHclient\\worlds\\data.db",
+    kind: "file" as const,
+    data: enc.encode("SQLite format 3\0 and a page"),
+  };
+  const report = await made.storage.importEntries("C:\\", [...small, database]);
+  assert.ok(!("errno" in report) && report.files === 13);
+  await made.storage.shutdown();
+  const dir = o.root.dir("webmush-store");
+  const pack = [...dir.files].find(([name]) => /^p\d+$/.test(name))![1];
+  pack.data.buf[pack.data.len - 1]! ^= 1;
+  pack.settle();
+  const r = rig({ storage: open });
+  r.send(start());
+  for (let i = 0; i < 200 && last(r, "exportOnly") === undefined; i++) {
+    await new Promise((done) => setTimeout(done, 5));
+    await r.settle();
+  }
+  const eo = last(r, "exportOnly");
+  assert.ok(eo !== undefined, r.posted.map((m) => m.kind).join());
+  assert.equal(eo.unreadable, true);
+  assert.equal(eo.files, 1, "the database is still read");
+  assert.equal(last(r, "ready"), undefined);
+});
+
 test("the output font: told when the world opens, again when a script changes it, not otherwise", async () => {
   const r = await scripted();
   const fonts = () => effects(r, "outputFont");

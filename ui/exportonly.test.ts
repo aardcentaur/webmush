@@ -8,8 +8,10 @@ import type { ReplyMessage, RequestMessage } from "../protocol/requests.ts";
 import {
   copyName,
   DOWNLOAD_BUTTON,
+  downloadButton,
   EXPORT_ONLY_HEADING,
   ExportOnlyFlow,
+  exportOnlyHeading,
   exportOnlyMessage,
   stepText,
 } from "./exportonly.ts";
@@ -91,6 +93,20 @@ test("the one message: what happened, nothing lost, the counts the player knows,
   );
   assert.ok(m.includes(DOWNLOAD_BUTTON));
   assert.ok(!/start again|empty storage|delete all/i.test(m));
+});
+
+test("an error reading the files has a heading and a message of its own, which say what can still be downloaded", () => {
+  assert.equal(exportOnlyHeading(), EXPORT_ONLY_HEADING);
+  assert.equal(exportOnlyHeading(true), "WebMUSH could not read all of your files");
+  assert.equal(
+    exportOnlyMessage(12, 3, true),
+    "WebMUSH encountered an error reading your files, so it has not opened your world. You can " +
+      "download the files it can still read: databases, logs and large files.",
+  );
+  assert.equal(exportOnlyMessage(12, 3, false), exportOnlyMessage(12, 3));
+  // not everything can be downloaded then, and the button does not say so
+  assert.equal(downloadButton(true), "Download Files");
+  assert.equal(downloadButton(), DOWNLOAD_BUTTON);
 });
 
 test("a download where every file was read through a handle is called complete, with what a zip cannot hold", async () => {

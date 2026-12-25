@@ -301,10 +301,16 @@ export interface FailedMessage extends MessageBase<"failed"> {
  *
  * `files` and `folders`: how many files and folders of the player's own the
  * store holds (what the player would recognise, not the browser's files).
+ *
+ * `unreadable`: true where the store is open only to be copied out for
+ * another reason. WebMUSH met an error reading the player's files, so some
+ * of them cannot be read and are not counted. Closing tabs or reloading
+ * does not help then.
  */
 export interface ExportOnlyMessage extends MessageBase<"exportOnly"> {
   readonly files: number;
   readonly folders: number;
+  readonly unreadable?: boolean;
 }
 
 /** Page to engine: the page's state changed. The whole state, every time. */
@@ -411,6 +417,7 @@ export const exportOnlySchema = s.object({
   ...envelopeFields("exportOnly"),
   files: s.integer,
   folders: s.integer,
+  unreadable: s.optional(s.boolean),
 });
 export const pageStateSchema = s.object({
   ...envelopeFields("pageState"),

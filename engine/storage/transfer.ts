@@ -35,8 +35,8 @@
 // folder is offered.
 //
 // A browser that limits how many files can be open at once gives the store a
-// budget of files of the player's own (`StorageUsage.fileBudget`). A plan
-// whose new files and folders would take the store past it is refused whole:
+// budget (`StorageUsage.fileBudget`), which the store reckons for an import
+// (`refusalForImport`). A plan the store would refuse is refused whole:
 // every file is marked refused with a plain sentence that gives the budget,
 // the count now and what the import would add, and no folder is planned, so
 // that `runImport` writes nothing.
@@ -73,8 +73,7 @@ import type {
   Storage,
   StorageError,
 } from "../api/storage.ts";
-import { EACCES, EEXIST, EINVAL, EMFILE, ENOENT, isError, refuse as refusal } from "./errors.ts";
-import { budgetFor, importSentence } from "./handle-limit.ts";
+import { EACCES, EEXIST, EINVAL, ENOENT, isError, refuse as refusal } from "./errors.ts";
 import { fold, INSTALL_FOLDER, joinPath, parsePath } from "./winpath.ts";
 import { unzipEntries, zipEntries, zipRefusal } from "./zip.ts";
 
@@ -504,7 +503,7 @@ async function plan(
     });
     bySource.set(f.source, f);
   }
-  const over = await overBudget(storage, planned, folders);
+  const over = overBudget(storage, planned, folders, bySource);
   if (over !== null) {
     const refused = planned.map(
       (p): PlannedFile => (p.status === "refused" ? p : { ...p, status: "refused", error: over }),
@@ -516,39 +515,22 @@ async function plan(
 
 /**
  * The refusal for a plan whose new files and folders the store's budget
- * cannot take, or null. Counts each file with no file of the player's
- * there (a new one, or the client's own copied into the player's layer
- * when replaced) and each folder along the way with no player folder.
+ * cannot take, or null. It is what the store would say to the import with
+ * every file that is there replaced.
  */
-async function overBudget(
+function overBudget(
   storage: Storage,
   planned: readonly PlannedFile[],
   folders: readonly ByteString[],
-): Promise<StorageError | null> {
-  const usage = await storage.usage();
-  if (usage.fileBudget === null || usage.handleLimit === null) return null;
-  const seen = new Set<string>();
-  let adding = 0;
-  const folder = (full: ByteString) => {
-    const parts = full.replace(/\\$/, "").split("\\");
-    for (let i = 2; i <= parts.length; i++) {
-      const path = parts.slice(0, i).join("\\");
-      if (seen.has(fold(path))) continue;
-      seen.add(fold(path));
-      const st = storage.stat(path);
-      if (isError(st) || st.layer !== "player") adding++;
-    }
-  };
-  for (const f of folders) folder(f);
+  incoming: ReadonlyMap<ByteString, { readonly data: Uint8Array }>,
+): StorageError | null {
+  const strip = (full: ByteString) => full.slice("C:\\".length);
+  const entries: BundleEntry[] = folders.map((f) => ({ path: strip(f), kind: "folder" }));
   for (const p of planned) {
     if (p.status === "refused") continue;
-    folder(p.target.slice(0, p.target.lastIndexOf("\\")));
-    const st = storage.stat(p.target);
-    if (isError(st) || st.layer !== "player") adding++;
+    entries.push({ path: strip(p.target), kind: "file", data: incoming.get(p.source)!.data });
   }
-  const budget = budgetFor(usage.handleLimit);
-  if (usage.ownFiles + adding <= budget.files) return null;
-  return refusal(EMFILE, importSentence(budget, usage.ownFiles, adding));
+  return storage.refusalForImport("C:\\", entries, { replace: true });
 }
 
 /** Where each picked file would go, and what it would replace. Writes nothing. */

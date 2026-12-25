@@ -3,8 +3,8 @@
 
 // The page when the engine opened the player's files only to copy them out
 // (`exportOnly`): WebMUSH could not open all of its files in this browser
-// just now. One message, true in every case that leads here, and one
-// action: download everything. After a download the page says what the copy
+// just now, or it met an error reading them. One message for each of the
+// two, and one action: download everything. After a download the page says what the copy
 // holds, naming every file left out and every file read without a handle
 // (which may not hold the latest changes); it calls the copy complete only
 // where every file was read through a handle.
@@ -40,6 +40,14 @@ export type ExportOnlyStep =
 
 export const DOWNLOAD_BUTTON = "Download everything";
 
+/** The button where WebMUSH met an error reading the player's files, so not everything can be had. */
+export const UNREADABLE_DOWNLOAD_BUTTON = "Download Files";
+
+/** The button's label for either case. */
+export function downloadButton(unreadable = false): string {
+  return unreadable ? UNREADABLE_DOWNLOAD_BUTTON : DOWNLOAD_BUTTON;
+}
+
 const n = (x: number) => x.toLocaleString("en-GB");
 
 /** "1 file", "2 files". */
@@ -50,8 +58,26 @@ function count(x: number, one: string, many: string): string {
 /** The heading of the panel. */
 export const EXPORT_ONLY_HEADING = "WebMUSH could not open all of its files just now";
 
-/** The one message: what happened, that nothing was changed or lost, and what to do. */
-export function exportOnlyMessage(files: number, folders: number): string {
+/** The heading where WebMUSH met an error reading the player's files. */
+export const UNREADABLE_HEADING = "WebMUSH could not read all of your files";
+
+/** The heading for either case. */
+export function exportOnlyHeading(unreadable = false): string {
+  return unreadable ? UNREADABLE_HEADING : EXPORT_ONLY_HEADING;
+}
+
+/**
+ * The message: what happened, that nothing was changed or lost, and what to
+ * do. With `unreadable`, WebMUSH met an error reading the player's files,
+ * and the message says what can still be downloaded.
+ */
+export function exportOnlyMessage(files: number, folders: number, unreadable = false): string {
+  if (unreadable) {
+    return (
+      "WebMUSH encountered an error reading your files, so it has not opened your world. " +
+      "You can download the files it can still read: databases, logs and large files."
+    );
+  }
   return (
     "WebMUSH could not open all of its files in this browser just now, so it has not " +
     "opened your world. Nothing has been changed or lost: WebMUSH holds " +
@@ -144,6 +170,8 @@ export function stepText(step: ExportOnlyStep): string | null {
 export class ExportOnlyFlow {
   readonly files: number;
   readonly folders: number;
+  /** WebMUSH met an error reading the player's files. */
+  readonly unreadable: boolean;
   #step: ExportOnlyStep = { step: "start" };
   readonly #requests: RequestClient;
   readonly #download: (name: string, zip: Uint8Array) => void;
@@ -153,6 +181,7 @@ export class ExportOnlyFlow {
   constructor(options: {
     readonly files: number;
     readonly folders: number;
+    readonly unreadable?: boolean;
     readonly requests: RequestClient;
     readonly download: (name: string, zip: Uint8Array) => void;
     readonly changed: () => void;
@@ -160,6 +189,7 @@ export class ExportOnlyFlow {
   }) {
     this.files = options.files;
     this.folders = options.folders;
+    this.unreadable = options.unreadable === true;
     this.#requests = options.requests;
     this.#download = options.download;
     this.#changed = options.changed;

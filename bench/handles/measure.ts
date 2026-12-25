@@ -922,12 +922,18 @@ interface RunOptions {
   readonly now: () => number;
 }
 
+/**
+ * The budget is measured on stores that keep every file in a slot of its
+ * own. With a pack, small files take none of the budget's places.
+ */
+const SLOTS_ONLY = { packs: false } as const;
+
 /** The store's budget on `env`: the import, the plan, the budget filled, a store over the limit. */
 async function budgetRun(root: ScratchDirectory, o: RunOptions): Promise<BudgetRun> {
   const { say, now } = o;
   const folder = `${o.prefix}-store-${randomSuffix()}`;
   const openStore = async (opfs: Parameters<typeof openOpfsBackend>[1] = {}) =>
-    await Store.open(await openOpfsBackend(o.make(0), { folder, ...opfs }), []);
+    await Store.open(await openOpfsBackend(o.make(0), { folder, ...opfs }), [], SLOTS_ONLY);
   const tree = generatedTree(o.count);
   say(`${o.label}: packing ${o.count} files into a zip`);
   const zip = await zipEntries(tree);
@@ -1085,7 +1091,7 @@ async function budgetRun(root: ScratchDirectory, o: RunOptions): Promise<BudgetR
             onMark: (step, ms) => marks.push([step, ms]),
           }),
           [],
-          { onMark: (step, ms) => marks.push([step, ms]) },
+          { ...SLOTS_ONLY, onMark: (step, ms) => marks.push([step, ms]) },
         );
         (all ? together : grouped).push(tenth(now() - r0));
         await s3.shutdown();
@@ -1249,6 +1255,7 @@ async function overLimitRun(
         {
           opfs: env,
           opfsOptions: { folder },
+          store: SLOTS_ONLY,
         },
       );
       const counted = { refusals: env.refusals(), storeRefusals: env.in(folder) };
@@ -1344,6 +1351,7 @@ async function elsewhereRun(
         {
           opfs: env,
           opfsOptions: { folder },
+          store: SLOTS_ONLY,
         },
       );
       if (r.kind === "started" || r.kind === "exportOnly") await r.storage.shutdown();
@@ -1366,6 +1374,7 @@ async function elsewhereRun(
       {
         opfs: again,
         opfsOptions: { folder, onMark: (step, ms) => steps.push({ step, ms }) },
+        store: SLOTS_ONLY,
       },
     );
     let own: number | null = null;

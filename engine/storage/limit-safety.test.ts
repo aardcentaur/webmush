@@ -45,12 +45,13 @@ import { bytes, err, ok, read, str, write } from "./support.test.ts";
 
 const L = "C:\\MUSHclient\\";
 
+/** A store that keeps every file in a slot of its own, so that the budget is what limits it. */
 async function storeOn(
   env: OpfsEnvironment,
   options: StoreOptions = {},
   bundle: Parameters<typeof Store.open>[1] = [],
 ): Promise<Store> {
-  return await Store.open(await openOpfsBackend(env), bundle, options);
+  return await Store.open(await openOpfsBackend(env), bundle, { packs: false, ...options });
 }
 
 /** Lets the store's work between script runs happen. */

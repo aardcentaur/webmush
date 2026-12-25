@@ -93,7 +93,7 @@ export interface FileStat {
   /** Milliseconds since 1970. */
   readonly createdMs: number;
   readonly modifiedMs: number;
-  /** "bundle" while the file is the read-only bundle's; "player" once written. */
+  /** "bundle" while the file is the read-only bundle's; "player" once written, and for a file of the player's own. */
   readonly layer: "bundle" | "player";
   /**
    * How it stands against the client's files. A file served from the
@@ -161,12 +161,15 @@ export interface StorageUsage {
   readonly backend: string;
   /** False on the memory backend: nothing survives the tab. */
   readonly persistent: boolean;
-  /** Files and folders of the player layer (bundle files not counted). */
+  /**
+   * Files and folders of the player's, those kept together in the pack
+   * included (bundle files not counted).
+   */
   readonly files: number;
   readonly folders: number;
-  /** Bytes of file data in the player layer. */
+  /** Bytes of file data of the player's. */
   readonly dataBytes: number;
-  /** Bytes the backend holds, headers and spare files included. */
+  /** Bytes the backend holds: headers, spare files and the pack included. */
   readonly storedBytes: number;
   /** Backend files in use and spare. */
   readonly slots: number;
@@ -178,9 +181,10 @@ export interface StorageUsage {
   readonly browserUsage: number | null;
   readonly browserQuota: number | null;
   /**
-   * Entries of the player's layer, each one of the browser's files: files,
-   * folders and the marks that hide a deleted bundle file. What
-   * `fileBudget` counts ("37 of about 221 files").
+   * Entries of the player's layer that take one of the browser's files
+   * each: files, folders, the marks that hide a deleted file, and the
+   * pointer to the pack. What `fileBudget` counts. Files and folders kept
+   * together in the pack are not among them.
    */
   readonly ownFiles: number;
   /**
@@ -397,6 +401,17 @@ export interface Storage {
    * with a plain sentence), or null. Says nothing of the spare pool.
    */
   refusalForNewFiles(count: number): StorageError | null;
+  /**
+   * The refusal `importEntries` would give an import of `entries` into
+   * `folder` for that budget, or null. Nothing is written. Entries the
+   * store keeps together in its pack take no place of the budget, and
+   * places a repack would free count as free.
+   */
+  refusalForImport(
+    folder: ByteString,
+    entries: readonly BundleEntry[],
+    options?: { readonly replace?: boolean },
+  ): StorageError | null;
 
   // ---- asynchronous operations for the page: usage, export and import ----
 
@@ -512,6 +527,12 @@ export interface ExportOnlyStorage {
   readonly opened: number;
   /** How many backend files the store has (files, folders, marks and spares). */
   readonly backendFiles: number;
+  /**
+   * Why the file that keeps the player's small files together could not be
+   * read as it was written, where that is so. Those files are then not
+   * listed and not exported. Null or absent otherwise.
+   */
+  readonly packProblem?: string | null;
   /** The player's files, sorted by path (streams included, as `file:stream`). */
   list(): Promise<readonly ExportOnlyFile[]>;
   /** How many folders of the player's own the store holds. */
@@ -621,6 +642,21 @@ export interface Backend {
   delete(n: number): Promise<void>;
   /** Lets go of held file `n` without changing it (a file found in use where a new one was asked for). */
   release?(n: number): void;
+  /**
+   * The pack files present (engine/storage/pack.ts), by generation. A
+   * backend without this and the three below keeps no packs.
+   */
+  listPacks?(): Promise<number[]>;
+  /**
+   * Pack file `generation` whole, or null when there is none. It is read
+   * without holding a file open where the backend can, and with
+   * `throughHandle` through a handle opened for the read alone.
+   */
+  readPack?(generation: number, throughHandle?: boolean): Promise<Uint8Array | null>;
+  /** Writes pack file `generation` whole, as a new file, on the backend's disk when it returns. */
+  writePack?(generation: number, data: Uint8Array): Promise<void>;
+  /** Removes pack file `generation`. No error when there is none. */
+  removePack?(generation: number): Promise<void>;
   /** Closes every file and releases what the backend holds (the one-tab lock). */
   close(): Promise<void>;
   /** The browser's usage and quota for the site, when it gives them. */
@@ -663,6 +699,8 @@ export interface BackendReader {
   readonly opened: number;
   /** Reads files `ns`; a file that could not be read at all is `refused`. */
   read(ns: readonly number[], part: "header" | "whole"): Promise<Map<number, BackendRead>>;
+  /** Pack file `generation` whole, read without a handle, or null when it cannot be read. */
+  readPack?(generation: number): Promise<Uint8Array | null>;
   /** Releases the one-tab lock. Writes nothing. */
   close(): Promise<void>;
 }

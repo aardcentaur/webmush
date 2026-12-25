@@ -33,6 +33,14 @@
 //                browser refuses its private file system (a private
 //                window); `ready` lists "no-storage" in `forced` as well as
 //                in `degraded`.
+//   &limithandles=N
+//                (with ?skeleton) lets the store hold at most N files open
+//                at once and refuses the next as Safari does, whatever the
+//                browser. The store then keeps the player's small files
+//                together in a pack, as it does where the browser has such
+//                a limit. N is a whole number of at least 16. The store
+//                remembers the limit it met for this browser, so later
+//                loads without the hook go on keeping a pack.
 
 import type { EngineToPage } from "../protocol/messages.ts";
 import { transferables } from "../protocol/transfer.ts";
@@ -40,6 +48,8 @@ import { type GlyphScope, glyphSourceFor } from "./miniwin/fonts-runtime.ts";
 import { SETTINGS_TIMEOUT_MS } from "../protocol/client-settings.ts";
 import { createWireConnector } from "./net/wire.ts";
 import { setBuildFacts } from "./script/functions/info-engine.ts";
+import { limitHandles, MIN_LIMIT, SAFARI_MEASURED } from "./storage/handle-limit.ts";
+import { browserEnvironment } from "./storage/opfs-backend.ts";
 import { startStorage } from "./storage/start.ts";
 import { loadVmHost } from "./vm-host/host.ts";
 import { loadKillableVmHost, loadTestBuildVmHost } from "./vm-host/test-build.ts";
@@ -87,6 +97,8 @@ const forcedUserAgent =
     ? "WebMUSH test page: limits column forced to other"
     : null;
 const noStorage = testHooks && here.searchParams.has("nostorage");
+const askedLimit = testHooks ? Number(here.searchParams.get("limithandles") ?? "") : 0;
+const imposedLimit = Number.isInteger(askedLimit) && askedLimit >= MIN_LIMIT ? askedLimit : null;
 
 void fetch(new URL("../build.json", here), { cache: "no-cache" })
   .then((r) => (r.ok ? r.text() : null))
@@ -118,7 +130,11 @@ const engine = new EngineWorker({
       clearTimeout(timer);
     }
   },
-  startStorage: (options) => startStorage(options),
+  startStorage: (options) => {
+    const env = imposedLimit === null ? null : browserEnvironment();
+    if (imposedLimit === null || env === null) return startStorage(options);
+    return startStorage(options, { opfs: limitHandles(env, imposedLimit, SAFARI_MEASURED) });
+  },
   loadHost: (given) => {
     const options = forcedUserAgent === null ? given : { ...given, userAgent: forcedUserAgent };
     if (killable) return loadKillableVmHost(options);

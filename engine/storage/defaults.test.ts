@@ -424,7 +424,7 @@ test("a kept file the budget refuses is skipped, said once, and copied at a late
   const o = fakeOrigin();
   // a store filled to its budget at a limit of 40, the kept file not yet in the bundle
   const env = limitHandles(o.env, 40);
-  const s1 = await Store.open(await openOpfsBackend(env), [], { poolTarget: 8 });
+  const s1 = await Store.open(await openOpfsBackend(env), [], { poolTarget: 8, packs: false });
   err(await s1.prepare(100));
   let made = 0;
   for (;;) {
@@ -440,6 +440,7 @@ test("a kept file the budget refuses is skipped, said once, and copied at a late
   const lines: string[] = [];
   const s2 = await Store.open(await openOpfsBackend(limitHandles(o.env, 40)), [KEEP], {
     poolTarget: 8,
+    packs: false,
     onLimit: (l) => lines.push(l),
   });
   assert.equal(ok(s2.stat(L + "docs\\Kept.txt")).layer, "bundle", "not copied");
@@ -450,6 +451,7 @@ test("a kept file the budget refuses is skipped, said once, and copied at a late
   await s2.shutdown();
   const s3 = await Store.open(await openOpfsBackend(limitHandles(o.env, 40)), [KEEP], {
     poolTarget: 8,
+    packs: false,
   });
   const st = ok(s3.stat(L + "docs\\Kept.txt"));
   assert.deepEqual([st.layer, st.origin], ["player", "default"]);
@@ -609,7 +611,10 @@ test("a limited browser's budget: a default file deleted at the budget; a restor
     { path: "docs\\g\\other.txt", kind: "file", data: bytes("other") },
   ];
   const env = limitHandles(o.env, 40);
-  const store = await Store.open(await openOpfsBackend(env), given, { poolTarget: 8 });
+  const store = await Store.open(await openOpfsBackend(env), given, {
+    poolTarget: 8,
+    packs: false,
+  });
   err(await store.prepare(100));
   // remove the folder first (two marks), then fill to the budget
   ok(store.remove(L + "docs\\g\\given.txt"));
@@ -636,7 +641,10 @@ test("a limited browser's budget: a default file deleted at the budget; a restor
 test("a limited browser's budget: deleting a default file at the budget leaves its mark", async () => {
   const o = fakeOrigin();
   const env = limitHandles(o.env, 40);
-  const store = await Store.open(await openOpfsBackend(env), bundle("v1"), { poolTarget: 8 });
+  const store = await Store.open(await openOpfsBackend(env), bundle("v1"), {
+    poolTarget: 8,
+    packs: false,
+  });
   err(await store.prepare(100));
   for (let i = 0; ; i++) {
     const r = store.writeFile(`${L}logs\\f${i}.txt`, bytes("x"));
@@ -650,6 +658,7 @@ test("a limited browser's budget: deleting a default file at the budget leaves i
   await store.shutdown();
   const again = await Store.open(await openOpfsBackend(limitHandles(o.env, 40)), bundle("v1"), {
     poolTarget: 8,
+    packs: false,
   });
   assert.equal(err(again.stat(L + "lua\\b.lua")).errno, ENOENT, "deleted stays deleted");
   assert.ok(entry(again, "lua\\b.lua") !== undefined, "the sweep notes it");

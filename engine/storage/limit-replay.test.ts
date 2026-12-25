@@ -55,7 +55,8 @@ import { bytes, err, ok, snapshot, write } from "./support.test.ts";
 
 const L = "C:\\MUSHclient\\";
 const LIMIT = 40;
-const OPTIONS = { poolTarget: 8 };
+// Every file keeps a slot of its own, so that the session runs at the budget.
+const OPTIONS = { poolTarget: 8, packs: false };
 /** A closed handle's place comes back this late in the recorded session. */
 const RELEASE_MS = 5;
 /** Places another page holds in the recorded session. */
