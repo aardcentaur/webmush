@@ -60,7 +60,7 @@ test("Simple_Opacity's macro bug: mode 42 at opacity 0.5 (hand-checked)", () => 
   assert.equal((got >>> 8) & 0xff, 10);
 });
 
-test("colour burn wraps instead of clamping (blending.h line 33)", () => {
+test("colour burn wraps instead of clamping (Blend_ColorBurn, blending.h)", () => {
   const rng = counted();
   // A = 1, B = 0: 255 - (255 << 8) / 1 is negative as a signed value; as an
   // unsigned long it wraps, and the uint8 cast keeps the low byte

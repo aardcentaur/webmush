@@ -20,7 +20,7 @@
       "name": "Stock MUSHclient install",
       "work": "MUSHclient",
       "copyright": "Copyright 1995 onwards Nick Gammon",
-      "input": "mushclient",
+      "input": "mushclient-fiendish",
       "installer": "install/mushclient.nsi",
       "exclude": [
         "docs\\",

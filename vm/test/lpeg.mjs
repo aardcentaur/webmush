@@ -154,7 +154,7 @@ export async function run(ctx) {
 
   // ---- patch 13 (and 11, 12): ordinary grammars unchanged
   {
-    const re = readFileSync(new URL('external/mushclient/lua/re.lua', ROOT), 'latin1');
+    const re = readFileSync(new URL('external/mushclient-fiendish/lua/re.lua', ROOT), 'latin1');
     const ord = readFileSync(here('ordinary.lua'), 'latin1');
     const want = readFileSync(here('ordinary.expected.txt'), 'latin1');
     const inst = await Instance.create();

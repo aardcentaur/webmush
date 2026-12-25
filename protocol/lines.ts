@@ -10,7 +10,7 @@ import * as s from "./schema.ts";
 
 /**
  * MUSHclient's style bits, with MUSHclient's values, from
- * `OtherTypes.h` lines 243 to 268 of MUSHclient 5.07. Scripts receive and
+ * `OtherTypes.h` of MUSHclient 5.07. Scripts receive and
  * test these numbers, so a run's `flags` is the whole 16-bit `iFlags` value,
  * colour-type bits included as MUSHclient holds them (ANSI, custom or RGB).
  * A run's `fore` and `back` are always resolved to RGB and are the colours as
@@ -57,7 +57,7 @@ export const STYLE = {
 
 /**
  * What a link does when clicked, from its action type (MUSHclient's `ACTION_SEND`, `ACTION_HYPERLINK`, `ACTION_PROMPT`, and its
- * click handling in `mushview.cpp` lines 5630 to 5667):
+ * click handling in `mushview.cpp`):
  *
  * - `send`: the action is sent to the MUD as MUSHclient sends a hyperlink's
  *   action (the page sends a `command` with `origin: "link"`);

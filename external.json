@@ -1,11 +1,6 @@
 {
   "sources": [
     {
-      "name": "mushclient",
-      "git": "https://github.com/nickgammon/mushclient.git",
-      "commit": "0f3064d2ca58e24b38399a8a1ecd3e3253e1a4d9"
-    },
-    {
       "name": "mushclient-fiendish",
       "git": "https://github.com/fiendish/mushclient.git",
       "commit": "50882fa666ba6f8964d262b74ae4eeb01631e01e"

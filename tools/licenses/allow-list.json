@@ -12,8 +12,8 @@
       "name": "MUSHclient",
       "version": "5.07",
       "license": "LicenseRef-MUSHclient",
-      "approved": "MUSHclient's license note, external/mushclient/licences/MUSHclient licence.txt, reproduced in THIRD_PARTY_NOTICES.txt.",
-      "use": "behavioural specification; code may be ported with its notice kept. Source in external/mushclient, outside version control."
+      "approved": "MUSHclient's license note, external/mushclient-fiendish/licences/MUSHclient licence.txt, reproduced in THIRD_PARTY_NOTICES.txt.",
+      "use": "behavioural specification; code may be ported with its notice kept. Source in external/mushclient-fiendish, outside version control."
     },
     {
       "name": "Lua",

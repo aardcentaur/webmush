@@ -42,7 +42,7 @@
  * GetNestedFunction (lookup of a dotted name) is ported from MUSHclient 5.07,
  * Utilities.cpp (GetNestedFunction, StringToVector, GetWord, trim), which is
  * Copyright (C) 2010 Nick Gammon; see
- * external/mushclient/licences.
+ * external/mushclient-fiendish/licences.
  */
 #include <stdint.h>
 #include <stdlib.h>

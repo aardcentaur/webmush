@@ -224,10 +224,10 @@ test("state file: MUSHclient's layout, and the plugin reads its variables back f
 });
 
 test("the items of every stock MUSHclient plugin survive a world save and load", () => {
-  const dir = path.join(ROOT, "external/mushclient/plugins");
+  const dir = path.join(ROOT, "external/mushclient-fiendish/plugins");
   const names = ["chat.xml", "Text_To_Speech.xml", "random_socials.xml", "msp.xml", "scan.xml"];
   if (findCaseless(dir, "chat.xml") === null) {
-    console.log("SKIP: external/mushclient is not on this machine");
+    console.log("SKIP: external/mushclient-fiendish is not on this machine");
     return;
   }
   for (const name of names) {

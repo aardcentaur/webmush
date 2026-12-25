@@ -186,7 +186,7 @@ test("each kind's request and answer schemas accept a real request and answer", 
     assert.deepEqual(s.check(entry.request, request), [], kind);
     assert.deepEqual(s.check(entry.answer, answer), [], kind);
     assert.ok(isAnswerValue(answer), kind);
-    assert.match(entry.source, /\.cpp:\d+|browser-only|\.lua \(/, kind);
+    assert.match(entry.source, /\.cpp \(|browser-only|\.lua \(/, kind);
   }
 });
 

@@ -6,8 +6,8 @@
 // the world functions BlendPixel and FilterPixel. The blend modes themselves
 // are MUSHclient's C++ in the module (vm/src/blend.cpp).
 //
-// Ported from MUSHclient (external/mushclient; its notice is in
-// external/mushclient/licences):
+// Ported from MUSHclient (external/mushclient-fiendish; its notice is in
+// external/mushclient-fiendish/licences):
 //   blending.h                                  the opacity check of Fiendish's
 //                                               MUSHclient
 //   miniwindow.cpp                              BlendImage's dissolve, Filter,
@@ -60,7 +60,7 @@ export function normalizeOpacity(opacity: number): number | null {
   if (opacity < 0.0 || opacity > 1.0) return null;
   return opacity >= 0.0 ? opacity : 1.0;
 }
-/** Simple_Opacity (blending.h line 45). */
+/** Simple_Opacity (blending.h). */
 export const simpleOpacity = (b: number, x: number, o: number): number =>
   u8(o * x + (1 - o) * b + 0.5);
 
@@ -94,11 +94,11 @@ export function blendBuffers(
 }
 
 // ---------------------------------------------------------------------------
-// Filter (miniwindow.cpp lines 2748..3290)
+// Filter (miniwindow.cpp)
 // ---------------------------------------------------------------------------
 
 /**
- * GeneralFilter (miniwindow.cpp line 2748): a 5-tap filter run horizontally
+ * GeneralFilter (miniwindow.cpp): a 5-tap filter run horizontally
  * (Options != 2), then vertically (Options != 1), in place.
  *
  * MUSHclient bugs, reproduced here:
@@ -342,7 +342,7 @@ const getG = (c: number): number => (c >>> 8) & 0xff;
 const getB = (c: number): number => (c >>> 16) & 0xff;
 const rgb = (r: number, g: number, b: number): number => u8(r) | (u8(g) << 8) | (u8(b) << 16);
 
-/** BlendPixel (methods_miniwindows.cpp line 1077): -2 for a bad opacity, -1
+/** BlendPixel (methods_miniwindows.cpp): -2 for a bad opacity, -1
  * for an unknown mode, otherwise the blended COLORREF. */
 export function blendPixel(
   blend: number,
@@ -371,7 +371,7 @@ export function blendPixel(
   return rgb(b[2]!, b[1]!, b[0]!);
 }
 
-/** FilterPixel (methods_miniwindows.cpp line 805): -1 for an unknown
+/** FilterPixel (methods_miniwindows.cpp): -1 for an unknown
  * operation, otherwise the filtered COLORREF. */
 export function filterPixel(
   pixel: number,
@@ -446,7 +446,7 @@ export function filterPixel(
       r = g = b = ltrunc((r + g + b) / 3);
       break;
     case 20:
-      // methods_miniwindows.cpp line 988: unlike the window filter, the
+      // FilterPixel (methods_miniwindows.cpp): unlike the window filter, the
       // perceptual sum is divided by 3 again
       r = g = b = ltrunc((b * 0.11 + g * 0.59 + r * 0.3) / 3);
       break;

@@ -95,7 +95,7 @@ const rect = (left: number, top: number, right: number, bottom: number): WindowR
 });
 
 /**
- * Calculate_MiniWindow_Rectangles (mushview.cpp line 7310) for one group:
+ * Calculate_MiniWindow_Rectangles (mushview.cpp) for one group:
  * the rectangle given to each window it places, and the windows hidden
  * because their wall had no room.
  */
@@ -276,7 +276,7 @@ export function layoutWindows(
       if (raw) rects.set(w.name, raw);
       drawnHidden.set(w.name, hidden.has(w.name));
       if (!w.show || hidden.has(w.name)) continue;
-      // Blit_Bitmap (mushview.cpp line 684)
+      // Blit_Bitmap (mushview.cpp)
       if (w.width <= 0 || w.height <= 0) continue; // not drawn; the rectangle stays
       if (w.position === 13) {
         rects.set(w.name, rect(0, 0, size.width, size.height));
@@ -304,7 +304,7 @@ export function layoutWindows(
 }
 
 /** What TextRectangle set (CMUSHclientDoc::TextRectangle,
- * scripting/methods/methods_output.cpp line 657), as given. */
+ * scripting/methods/methods_output.cpp), as given. */
 export interface TextRectangleSettings {
   readonly left: number;
   readonly top: number;
@@ -331,7 +331,7 @@ export const NO_TEXT_RECTANGLE: TextRectangleSettings = {
 };
 
 /**
- * CMUSHView::GetTextRectangle (mushview.cpp line 7575): all zero means the
+ * CMUSHView::GetTextRectangle (mushview.cpp): all zero means the
  * whole output area; otherwise a right or bottom of zero or less counts
  * from that edge, and is then kept at least 20 pixels past the left or top.
  */

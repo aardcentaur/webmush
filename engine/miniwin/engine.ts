@@ -6,7 +6,7 @@
 // hotspots, and one method per Window* function. Types: engine/api/miniwin.ts.
 //
 // Structure, validation order, return codes and argument defaults follow
-// MUSHclient (external/mushclient): miniwindow.cpp,
+// MUSHclient (external/mushclient-fiendish): miniwindow.cpp,
 // scripting/methods/methods_miniwindows.cpp and scripting/lua_methods.cpp.
 // It draws by itself (gdi.ts, edge.ts, pixelops.ts) and sends nothing
 // anywhere: listeners hear "changed".
@@ -245,7 +245,7 @@ function makePen(colour: number, style: number, width: number): Pen {
   };
 }
 
-/** ValidateBrushStyle (miniwindow.cpp line 401). Null for an unknown style. */
+/** ValidateBrushStyle (miniwindow.cpp). Null for an unknown style. */
 function makeBrush(style: number, penColour: number, brushColour: number): Brush | null {
   if (style === 0) return { kind: "solid", colour: colorref(brushColour) };
   if (style === 1) return { kind: "null" };
@@ -744,7 +744,7 @@ export class Miniwindows implements MiniwinEngine {
       case 4:
         g.draw3dRect(Left, Top, R, B, colorref(c1), colorref(c2));
         break;
-      case 5: // DrawEdge: miniwindow.cpp lines 300..321 validate the edge and flags
+      case 5: // DrawEdge: RectOp (miniwindow.cpp) validates the edge and flags
         if (c1 !== 5 && c1 !== 6 && c1 !== 9 && c1 !== 10) return E.eBadParameter;
         if ((c2 & 0xff) > 0x1f) return E.eBadParameter;
         drawEdge(w.surface, Left, Top, R, B, c1, c2);
@@ -1020,7 +1020,7 @@ export class Miniwindows implements MiniwinEngine {
     if (!w) return E.eNoSuchWindow;
     w.fonts.delete(fontId);
     const face = textOf(fontName);
-    // no font name and size zero: delete the font (miniwindow.cpp line 636)
+    // no font name and size zero: delete the font (CMiniWindow::Font, miniwindow.cpp)
     if (face.length === 0 && size === 0) return E.eOK;
     const font = this.#makeFont(
       face,
@@ -1490,7 +1490,8 @@ export class Miniwindows implements MiniwinEngine {
     if (F(mxx) * F(myy) - F(myx) * F(mxy) === 0) return E.eBadParameter;
     const Mode = H(mode);
     if (Mode !== 1 && Mode !== 3) return E.eBadParameter;
-    // XFORM: eM11 = Mxx, eM21 = Mxy, eM12 = Myx, eM22 = Myy (miniwindow.cpp line 4232)
+    // XFORM: eM11 = Mxx, eM21 = Mxy, eM12 = Myx, eM22 = Myy
+    // (CMiniWindow::TransformImage, miniwindow.cpp)
     w.gdi.transformBlt(bm, [F(mxx), F(myx), F(mxy), F(myy), F(left), F(top)], Mode === 3);
     this.#changed(name, "pixels");
     return E.eOK;
@@ -1641,7 +1642,7 @@ export class Miniwindows implements MiniwinEngine {
       }
     } else if (Mode === 1) {
       // the colour to treat as transparent: GetPixel(A_DC, 0, 0), the
-      // top-left pixel of the part copied (miniwindow.cpp line 3482)
+      // top-left pixel of the part copied (MergeImageAlpha, miniwindow.cpp)
       const rowTop = (height - 1) * per;
       const opaque = pA[rowTop + 2]! | (pA[rowTop + 1]! << 8) | (pA[rowTop]! << 16);
       for (let row = 0; row < height; row++) {
@@ -2023,7 +2024,7 @@ export class Miniwindows implements MiniwinEngine {
     return E.eOK;
   }
 
-  /** CMiniWindow::ScrollwheelHandler (miniwindow.cpp line 4084). */
+  /** CMiniWindow::ScrollwheelHandler (miniwindow.cpp). */
   WindowScrollwheelHandler(name: string, hotspotId: string, moveCallback = ""): number {
     const w = this.#win(name);
     if (!w) return E.eNoSuchWindow;
@@ -2038,7 +2039,7 @@ export class Miniwindows implements MiniwinEngine {
   // ------------------------------------------------------------ for the view
 
   /** The windows in drawing order, back to front (CMUSHclientDoc::SortWindows
-   * and lessWindow, doc.cpp line 8162): by z-order, lower first; equal
+   * and lessWindow, doc.cpp): by z-order, lower first; equal
    * z-orders by name, in byte order as std::string compares. */
   zOrder(): string[] {
     return [...this.#windows.values()]

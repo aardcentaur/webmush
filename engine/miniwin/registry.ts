@@ -214,7 +214,7 @@ export function createMiniwinRegistry(session: MiniwinSession): WorldRegistry {
       : E.eBadParameter,
   );
 
-  // WindowAddHotspot (methods_miniwindows.cpp line 532). A call nested in
+  // WindowAddHotspot (methods_miniwindows.cpp). A call nested in
   // another on the same window returns eItemInUse. After it, a hotspot under
   // the mouse is moused over at once. The mark belongs to the window object,
   // so a window deleted and created again under the same name starts without it.
@@ -255,7 +255,7 @@ export function createMiniwinRegistry(session: MiniwinSession): WorldRegistry {
     return status;
   });
 
-  // WindowMenu (CMiniWindow::Menu, miniwindow.cpp line 3587): an empty
+  // WindowMenu (CMiniWindow::Menu, miniwindow.cpp): an empty
   // string for no window, a hidden one, a point outside it, no items, a
   // cancelled menu
   done("WindowMenu", (c, a) => {
@@ -297,7 +297,7 @@ export function createMiniwinRegistry(session: MiniwinSession): WorldRegistry {
     return menuResult(menu, answer.value);
   });
 
-  // BlendPixel, FilterPixel (methods_miniwindows.cpp lines 1077, 805), with
+  // BlendPixel, FilterPixel (methods_miniwindows.cpp), with
   // the engine's random generator (MUSHclient's one Mersenne Twister)
   done("BlendPixel", (c, a) =>
     blendPixel(
@@ -313,7 +313,7 @@ export function createMiniwinRegistry(session: MiniwinSession): WorldRegistry {
     filterPixel(long(num(a[0])), short(num(a[1])), num(a[2]), engine.random),
   );
 
-  // TextRectangle (methods_output.cpp line 657): the outside fill's brush is
+  // TextRectangle (methods_output.cpp): the outside fill's brush is
   // checked; the rest is kept as given and resolved against the output area
   // when sent; then the wrap column is worked out again (the session's hook)
   done("TextRectangle", (_c, a) => {
@@ -334,7 +334,7 @@ export function createMiniwinRegistry(session: MiniwinSession): WorldRegistry {
     return E.eOK;
   });
 
-  // utils.getfontfamilies (lua_utils.cpp line 1565): a table whose keys are
+  // utils.getfontfamilies (lua_utils.cpp): a table whose keys are
   // the font families and whose values are true. Windows enumerates its
   // installed families; here they are the families the engine can measure
   // and draw: every font file it was given (shipped, or added with AddFont),
@@ -348,7 +348,7 @@ export function createMiniwinRegistry(session: MiniwinSession): WorldRegistry {
     }),
   };
 
-  // utils.glyph_available (lua_utils.cpp line 1942): the glyph index of a
+  // utils.glyph_available (lua_utils.cpp): the glyph index of a
   // UTF-16 code unit in the font a 5-point request for the face gets, or 0
   // for none. The second argument is checked after the first, as
   // luaL_checknumber reads it. A number that does not truncate to a code unit
@@ -375,7 +375,7 @@ export function createMiniwinRegistry(session: MiniwinSession): WorldRegistry {
     },
   };
 
-  // Repaint (methods_output.cpp line 639): paints now, in the middle of the
+  // Repaint (methods_output.cpp): paints now, in the middle of the
   // script
   done("Repaint", () => {
     session.surfaces.repaint();
@@ -383,7 +383,7 @@ export function createMiniwinRegistry(session: MiniwinSession): WorldRegistry {
   });
 
   // BufferedRepaint and SetBufferedRepaintPaused, which only Fiendish's
-  // MUSHclient has (methods_output.cpp lines 554 and 561)
+  // MUSHclient has (methods_output.cpp)
   done("BufferedRepaint", (c, a) => {
     const minInterval = num(a[0]);
     if (!Number.isFinite(minInterval) || minInterval < 0) {

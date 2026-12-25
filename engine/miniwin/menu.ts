@@ -3,7 +3,7 @@
 // Portions ported from MUSHclient, Copyright Nick Gammon.
 
 // WindowMenu's item string, read as CMiniWindow::Menu reads it
-// (miniwindow.cpp line 3587), and the answer turned back into what
+// (miniwindow.cpp), and the answer turned back into what
 // MUSHclient returns.
 //
 //   [!][~HV]item|item|...
@@ -13,7 +13,7 @@
 //   horizontal alignment l, c or r, then vertical t, c or b; any other
 //   letter leaves that alignment alone;
 // - the rest is split at `|` with spaces, tabs and line ends trimmed from the
-//   whole and from each item (StringToVector, Utilities.cpp line 1166);
+//   whole and from each item (StringToVector, Utilities.cpp);
 // - an item that is `-` or empty is a separator; `>label` opens a sub-menu
 //   and `<` closes one (ignored at the top level); otherwise leading `+`
 //   ticks the item and `^` greys it out, in any order and number;

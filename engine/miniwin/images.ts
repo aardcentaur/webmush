@@ -67,7 +67,7 @@ export function deviceBitmap(width: number, height: number, px: Uint32Array): Bi
 
 /**
  * WindowCreateImage's 8x8 one-bit image. MUSHclient builds
- * `WORD wBits[8] = { Row8, ..., Row1 }` (miniwindow.cpp line 1974) and
+ * `WORD wBits[8] = { Row8, ..., Row1 }` (CreateImage, miniwindow.cpp) and
  * CreateBitmap reads rows top-down, so Row8 is the TOP row, whatever
  * MUSHclient's comment says. Each row's low byte is used, most significant
  * bit on the left.

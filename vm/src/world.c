@@ -23,8 +23,8 @@
  * my_typerror, my_tag_error, my_checklstring, my_optlstring, my_checknumber,
  * my_optnumber, optboolean, concatArgs, RegisterLuaRoutines' world table and
  * _G metatable), which is Copyright (C) Nick Gammon; see
- * external/mushclient/licences. The luaL_ forms follow Lua
- * 5.1.4's lauxlib.c (MIT, Copyright (C) 1994-2008 Lua.org, PUC-Rio).
+ * external/mushclient-fiendish/licences. The luaL_ forms follow Lua 5.1.4's
+ * lauxlib.c (MIT, Copyright (C) 1994-2008 Lua.org, PUC-Rio).
  *
  * Table 2, host, is private: its functions are registered in no global and in
  * no table a script can reach. vm_world_push_private makes a new table of

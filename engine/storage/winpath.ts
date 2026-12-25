@@ -38,8 +38,9 @@ export const INSTALL_SEGMENTS: readonly ByteString[] = ["MUSHclient"];
 
 /**
  * MUSHclient's folders, as its installer creates them
- * (external/mushclient/install/mushclient.nsi), relative to the install
- * folder. They exist in every store, empty unless the bundle fills them.
+ * (external/mushclient-fiendish/install/mushclient.nsi), relative to the
+ * install folder. They exist in every store, empty unless the bundle
+ * fills them.
  */
 export const INSTALL_LAYOUT: readonly ByteString[] = [
   "worlds",

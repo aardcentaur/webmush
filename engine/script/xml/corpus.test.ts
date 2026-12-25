@@ -1,8 +1,8 @@
 // Copyright (c) 2026 aardcentaur
 // SPDX-License-Identifier: MIT
 
-// Every plugin file MUSHclient ships (external/mushclient/plugins, read at
-// run time; skipped without it) loads, except the four its own source
+// Every plugin file MUSHclient ships (external/mushclient-fiendish/plugins,
+// read at run time; skipped without it) loads, except the four its own source
 // rejects, each rejected for the same reason at the same line.
 
 import assert from "node:assert/strict";
@@ -27,9 +27,9 @@ const REJECTED: Record<string, [string, number]> = {
 };
 
 test("MUSHclient's own plugins load, or are rejected as MUSHclient rejects them", async () => {
-  const dir = path.join(ROOT, "external/mushclient/plugins");
+  const dir = path.join(ROOT, "external/mushclient-fiendish/plugins");
   if (!fs.existsSync(dir)) {
-    console.log("SKIP: external/mushclient is not on this machine");
+    console.log("SKIP: external/mushclient-fiendish is not on this machine");
     return;
   }
   const scriptHost = await luaScriptHost();

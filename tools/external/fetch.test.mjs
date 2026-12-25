@@ -415,7 +415,6 @@ test("the repository's own external.json is valid and agrees with vm/sources.sha
   const entries = readList(OWN_LIST);
   const names = entries.map((e) => e.name);
   assert.deepEqual(names, [
-    "mushclient",
     "mushclient-fiendish",
     "gavinhoward-bc",
     "lua-5.1.4",

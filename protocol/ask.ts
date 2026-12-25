@@ -12,7 +12,7 @@
 // The request kinds are a fixed list, kept here as data (`ASK_KINDS`), each
 // with the shape of what the page is told, the shape of what it writes back,
 // and the MUSHclient source the shapes were read from (MUSHclient 5.07 in
-// external/mushclient).
+// external/mushclient-fiendish).
 
 import type { Bytes, MessageBase, Rgb } from "./envelope.ts";
 import { envelopeFields, rgbSchema } from "./envelope.ts";
@@ -246,7 +246,7 @@ export interface FolderAsk {
 
 /**
  * One entry of a pop-up menu, from `WindowMenu`'s item string, which the
- * engine parses (`miniwindow.cpp` lines 3684 to 3737): `-` or empty is a
+ * engine parses (`CMiniWindow::Menu` in `miniwindow.cpp`): `-` or empty is a
  * separator, `>label` opens a sub-menu, `<` closes it, a leading `+` ticks an
  * item and `^` greys it out.
  */
@@ -428,7 +428,7 @@ const menuEntrySchema = s.union(
  *
  * - `functions`: the MUSHclient functions that ask this way;
  * - `source`: where their arguments and results were read, in
- *   external/mushclient (MUSHclient 5.07);
+ *   external/mushclient-fiendish (MUSHclient 5.07);
  * - `request`: the schema of what the page is told (the `ask` message's
  *   `request`);
  * - `answer`: the schema of the value the page writes when the player
@@ -442,7 +442,7 @@ const menuEntrySchema = s.union(
 export const ASK_KINDS = {
   msgbox: {
     functions: ["utils.msgbox", "utils.umsgbox"],
-    source: "scripting/lua_utils.cpp:178 (generic_msgbox; msgbox 259, umsgbox 264)",
+    source: "scripting/lua_utils.cpp (generic_msgbox; msgbox, umsgbox)",
     request: msgboxSchema,
     answer: s.custom(
       "the bytes of yes, no, ok, retry, ignore, cancel, abort or other",
@@ -455,21 +455,21 @@ export const ASK_KINDS = {
   },
   inputbox: {
     functions: ["utils.inputbox"],
-    source: "scripting/lua_utils.cpp:329 (gen_inputbox; inputbox 434)",
+    source: "scripting/lua_utils.cpp (gen_inputbox; inputbox)",
     request: s.object({ type: s.literal("inputbox"), ...inputboxFields }),
     answer: s.bytes,
     returns: "what the player typed (a string, possibly empty); nil when cancelled",
   },
   editbox: {
     functions: ["utils.editbox"],
-    source: "scripting/lua_utils.cpp:329 (gen_inputbox; editbox 441)",
+    source: "scripting/lua_utils.cpp (gen_inputbox; editbox)",
     request: s.object({ type: s.literal("editbox"), ...inputboxFields }),
     answer: s.bytes,
     returns: "what the player typed (a string, possibly empty); nil when cancelled",
   },
   listbox: {
     functions: ["utils.listbox"],
-    source: "scripting/lua_utils.cpp:457 (gen_choose; listbox 564)",
+    source: "scripting/lua_utils.cpp (gen_choose; listbox)",
     request: s.object({ type: s.literal("listbox"), ...chooseFields }),
     answer: s.nullable(s.integer),
     returns:
@@ -478,14 +478,14 @@ export const ASK_KINDS = {
   },
   choose: {
     functions: ["utils.choose"],
-    source: "scripting/lua_utils.cpp:457 (gen_choose; choose 558)",
+    source: "scripting/lua_utils.cpp (gen_choose; choose)",
     request: s.object({ type: s.literal("choose"), ...chooseFields }),
     answer: s.nullable(s.integer),
     returns: "as listbox",
   },
   multilistbox: {
     functions: ["utils.multilistbox"],
-    source: "scripting/lua_utils.cpp:579 (multilistbox)",
+    source: "scripting/lua_utils.cpp (multilistbox)",
     request: s.object({
       type: s.literal("multilistbox"),
       message: s.bytes,
@@ -502,15 +502,15 @@ export const ASK_KINDS = {
   colour: {
     functions: ["PickColour"],
     source:
-      "scripting/lua_methods.cpp:3307 (L_PickColour); " +
-      "scripting/methods/methods_colours.cpp:219 (CMUSHclientDoc::PickColour)",
+      "scripting/lua_methods.cpp (L_PickColour); " +
+      "scripting/methods/methods_colours.cpp (CMUSHclientDoc::PickColour)",
     request: s.object({ type: s.literal("colour"), suggested: s.nullable(rgbSchema) }),
     answer: rgbSchema,
     returns: "the colour chosen, as a number; -1 when cancelled",
   },
   font: {
     functions: ["utils.fontpicker"],
-    source: "scripting/lua_utils.cpp:979 (fontpicker)",
+    source: "scripting/lua_utils.cpp (fontpicker)",
     request: s.object({
       type: s.literal("font"),
       name: s.bytes,
@@ -525,7 +525,7 @@ export const ASK_KINDS = {
   },
   file: {
     functions: ["utils.filepicker"],
-    source: "scripting/lua_utils.cpp:736 (filepicker)",
+    source: "scripting/lua_utils.cpp (filepicker)",
     request: s.object({
       type: s.literal("file"),
       title: s.bytes,
@@ -539,7 +539,7 @@ export const ASK_KINDS = {
   },
   folder: {
     functions: ["utils.directorypicker"],
-    source: "scripting/lua_utils.cpp:848 (directorypicker)",
+    source: "scripting/lua_utils.cpp (directorypicker)",
     request: s.object({ type: s.literal("folder"), title: s.bytes, defaultName: s.bytes }),
     answer: s.bytes,
     returns: "the chosen folder, a string; nil when cancelled",
@@ -547,9 +547,11 @@ export const ASK_KINDS = {
   menu: {
     functions: ["WindowMenu", "Menu"],
     source:
-      "scripting/lua_methods.cpp:6416 (L_WindowMenu); " +
-      "scripting/methods/methods_miniwindows.cpp:1329; miniwindow.cpp:3587 (CMiniWindow::Menu); " +
-      "scripting/lua_methods.cpp:3222 (L_Menu); scripting/methods/methods_utilities.cpp:644; " +
+      "scripting/lua_methods.cpp (L_WindowMenu); " +
+      "scripting/methods/methods_miniwindows.cpp (CMUSHclientDoc::WindowMenu); " +
+      "miniwindow.cpp (CMiniWindow::Menu); " +
+      "scripting/lua_methods.cpp (L_Menu); " +
+      "scripting/methods/methods_utilities.cpp (CMUSHclientDoc::Menu); " +
       "dialogs/CompleteWordDlg.cpp",
     request: s.object({
       type: s.literal("menu"),
@@ -573,8 +575,8 @@ export const ASK_KINDS = {
   clipboard: {
     functions: ["GetClipboard"],
     source:
-      "scripting/lua_methods.cpp:2767 (L_GetClipboard); " +
-      "scripting/methods/methods_clipboard.cpp:15",
+      "scripting/lua_methods.cpp (L_GetClipboard); " +
+      "scripting/methods/methods_clipboard.cpp (CMUSHclientDoc::GetClipboard)",
     request: s.object({ type: s.literal("clipboard") }),
     answer: s.bytes,
     returns:
@@ -597,7 +599,7 @@ export const ASK_KINDS = {
   filter: {
     functions: ["utils.filterpicker"],
     source:
-      "scripting/lua_utils.cpp:1769 (filterpicker); " +
+      "scripting/lua_utils.cpp (filterpicker); " +
       "dialogs/FunctionListDlg.cpp (CFunctionListDlg::ReloadList, OnOK)",
     request: s.object({
       type: s.literal("filter"),

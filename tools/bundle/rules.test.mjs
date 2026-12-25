@@ -352,7 +352,7 @@ test("midgaard.json names the base, and the base holds the stock layer and LuaSo
     ],
   );
   assert.equal(stock.name, "Stock MUSHclient install");
-  assert.equal(stock.input, "mushclient");
+  assert.equal(stock.input, "mushclient-fiendish");
   assert.equal(stock.installer, "install/mushclient.nsi");
   assert.equal(stock.work, "MUSHclient");
   assert.equal(stock.copyright, "Copyright 1995 onwards Nick Gammon");
@@ -368,7 +368,7 @@ test("midgaard.json names the base, and the base holds the stock layer and LuaSo
   }
   // The inputs are the repository's own outside sources.
   const own = readSources();
-  assert.equal(own.get("mushclient")?.commit, "0f3064d2ca58e24b38399a8a1ecd3e3253e1a4d9");
+  assert.equal(own.get("mushclient-fiendish")?.commit, "50882fa666ba6f8964d262b74ae4eeb01631e01e");
   assert.equal(own.get("luasocket")?.commit, "af10c2ceb0633082d711104e5dac53998d5fe7c9");
 });
 
