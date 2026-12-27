@@ -3,7 +3,7 @@
 
 // The page's entry point. The worker's address is read from the page's
 // `<meta name="webmush-worker">`, relative to the page, so the same code
-// starts the real engine (index.html) or a stand-in (dev/stand-in.html).
+// starts the engine wherever the page says it is.
 // `<meta name="webmush-targets">` says where the proxy lists its MUDs,
 // `<meta name="webmush-client">` where the server says how this client is set
 // up (for any number of worlds, or for one MUD), and `<meta

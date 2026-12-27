@@ -4,14 +4,14 @@
 // The plugins list without the DOM: rows and sorting as MUSHclient's
 // plugins dialog has them, "Show info", the plugin files found in an export
 // of the plugins folder, which imported files are installed, the missing
-// world functions in words, and installing against the stand-in (a failure's
-// reason kept whole).
+// world functions in words, and installing against plugins kept in memory (a
+// failure's reason kept whole).
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { PROTOCOL_VERSION } from "../protocol/envelope.ts";
 import type { ReplyMessage } from "../protocol/requests.ts";
-import { StandInItems } from "./dev/stand-in-items.ts";
+import { FakeItems } from "./itemfakes.test.ts";
 import {
   changePlugin,
   coverageByOwner,
@@ -41,7 +41,7 @@ const GOOD =
   `requires="4.0" date_written="2026-12-09"><description>Does things.</description></plugin>`;
 
 function standIn(files: Map<string, Uint8Array>) {
-  const items = new StandInItems((p) => files.get(p));
+  const items = new FakeItems((p) => files.get(p));
   let saves = 0;
   const client: RequestClient = new RequestClient((m) => {
     const r = m.request;

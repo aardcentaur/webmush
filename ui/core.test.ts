@@ -470,15 +470,12 @@ test("the page names the engine's entry file as ../engine/worker.js", () => {
   assert.match(html, /<meta name="webmush-worker" content="\.\.\/engine\/worker\.js">/);
 });
 
-test("the page and its development copy ask to be resized, not slid up, by an on-screen keyboard", () => {
-  for (const page of ["ui/index.html", "ui/dev/stand-in.html"]) {
-    assert.ok(
-      readFileSync(page, "utf8").includes(
-        '<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">',
-      ),
-      page,
-    );
-  }
+test("the page asks to be resized, not slid up, by an on-screen keyboard", () => {
+  assert.ok(
+    readFileSync("ui/index.html", "utf8").includes(
+      '<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">',
+    ),
+  );
 });
 
 const settleCore = (): Promise<void> => new Promise((r) => setTimeout(r, 0));

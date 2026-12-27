@@ -146,7 +146,6 @@ test("the icon is one SVG file of the page's own, and the pages link it", () => 
   assert.ok(!/<text|<image|href=/.test(svg), "no words and nothing fetched");
   const pages: readonly (readonly [string, string])[] = [
     ["ui/index.html", "./icon.svg"],
-    ["ui/dev/stand-in.html", "../icon.svg"],
     ["ui/dev/skeleton/index.html", "../../icon.svg"],
   ];
   for (const [page, href] of pages) {

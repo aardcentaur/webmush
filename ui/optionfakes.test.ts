@@ -3,17 +3,15 @@
 // Portions ported from MUSHclient, Copyright Nick Gammon.
 
 // MUSHclient's world options with their defaults and ranges, as its option
-// tables give them (a flag is 0 to 1), for the stand-in worker to answer
-// `getOptions` and `setOptions` as the engine does.
-
-import type { ItemFields } from "../../protocol/requests.ts";
+// tables give them (a flag is 0 to 1), for tests that need what `getOptions`
+// answers. It holds no tests of its own; it is named as a test file so that
+// it is never built into the page.
 
 const enc = new TextEncoder();
-const dec = new TextDecoder();
 const b = (text: string): Uint8Array => enc.encode(text);
 
 /** Each numeric option: its name, default, least and greatest value. */
-export const NUMERIC_OPTIONS: readonly (readonly [string, number, number, number])[] = [
+const NUMERIC_OPTIONS: readonly (readonly [string, number, number, number])[] = [
   ["accept_chat_connections", 0, 0, 1],
   ["alternative_inverse", 0, 0, 1],
   ["alt_arrow_recalls_partial", 0, 0, 1],
@@ -191,7 +189,7 @@ export const NUMERIC_OPTIONS: readonly (readonly [string, number, number, number
 ];
 
 /** Each text option: its name, default, whether it may hold line breaks, and whether it is the command stack character. */
-export const ALPHA_OPTIONS: readonly (readonly [string, string, boolean, boolean])[] = [
+const ALPHA_OPTIONS: readonly (readonly [string, string, boolean, boolean])[] = [
   ["auto_log_file_name", "", false, false],
   ["auto_say_override_prefix", "-", false, false],
   ["auto_say_string", "say ", false, false],
@@ -266,7 +264,9 @@ export const ALPHA_OPTIONS: readonly (readonly [string, string, boolean, boolean
 
 /** MUSHclient's keypad key names, in its order. */
 const KEYPAD_KEYS = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "/", "*", "-", "+"];
-const KEYPAD_NAMES = new Set(KEYPAD_KEYS.flatMap((k) => [k, `Ctrl+${k}`]));
+
+/** Options the page may not read, as the engine keeps them from it. */
+const PASSWORDS = new Set(["password", "proxy_password"]);
 
 /**
  * MUSHclient's defaults for every world option (the tables above), as
@@ -293,57 +293,4 @@ export function defaultOptions(name = ""): Record<string, Uint8Array | number> {
     out[`keypad:Ctrl+${k}`] = b("");
   });
   return out;
-}
-
-/** Options the page may neither read nor set, as the engine keeps them from it. */
-export const PASSWORDS = new Set(["password", "proxy_password"]);
-const NUMERIC = new Map(NUMERIC_OPTIONS.map(([n, , min, max]) => [n, { min, max }]));
-const ALPHA = new Map(ALPHA_OPTIONS.map(([n, , multiline, stack]) => [n, { multiline, stack }]));
-
-/**
- * The engine's checks on `setOptions`, in its words: every name and value
- * checked before anything changes. Returns the options to store (a
- * one-line option loses its line breaks, as MUSHclient's does), or why not.
- */
-export function checkedOptions(
-  options: ItemFields,
-): { readonly ok: Record<string, Uint8Array | number> } | { readonly problem: string } {
-  const out: Record<string, Uint8Array | number> = {};
-  for (const [name, value] of Object.entries(options)) {
-    if (name.startsWith("keypad:")) {
-      const key = name.slice("keypad:".length);
-      if (!KEYPAD_NAMES.has(key)) return { problem: `There is no keypad key ${key}.` };
-      if (!(value instanceof Uint8Array)) return { problem: `${name} must be text.` };
-      out[name] = value;
-      continue;
-    }
-    if (PASSWORDS.has(name)) {
-      return { problem: `WebMUSH keeps no password, so ${name} cannot be set.` };
-    }
-    const range = NUMERIC.get(name);
-    const alpha = ALPHA.get(name);
-    if (range !== undefined) {
-      const n = typeof value === "boolean" ? (value ? 1 : 0) : value;
-      if (typeof n !== "number" || !Number.isFinite(n)) {
-        return { problem: `${name} must be a number.` };
-      }
-      if (n < range.min || n > range.max) {
-        return { problem: `${name} must be from ${range.min} to ${range.max}.` };
-      }
-      out[name] = n;
-    } else if (alpha !== undefined) {
-      if (!(value instanceof Uint8Array)) return { problem: `${name} must be text.` };
-      const text = dec.decode(value);
-      // MUSHclient's command stack character: one printable character, not a space.
-      if (alpha.stack && !/^[\x21-\x7e]$/.test(text)) {
-        return {
-          problem: "An option was refused: option out of range. The options before it were set.",
-        };
-      }
-      out[name] = alpha.multiline ? value : b(text.replace(/[\r\n]/g, ""));
-    } else {
-      return { problem: `There is no option ${name}.` };
-    }
-  }
-  return { ok: out };
 }

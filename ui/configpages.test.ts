@@ -22,6 +22,7 @@ import {
   STANDARD_HTML_PREAMBLE,
   TREE_END,
 } from "./configpages.ts";
+import { defaultOptions } from "./optionfakes.test.ts";
 import { asciiBytes } from "./text.ts";
 
 const t = asciiBytes;
@@ -463,6 +464,40 @@ test("a page whose options the engine gives has no problems; a missing one is re
   assert.deepEqual(pageProblems(configPage("output"), without, "utf-8"), [
     { key: "wrap_column", problem: "Wrap column: the engine did not give the option wrap_column." },
   ]);
+});
+
+test("the default options answer every option the pages and the item switches name", () => {
+  const o = defaultOptions("Here");
+  for (const page of CONFIG_PAGES) {
+    assert.deepEqual(pageProblems(page, o, "utf-8"), [], page.id);
+    for (const f of pageFields(page)) for (const name of f.options) assert.ok(name in o, name);
+  }
+  for (const f of Object.values(ITEM_PAGE_SWITCHES).flat()) assert.ok(f.key in o, f.key);
+  assert.ok("keypad_enable" in o);
+});
+
+test("the default options are MUSHclient's", () => {
+  const text = (v: unknown): string => new TextDecoder().decode(v as Uint8Array);
+  const o = defaultOptions("Here");
+  assert.equal(text(o["name"]), "Here");
+  assert.equal(o["wrap_column"], 80);
+  assert.equal(o["wrap"], 1);
+  assert.equal(o["max_output_lines"], 5000);
+  assert.equal(o["history_lines"], 1000);
+  assert.equal(o["enable_command_stack"], 0);
+  assert.equal(text(o["command_stack_character"]), ";");
+  assert.equal(text(o["speed_walk_prefix"]), "#");
+  assert.equal(text(o["auto_say_string"]), "say ");
+  assert.equal(text(o["output_font_name"]), "FixedSys");
+  assert.equal(o["output_font_height"], 12);
+  assert.equal(o["hyperlink_colour"], 0x00ff8000);
+  assert.equal(o["note_text_colour"], 4);
+  assert.equal(text(o["new_activity_sound"]), "(No sound)");
+  assert.equal(text(o["terminal_identification"]), "mushclient");
+  assert.equal(o["log_output"], 1);
+  assert.equal(o["enable_triggers"], 1);
+  assert.equal(text(o["keypad:8"]), "north");
+  assert.ok(!("password" in o) && !("proxy_password" in o), "passwords are never given");
 });
 
 test("a page sends only what changed, and never a stored or fixed field", () => {

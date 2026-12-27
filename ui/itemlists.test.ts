@@ -3,14 +3,14 @@
 
 // The item lists without the DOM: rows with MUSHclient's columns, sorting
 // and filtering, and the requests that read and change items, played
-// against the stand-in worker's store of items (which keeps the engine's
-// rules the page relies on).
+// against a store of items in memory that keeps the engine's rules the page
+// relies on.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { PROTOCOL_VERSION } from "../protocol/envelope.ts";
 import type { ReplyMessage } from "../protocol/requests.ts";
-import { StandInItems } from "./dev/stand-in-items.ts";
+import { FakeItems } from "./itemfakes.test.ts";
 import { editorValues, itemChanges } from "./items.ts";
 import {
   DEFAULT_VIEW,
@@ -31,9 +31,9 @@ import { asciiBytes } from "./text.ts";
 
 const t = asciiBytes;
 
-/** A request client answered by the stand-in's items; saving the world answers `saveOk`. */
+/** A request client answered by the items in memory. Saving the world answers `saveOk`. */
 function standIn(saveOk = true, files = new Map<string, Uint8Array>()) {
-  const items = new StandInItems((p) => files.get(p));
+  const items = new FakeItems((p) => files.get(p));
   const saves: number[] = [];
   const client: RequestClient = new RequestClient((m) => {
     const r = m.request;

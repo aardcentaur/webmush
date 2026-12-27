@@ -36,7 +36,7 @@ import {
   STANDARD_HTML_PREAMBLE,
   valueGetter,
 } from "./configpages.ts";
-import { defaultOptions } from "./dev/stand-in-options.ts";
+import { defaultOptions } from "./optionfakes.test.ts";
 
 const ENGINE = defaultOptions("Here");
 

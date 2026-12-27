@@ -1,20 +1,20 @@
 // Copyright (c) 2026 aardcentaur
 // SPDX-License-Identifier: MIT
 
-// The stand-in worker's triggers, aliases, timers, variables and plugins,
-// kept in memory so the page's editors and plugins panel can be tried
-// without the engine. It answers the item and plugin requests with the
-// engine's rules where the page depends on them: a refusal is a plain
-// sentence ending with MUSHclient's description of its result code; a
-// label cannot be changed; an item
-// without a label gets a name like `*trigger1`; a pattern that does not
-// compile is refused (with the browser's regular expressions, not PCRE);
-// a plugin is installed from a file in the stand-in's files. A plugin file
-// is read only as far as its `<plugin>` element's attributes. Plugin load
-// failures carry a fuller reason than the engine gives today, so the page's
-// failure box can be seen with one.
+// Triggers, aliases, timers, variables and plugins kept in memory, for the
+// tests of the page's editors and plugins panel. It answers the item and
+// plugin requests with the engine's rules where the page depends on them. A
+// refusal is a plain sentence ending with MUSHclient's description of its
+// result code. A label cannot be changed. An item without a label gets a
+// name like `*trigger1`. A pattern that does not compile is refused, with
+// JavaScript's regular expressions and not PCRE. A plugin is installed from
+// a file the test supplies, read only as far as its `<plugin>` element's
+// attributes. Plugin load failures carry a fuller reason than the engine
+// gives today, so the page's failure box is tested with one. It holds no
+// tests of its own; it is named as a test file so that it is never built
+// into the page.
 
-import type { Bytes } from "../../protocol/envelope.ts";
+import type { Bytes } from "../protocol/envelope.ts";
 import type {
   ItemFields,
   ItemType,
@@ -22,7 +22,7 @@ import type {
   RequestError,
   RequestOf,
   RequestOp,
-} from "../../protocol/requests.ts";
+} from "../protocol/requests.ts";
 
 type Answer = { readonly ok: unknown } | { readonly error: RequestError };
 
@@ -147,7 +147,7 @@ const toFields = (s: Stored): ItemFields => {
 
 const LABEL = /^[A-Za-z][A-Za-z0-9_]*$/;
 
-/** MUSHclient's descriptions of the result codes the stand-in gives (scripting/errors.h). */
+/** MUSHclient's descriptions of the result codes these checks give (scripting/errors.h). */
 const BECAUSE: Record<number, string> = {
   30006: "attempt to add a trigger that already exists",
   30007: 'the trigger "match" string cannot be empty',
@@ -174,13 +174,13 @@ function pluginAttributes(text: string): Record<string, string> | null {
   return out;
 }
 
-export class StandInItems {
+export class FakeItems {
   readonly #world = owned();
   readonly #plugins: Plugin[] = [];
   readonly #readFile: (path: string) => Bytes | undefined;
   #unique = 0;
 
-  /** `readFile` gives a file of the stand-in's store by full path, for installing plugins. */
+  /** `readFile` gives a file by full path, for installing plugins. */
   constructor(readFile: (path: string) => Bytes | undefined) {
     this.#readFile = readFile;
   }
@@ -218,7 +218,7 @@ export class StandInItems {
     return out;
   }
 
-  /** The result code the stand-in's checks give for a complete item, or 0. */
+  /** The result code the checks give for a complete item, or 0. */
   #check(type: Kind, item: Stored): number {
     if (type === "timer") {
       const every =
@@ -239,29 +239,7 @@ export class StandInItems {
     return 0;
   }
 
-  /** Adds an item to the world's store directly (for the stand-in's own world). */
-  seed(
-    owner: string | null,
-    type: ItemType,
-    fields: Record<string, string | number | boolean>,
-  ): void {
-    const o = this.#owner(owner);
-    if (o === undefined) return;
-    if (type === "variable") {
-      o.variables.set(String(fields["name"]), String(fields["contents"] ?? ""));
-      return;
-    }
-    const item = { ...DEFAULTS[type], ...fields };
-    const label = String(item["name"]);
-    o.items[type].set(label === "" ? `*${type}${++this.#unique}` : label.toLowerCase(), item);
-  }
-
-  /** The plugins loaded now: each one's file (a full path) and name. */
-  loadedPlugins(): { readonly file: string; readonly name: string }[] {
-    return this.#plugins.map((p) => ({ file: p.file, name: String(p.header["name"]) }));
-  }
-
-  /** Installs a plugin from a file without a request (for the stand-in's own world). */
+  /** Installs a plugin from a file without a request. */
   seedPlugin(file: string): void {
     this.#install(file);
   }

@@ -158,9 +158,6 @@ Other targets:
 | `make -C vm lpeg-full` | Full lpeg regression sweep (several minutes) |
 | `make clean` | Remove build outputs |
 
-`ui/dev/stand-in.html` runs the page against a scripted stand-in engine, for
-UI work without the VM.
-
 ## Content Security Policy
 
 Unlike the original MUSHclient, web browsers have strict rules on how client
