@@ -18,6 +18,10 @@
 //   bench/             developers' measurements, not shipped: may import bench/,
 //                      protocol/ and engine/; protocol/, ui/ and engine/ never
 //                      refer to it, by import or by URL, tests included
+//   integration/       tests of the page and the engine together, not shipped:
+//                      may import integration/, protocol/, ui/ and engine/,
+//                      and Node's built-ins; protocol/, ui/, engine/ and
+//                      bench/ never refer to it, by import or by URL
 //   everywhere         never a folder in FROZEN_ROOTS (outside source code and
 //                      recordings, some kept outside version control), or
 //                      anything outside the repository
@@ -25,7 +29,8 @@
 // In protocol/, ui/, engine/ and bench/ every import must be a relative path, because
 // browsers load these files as native modules with no import map; test files
 // may also import Node's built-ins (`node:*`). An import whose specifier is
-// computed at run time cannot be checked and is refused there.
+// computed at run time cannot be checked and is refused there. integration/
+// follows the same rules as the test files in those folders.
 //
 // `new URL("...", import.meta.url)` (how the page names the worker's entry
 // file) is a reference, not an import: only the "never" rules apply to it.
@@ -90,18 +95,19 @@ export function judge(file, ref) {
   const from = locate(file);
   const product = from.top === "protocol" || from.top === "ui" || from.top === "engine";
   const browser = product || from.top === "bench";
+  const together = from.top === "integration";
   const spec = ref.specifier;
 
   if (spec === null) {
-    return browser
+    return browser || together
       ? "the specifier is computed at run time, so its direction cannot be checked"
       : null;
   }
   const target = resolve(file, spec);
   if (target === "<outside>") return "imports a file outside the repository";
   if (target === null) {
-    if (!browser) return null;
-    if (spec.startsWith("node:") && TEST_FILE.test(file)) return null;
+    if (!browser && !together) return null;
+    if (spec.startsWith("node:") && (together || TEST_FILE.test(file))) return null;
     return spec.startsWith("node:")
       ? "Node built-ins may be imported only by test files"
       : "bare package imports are not allowed in browser code (no import map, no runtime dependencies)";
@@ -112,6 +118,14 @@ export function judge(file, ref) {
   }
   if (to.top === "bench" && product) {
     return "bench/ is not shipped; protocol/, ui/ and engine/ never refer to it";
+  }
+  if (to.top === "integration" && browser) {
+    return "integration/ holds tests; protocol/, ui/, engine/ and bench/ never refer to it";
+  }
+  if (together) {
+    return ["integration", "protocol", "ui", "engine"].includes(to.top)
+      ? null
+      : `integration/ may import only integration/, protocol/, ui/ and engine/, not ${to.top || target}`;
   }
   if (!browser || ref.kind === "url") return null;
 

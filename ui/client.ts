@@ -17,7 +17,7 @@
 
 import type { ClientSettings, SingleSettings } from "../protocol/client-settings.ts";
 import type { ClientSetup } from "../protocol/startup.ts";
-import { decodeBytes, encodeText } from "./text.ts";
+import { encodeText } from "./text.ts";
 import { insideInstall } from "./installpath.ts";
 
 /** A client for one MUD, as the server describes it. */
@@ -34,21 +34,6 @@ export function clientSetup(config: ClientConfig): ClientSetup | undefined {
     target: config.target,
     world: encodeText(config.world, "windows-1252"),
     skipPlugins: config.skipPlugins.map((p) => encodeText(p, "windows-1252")),
-  };
-}
-
-/** The page's config again from what `start` carried (recorded conversations name only that). */
-export function configFromSetup(setup: ClientSetup | undefined, title?: string): ClientConfig {
-  if (setup === undefined) return MANY;
-  return {
-    mode: "single",
-    target: setup.target,
-    world: decodeBytes(setup.world, "windows-1252"),
-    title: title ?? setup.target,
-    knownSites: [],
-    skipPlugins: setup.skipPlugins.map((p) => decodeBytes(p, "windows-1252")),
-    maskTypingDefault: false,
-    webAccess: [],
   };
 }
 

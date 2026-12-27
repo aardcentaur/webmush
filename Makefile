@@ -58,9 +58,10 @@ CARGO_FLAGS := --offline --locked
 export NO_COLOR := 1
 
 # Biome formats and lints the TypeScript and JavaScript of protocol/, engine/,
-# ui/, bench/ and tools/ (the files biome.json names). vm/ checks its own files.
+# ui/, bench/, integration/ and tools/ (the files biome.json names). vm/ checks
+# its own files.
 BIOME := node_modules/.bin/biome
-TEST_GLOBS := 'protocol/**/*.test.ts' 'engine/**/*.test.ts' 'ui/**/*.test.ts' 'bench/**/*.test.ts'
+TEST_GLOBS := 'protocol/**/*.test.ts' 'engine/**/*.test.ts' 'ui/**/*.test.ts' 'bench/**/*.test.ts' 'integration/**/*.test.ts'
 # The bundle the engine fetches before its store starts: the test world and the
 # shipped fonts.
 BUNDLE_SOURCE := ui/dev/skeleton/world
@@ -84,10 +85,10 @@ check:
 	@$(STAGE) "types: tsc --noEmit, strict (engine)" $(TSC) -p engine
 	@$(STAGE) "types: tsc --noEmit, strict (ui)" $(TSC) -p ui
 	@$(STAGE) "types: tsc --noEmit, strict (bench)" sh -c '$(TSC) -p bench && $(TSC) -p bench/tsconfig.page.json'
-	@$(STAGE) "types: the tests, with Node's types" sh -c '$(TSC) -p protocol/tsconfig.test.json && $(TSC) -p engine/tsconfig.test.json && $(TSC) -p ui/tsconfig.test.json && $(TSC) -p bench/tsconfig.test.json'
+	@$(STAGE) "types: the tests, with Node's types" sh -c '$(TSC) -p protocol/tsconfig.test.json && $(TSC) -p engine/tsconfig.test.json && $(TSC) -p ui/tsconfig.test.json && $(TSC) -p bench/tsconfig.test.json && $(TSC) -p integration'
 	@$(STAGE) "types: tools/ (JavaScript, checkJs)" $(TSC) -p tools
 	@$(STAGE) "vm: make -C vm check" $(call sub_check,vm)
-	@$(STAGE) "tests: protocol, engine, ui, bench (node --test)" $(NODE) --test $(TEST_GLOBS)
+	@$(STAGE) "tests: protocol, engine, ui, bench, integration (node --test)" $(NODE) --test $(TEST_GLOBS)
 	@$(STAGE) "build: strip types into dist/web" $(NODE) tools/build/strip-types.mjs
 	@$(STAGE) "build: the same with bench/ into dist/dev" $(BUILD_DEV)
 	@$(STAGE) "build: pack the bundle into dist/web" $(PACK_BUNDLE)

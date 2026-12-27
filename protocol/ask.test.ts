@@ -219,6 +219,7 @@ test("the answer window's layout: a 64-byte header and a 64 KiB window", () => {
     "0 is never a status, so a zeroed header is not an answer",
   );
   assert.equal(new Set(Object.values(ANSWER_VALUE_TAG)).size, 6);
+  assert.equal(ANSWER_WINDOW.BYTES, 65600);
 });
 
 test("requestStop asks the run in progress to stop, as engine/vm-host's requestStopOn does", () => {

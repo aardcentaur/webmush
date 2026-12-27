@@ -1,9 +1,8 @@
 // Copyright (c) 2026 aardcentaur
 // SPDX-License-Identifier: MIT
 
-// Run-time descriptions of the message types, for the conversation validator
-// and for anything that must check a message it did not
-// build itself.
+// Run-time descriptions of the message types, for anything that must check a
+// message it did not build itself.
 //
 // The TypeScript types in this folder are the authority. Each
 // one has a schema written beside it, and a compile-time check

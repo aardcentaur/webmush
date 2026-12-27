@@ -1,0 +1,12 @@
+{
+  // These tests run the page and the engine together in Node, so they need the
+  // standard libraries of a page and a worker as well as Node's types. The two
+  // libraries declare some of the same names, and skipLibCheck lets that pass.
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["es2023", "dom", "dom.iterable", "webworker"],
+    "types": ["node"],
+    "skipLibCheck": true
+  },
+  "include": [".", "../engine/vm-host/webmush-vm.d.ts"]
+}

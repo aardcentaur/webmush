@@ -131,3 +131,22 @@ test("bench imports protocol and engine, and the product never refers to bench",
     1,
   );
 });
+
+test("integration imports the page and the engine, and nothing refers to integration", () => {
+  assert.deepEqual(rules("integration/harness.ts", imp("../ui/core.ts")), []);
+  assert.deepEqual(rules("integration/harness.ts", imp("../engine/worker-engine.ts")), []);
+  assert.deepEqual(rules("integration/harness.ts", imp("../protocol/messages.ts")), []);
+  assert.deepEqual(rules("integration/session.test.ts", imp("./harness.ts")), []);
+  assert.deepEqual(rules("integration/harness.ts", imp("node:assert/strict")), []);
+  assert.equal(rules("integration/harness.ts", imp("some-package")).length, 1);
+  assert.equal(rules("integration/harness.ts", imp("../bench/handles/measure.ts")).length, 1);
+  assert.equal(rules("integration/harness.ts", imp("../tools/lib/repo-files.mjs")).length, 1);
+  assert.equal(rules("ui/core.test.ts", imp("../integration/harness.ts")).length, 1);
+  assert.equal(rules("engine/worker-engine.test.ts", imp("../integration/harness.ts")).length, 1);
+  assert.equal(rules("bench/handles/measure.ts", imp("../../integration/harness.ts")).length, 1);
+  assert.equal(
+    rules("ui/app.ts", 'new Worker(new URL("../integration/harness.ts", import.meta.url));\n')
+      .length,
+    1,
+  );
+});

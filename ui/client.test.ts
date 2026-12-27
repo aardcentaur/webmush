@@ -10,7 +10,6 @@ import { test } from "node:test";
 import type { SingleClient } from "./client.ts";
 import {
   clientSetup,
-  configFromSetup,
   installRelative,
   MANY,
   maskTypingDefault,
@@ -41,8 +40,6 @@ test("start carries the MUD, the world file and the plugins left out, as bytes; 
     setup.skipPlugins.map((p) => decodeBytes(p, "windows-1252")),
     ["Automatic_Backup.xml"],
   );
-  assert.deepEqual(configFromSetup(setup, "Amethyst"), { ...SINGLE, knownSites: [] });
-  assert.equal(configFromSetup(undefined), MANY);
 });
 
 test("masking typing while echo is off: the server's default for one MUD, off for many", () => {

@@ -1,9 +1,9 @@
 // Copyright (c) 2026 aardcentaur
 // SPDX-License-Identifier: MIT
 
-// The page's logic outside the recorded conversations: the stop sequence in
-// each of its cases, the page state, links, effects, sound, surfaces through
-// the page, and the handler table.
+// The page's logic on its own: the stop sequence in each of its cases, the
+// page state, links, effects, sound, surfaces through the page, the handler
+// table, and messages it cannot handle.
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -22,6 +22,7 @@ import { textAnswer } from "./dialogs.ts";
 import { FakeEnv } from "./fakes.test.ts";
 import { forcePlatform, pagePlatform } from "./platform.ts";
 import { asciiBytes } from "./text.ts";
+import { VERSION_MISMATCH } from "./words.ts";
 
 const V = PROTOCOL_VERSION;
 const b = asciiBytes;
@@ -654,4 +655,22 @@ test("without thread workers the page ignores the engine's thread messages", () 
   const { core } = started();
   core.receive({ version: V, kind: "threadEnd", id: 4 });
   assert.equal(core.view.phase, "starting");
+});
+
+test("a message with another protocol version is reported, never handled", () => {
+  const env = new FakeEnv();
+  const core = new PageCore(env);
+  core.receive({ version: PROTOCOL_VERSION + 1, kind: "ready", worlds: [], degraded: [] });
+  assert.equal(core.view.phase, "failed");
+  assert.equal(core.view.failure, VERSION_MISMATCH);
+  assert.match(core.view.log.at(-1)?.text ?? "", /protocol version 2/);
+});
+
+test("a malformed message is logged and the page carries on", () => {
+  const env = new FakeEnv();
+  const core = new PageCore(env);
+  core.receive({ version: PROTOCOL_VERSION, kind: "lines" });
+  core.receive("not even an object");
+  assert.match(core.view.log[0]?.text ?? "", /could not handle a lines message/);
+  assert.match(core.view.log[1]?.text ?? "", /unknown message from the engine: string/);
 });
