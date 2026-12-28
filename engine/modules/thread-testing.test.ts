@@ -112,19 +112,19 @@ export function threadPage(options: ThreadPageOptions = {}): ThreadPage {
           }
         }
         if (v.done === undefined) return;
-        if (v.done.failure !== undefined)
-          endThread(m.block, m.wake, new TextEncoder().encode(v.done.failure));
-        finish(m.id);
+        if (v.done.failure !== undefined) fail(m, v.done.failure);
+        else finish(m.id);
       },
     );
     worker.on("error", (e) => {
-      endThread(
-        m.block,
-        m.wake,
-        new TextEncoder().encode(`the thread's worker failed: ${String(e)}`),
-      );
-      finish(m.id);
+      fail(m, `the thread's worker failed: ${String(e)}`);
     });
+  };
+
+  const fail = (m: ThreadStartMessage, reason: string): void => {
+    endThread(m.block, m.wake, new TextEncoder().encode(reason));
+    finish(m.id);
+    manager.serveFiles();
   };
 
   const finish = (id: number): void => {

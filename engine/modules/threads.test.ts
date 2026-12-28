@@ -921,6 +921,59 @@ test("the files a thread left open are closed when it ends, however it ends", as
   );
 });
 
+test("what a thread wrote to a file it never closed is saved when the thread ends", async () => {
+  await inWorld(
+    async (w) => {
+      const saved = (name: string): string => str(ok(w.storage.readFile(`${INSTALL}${name}`)));
+      const left = (name: string, rest: string): string =>
+        `require "llthreads2".new([[
+           held = assert(io.open("${name}", "w"))
+           held:write("${name} kept")
+           ${rest}
+         ]])`;
+
+      assert.deepEqual(w.lua(null, `return ${left("joined.txt", "return 1")}:start():join()`), [
+        true,
+        1,
+      ]);
+      assert.equal(saved("joined.txt"), "joined.txt kept");
+
+      const failed = w.lua(null, `return ${left("failed.txt", "error('no')")}:start():join()`);
+      assert.equal(failed[0], false);
+      assert.equal(saved("failed.txt"), "failed.txt kept");
+
+      w.lua(null, `looping = ${left("looping.txt", "while true do end")} looping:start()`);
+      await until(
+        () => (w.storage.stat(`${INSTALL}looping.txt`) as { kind?: string }).kind === "file",
+        "the looping thread's file",
+      );
+      w.lua(null, "looping:interrupt()");
+      assert.equal(w.lua(null, "return (looping:join())")[0], false);
+      assert.equal(saved("looping.txt"), "looping.txt kept");
+    },
+    { fileAccess: true },
+  );
+});
+
+test("a detached thread's files are saved and closed when it ends, with nobody asking about it", async () => {
+  await inWorld(
+    async (w, page) => {
+      w.lua(
+        null,
+        `detached = require "llthreads2".new([[
+           held = assert(io.open("detached.txt", "w"))
+           held:write("kept")
+         ]])
+         detached:start(true)`,
+      );
+      await until(() => page.starts.length === 1 && page.running() === 0, "the thread's end");
+      assert.equal(str(ok(w.storage.readFile(`${INSTALL}detached.txt`))), "kept");
+      assert.equal(w.storage.remove(`${INSTALL}detached.txt`), undefined);
+    },
+    { fileAccess: true },
+  );
+});
+
 test("in a thread, file calls fail with Input/output error and a Lua file is a module that is not found", async () => {
   await inWorld((w) => {
     const [ok, ...r] = w.lua(

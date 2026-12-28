@@ -9,7 +9,9 @@
 // store that refuses every file call; makes one plain state with the module
 // search paths and the replacement modules for the DLLs an install ships;
 // runs the code as llthreads2 does; sets the block's state, and hands the
-// result over when `join` asks (protocol/thread.ts).
+// result over when `join` asks (protocol/thread.ts). The Lua state is closed
+// before the block's state is set, which saves and closes the files the code
+// left open.
 //
 // A result that cannot cross (a function, a userdata, a coroutine, a table
 // holding itself or nested past 30 levels) fails the thread; llthreads2
@@ -173,6 +175,8 @@ export async function runThread(m: ThreadRunMessage, edge: ThreadRuntimeEdge): P
       ...(failure === undefined ? {} : { failure }),
     });
 
+  // An interrupt ends the thread's code, not the closing of its files.
+  let closing = false;
   let host: VmHost;
   try {
     host = await edge.loadHost({
@@ -182,7 +186,7 @@ export async function runThread(m: ThreadRunMessage, edge: ThreadRuntimeEdge): P
         wake: m.wake,
         wait: edge.wait,
         signal: () => edge.post({ version: PROTOCOL_VERSION, kind: "threadFiles", id: m.id }),
-        stopped: () => interrupted(m),
+        stopped: () => !closing && interrupted(m),
       }),
       // MUSHclient shows a thread's print nowhere
       onOutput: (_state, line) =>
@@ -208,6 +212,8 @@ export async function runThread(m: ThreadRunMessage, edge: ThreadRuntimeEdge): P
       outcome =
         r.kind === "missing" ? failure("the thread's start-up code is missing") : outcomeOf(r);
     }
+    closing = true;
+    host.closeState(state);
   } catch (e) {
     if (!(e instanceof VmDeadError)) {
       done(`the thread could not be run: ${String(e)}`);

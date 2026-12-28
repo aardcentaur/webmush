@@ -222,6 +222,19 @@ test("a worker that could not be made, or sent its thread, ends the thread the s
   assert.equal(unsent.threads.running, 0);
 });
 
+test("the engine is told of a worker that failed, so that it closes the thread's files", () => {
+  const { threads, workers, fileCalls } = rig();
+  const m = start(3);
+  threads.start(m);
+  workers[0]!.events.error("out of memory");
+  assert.deepEqual(fileCalls, [3]);
+  assert.equal(Atomics.load(blockCells(m.block), THREAD_BLOCK.STATE), THREAD_STATE.ENDED);
+
+  threads.start(start(4));
+  workers[1]!.events.message(done(4));
+  assert.deepEqual(fileCalls, [3], "a thread that ended by itself has closed its own");
+});
+
 test("a worker that says it failed, or sends nonsense, is ended and its thread marked", () => {
   const { threads, workers } = rig();
   const a = start(1);

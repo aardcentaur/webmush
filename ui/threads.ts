@@ -65,7 +65,7 @@ export interface ThreadWorkersOptions {
   readonly web?: () => WebRequester | null;
   /** Runs `run` after about `ms` (default `setTimeout`). */
   readonly later?: (run: () => void, ms: number) => void;
-  /** Tells the engine that this thread has a file call waiting. */
+  /** Tells the engine that this thread has a file call waiting, or that its worker failed. */
   readonly files?: (id: number) => void;
 }
 
@@ -248,6 +248,8 @@ export class ThreadWorkers implements PageThreads {
     this.#log("error", `thread ${id}: ${reason}`);
     endThread(entry.message.block, entry.message.wake, new TextEncoder().encode(reason));
     this.#forget(entry);
+    // The engine closes the files the thread had open.
+    this.#files(id);
     this.#pump();
   }
 }
