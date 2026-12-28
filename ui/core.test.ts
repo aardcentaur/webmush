@@ -13,7 +13,6 @@ import type { AskMessage } from "../protocol/ask.ts";
 import { ANSWER_WINDOW } from "../protocol/ask.ts";
 import { PROTOCOL_VERSION } from "../protocol/envelope.ts";
 import type { PageHandlers } from "../protocol/handlers.ts";
-import { ENGINE_TO_PAGE } from "../protocol/messages.ts";
 import { THREAD_BLOCK } from "../protocol/thread.ts";
 import type { PageState } from "../protocol/startup.ts";
 import { STOP_DETAIL, STOP_SIGNAL } from "../protocol/stop.ts";
@@ -389,12 +388,11 @@ test("surface changes under a still pointer refresh its cursor and tooltip", () 
   assert.deepEqual(env.controlled, []);
 });
 
-test("the page's handlers cover exactly the messages the engine sends", () => {
-  assert.deepEqual(Object.keys(PAGE_HANDLERS).sort(), Object.keys(ENGINE_TO_PAGE).sort());
+test("leaving out one of the page's handlers is a type error", () => {
   const { log: _dropped, ...missingOne } = PAGE_HANDLERS;
   // @ts-expect-error -- without a handler for `log`, the table is not the page's handlers.
   const incomplete: PageHandlers<PageCore> = missingOne;
-  assert.equal(Object.keys(incomplete).length, Object.keys(ENGINE_TO_PAGE).length - 1);
+  assert.equal(Object.keys(incomplete).length, Object.keys(PAGE_HANDLERS).length - 1);
 });
 
 test("a worker that dies answers every pending request 'restarted' and shows why", async () => {

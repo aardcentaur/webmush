@@ -8,9 +8,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { PROTOCOL_VERSION } from "../protocol/envelope.ts";
 import type { PageState } from "../protocol/startup.ts";
-import { checkMessage } from "../protocol/messages.ts";
 import { ANSWER_WINDOW } from "../protocol/ask.ts";
 import { STOP_SIGNAL } from "../protocol/stop.ts";
 import { PageCore } from "./core.ts";
@@ -184,19 +182,6 @@ test("the page state carries the facts, and a change in any of them is a change"
   const base = pageStateFrom({ ...MEASURED, facts: FACTS });
   assert.deepEqual(base.bars?.main, { width: 0, height: 0 });
   assert.equal(base.window?.width, 1280);
-  // the schema takes it
-  assert.deepEqual(
-    checkMessage("page", { version: PROTOCOL_VERSION, kind: "pageState", page: base }),
-    [],
-  );
-  assert.deepEqual(
-    checkMessage("page", {
-      version: PROTOCOL_VERSION,
-      kind: "pageState",
-      page: { ...base, keys: 1.5, menuPoint: { line: 1 } },
-    }).length,
-    2,
-  );
   const changes: Partial<PageState>[] = [
     { window: { width: 1281, height: 720 } },
     { fullScreen: true },

@@ -17,25 +17,14 @@
 // engine ended is not marked: the engine has forgotten the thread.
 
 import { encodeAnswer } from "../protocol/answer.ts";
-import {
-  type AskAckMessage,
-  type AskMessage,
-  type ResumedMessage,
-  askAckSchema,
-  askSchema,
-  pausedSchema,
-  resumedSchema,
-} from "../protocol/ask.ts";
+import type { AskMessage } from "../protocol/ask.ts";
 import { isEnvelope } from "../protocol/envelope.ts";
-import * as s from "../protocol/schema.ts";
 import {
   endThread,
   runMessageFor,
-  type ThreadDoneMessage,
   type ThreadRunMessage,
   type ThreadStartMessage,
-  threadDoneSchema,
-  threadFilesSchema,
+  type ThreadToPage,
 } from "../protocol/thread.ts";
 import { transferables } from "../protocol/transfer.ts";
 import { webAnswer, type WebResult } from "../protocol/web.ts";
@@ -88,14 +77,15 @@ interface Entry {
 
 const ownerOf = (id: number): string => `thread ${id}`;
 
-const MESSAGES = {
-  ask: askSchema,
-  askAck: askAckSchema,
-  paused: pausedSchema,
-  resumed: resumedSchema,
-  threadDone: threadDoneSchema,
-  threadFiles: threadFilesSchema,
-} as const;
+/** The kinds of message a thread's worker sends. */
+const KINDS: ReadonlySet<string> = new Set<ThreadToPage["kind"]>([
+  "ask",
+  "askAck",
+  "paused",
+  "resumed",
+  "threadDone",
+  "threadFiles",
+]);
 
 export class ThreadWorkers implements PageThreads {
   readonly #spawn: ThreadWorkersOptions["spawn"];
@@ -195,31 +185,22 @@ export class ThreadWorkers implements PageThreads {
   #heard(id: number, value: unknown): void {
     const entry = this.#entries.get(id);
     if (entry === undefined) return;
-    if (!isEnvelope(value) || !Object.hasOwn(MESSAGES, value.kind)) {
+    if (!isEnvelope(value) || !KINDS.has(value.kind)) {
       this.#failed(id, "the thread's worker sent a message the page does not know");
       return;
     }
-    const kind = value.kind as keyof typeof MESSAGES;
-    const problems = s.check(MESSAGES[kind], value);
-    if (problems.length > 0) {
-      this.#failed(id, `the thread's worker sent a malformed message: ${problems.join("; ")}`);
-      return;
-    }
-    switch (kind) {
+    const m = value as unknown as ThreadToPage;
+    switch (m.kind) {
       case "ask":
-        this.#asked(entry, value as AskMessage);
+        this.#asked(entry, m);
         return;
-      case "askAck": {
-        const m = value as unknown as AskAckMessage;
+      case "askAck":
         entry.answers?.acknowledged(m.ask, m.received);
         return;
-      }
-      case "resumed": {
-        const ask = (value as unknown as ResumedMessage).ask;
-        entry.answers?.resumed(ask);
-        this.#web()?.abort(ownerOf(id), ask);
+      case "resumed":
+        entry.answers?.resumed(m.ask);
+        this.#web()?.abort(ownerOf(id), m.ask);
         return;
-      }
       case "paused":
         return;
       case "threadFiles":
@@ -228,7 +209,7 @@ export class ThreadWorkers implements PageThreads {
       case "threadDone":
         break;
     }
-    const done = value as ThreadDoneMessage;
+    const done = m;
     if (done.id !== id) {
       this.#failed(id, "the thread's worker sent a malformed message: another thread's id");
       return;

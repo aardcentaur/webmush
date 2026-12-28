@@ -1,17 +1,16 @@
 // Copyright (c) 2026 aardcentaur
 // SPDX-License-Identifier: MIT
 
-// Every dialog kind answers in the form the protocol defines for it; cancel is
+// Every dialog answers with the kind of value the engine expects; cancel is
 // not an empty answer; the value's bytes round-trip; a large answer goes
 // through the window in pieces, each after the worker's acknowledgement.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { AskKind, AskMessage, AskRequest } from "../protocol/ask.ts";
-import { ANSWER_WINDOW, ASK_KINDS } from "../protocol/ask.ts";
+import type { AnswerValue, AskKind, AskMessage, AskRequest } from "../protocol/ask.ts";
+import { ANSWER_WINDOW } from "../protocol/ask.ts";
 import { STOP_SIGNAL } from "../protocol/stop.ts";
 import { PROTOCOL_VERSION } from "../protocol/envelope.ts";
-import * as s from "../protocol/schema.ts";
 import { decodeAnswer, encodeAnswer, takePiece } from "../protocol/answer.ts";
 import { AnswerWriter } from "./answer.ts";
 import { PageCore } from "./core.ts";
@@ -72,14 +71,38 @@ const ANSWERS: { readonly [K in DialogKind]: readonly DialogResult[] } = {
   filter: [filterChoice(3), filterChanged("swo", "windows-1252")],
 };
 
+const isBytes = (v: AnswerValue): boolean => v instanceof Uint8Array;
+const isTable = (v: AnswerValue): boolean =>
+  typeof v === "object" && v !== null && !(v instanceof Uint8Array);
+const isIndexOrNone = (v: AnswerValue): boolean => v === null || Number.isInteger(v);
+const BUTTON_NAMES = ["yes", "no", "ok", "retry", "ignore", "cancel", "abort", "other"];
+
+/** The kind of value the engine expects back from each dialog. */
+const FORM: { readonly [K in DialogKind]: (v: AnswerValue) => boolean } = {
+  msgbox: (v) => v instanceof Uint8Array && BUTTON_NAMES.includes(byteString(v)),
+  inputbox: isBytes,
+  editbox: isBytes,
+  listbox: isIndexOrNone,
+  choose: isIndexOrNone,
+  multilistbox: isTable,
+  colour: (v) => Number.isInteger(v),
+  font: isTable,
+  file: isBytes,
+  folder: isBytes,
+  menu: (v) => Number.isInteger(v),
+  clipboard: isBytes,
+  localFile: isTable,
+  filter: (v) => Number.isInteger(v) || isBytes(v),
+};
+
 for (const kind of Object.keys(ANSWERS) as DialogKind[]) {
-  test(`a ${kind} dialog answers in the protocol's form`, () => {
+  test(`a ${kind} dialog answers with the kind of value the engine expects`, () => {
     const answers = ANSWERS[kind];
     assert.ok(answers.length > 0);
     for (const a of answers) {
       assert.equal(a.status, "answered");
       if (a.status !== "answered") continue;
-      assert.deepEqual(s.check(ASK_KINDS[kind].answer, a.value), []);
+      assert.ok(FORM[kind](a.value), `${kind} answered ${String(a.value)}`);
       assert.deepEqual(decodeAnswer(encodeAnswer(a.value)), a.value, "round trip");
     }
   });

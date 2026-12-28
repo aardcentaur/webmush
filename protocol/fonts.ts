@@ -9,8 +9,6 @@
 // engine answers each question once.
 
 import type { Bytes, MessageBase } from "./envelope.ts";
-import { envelopeFields } from "./envelope.ts";
-import * as s from "./schema.ts";
 
 /**
  * Windows' font folder in the store. It holds the fonts WebMUSH ships and the
@@ -68,34 +66,3 @@ export interface FontFileMessage extends MessageBase<"fontFile"> {
   readonly italic: boolean;
   readonly answer: FontFileAnswer;
 }
-
-export const fontWantedSchema = s.object({
-  ...envelopeFields("fontWanted"),
-  family: s.bytes,
-  bold: s.boolean,
-  italic: s.boolean,
-});
-
-export const fontFileSchema = s.object({
-  ...envelopeFields("fontFile"),
-  family: s.bytes,
-  bold: s.boolean,
-  italic: s.boolean,
-  answer: s.union(
-    s.object({
-      kind: s.literal("file"),
-      path: s.bytes,
-      data: s.bytes,
-      format: s.oneOf("truetype", "opentype"),
-    }),
-    s.object({ kind: s.literal("bitmap"), path: s.bytes }),
-    s.object({ kind: s.literal("collection"), path: s.bytes }),
-    s.object({ kind: s.literal("tooLarge"), path: s.bytes, size: s.integer }),
-    s.object({ kind: s.literal("none") }),
-  ),
-});
-
-export const fontsAgree: [
-  s.Equal<s.Infer<typeof fontWantedSchema>, FontWantedMessage>,
-  s.Equal<s.Infer<typeof fontFileSchema>, FontFileMessage>,
-] = [true, true];

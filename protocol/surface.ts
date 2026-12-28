@@ -10,8 +10,6 @@
 // result. One miniwindow pixel is one CSS pixel.
 
 import type { Bytes, MessageBase } from "./envelope.ts";
-import { envelopeFields } from "./envelope.ts";
-import * as s from "./schema.ts";
 
 /**
  * A clickable area. The page uses it only to change the cursor
@@ -169,74 +167,3 @@ export interface PointerMessage extends MessageBase<"pointer"> {
    */
   readonly wheel: number;
 }
-
-const hotspotSchema = s.object({
-  id: s.bytes,
-  left: s.integer,
-  top: s.integer,
-  right: s.integer,
-  bottom: s.integer,
-  cursor: s.integer,
-  tooltip: s.bytes,
-});
-const placementSchema = s.object({
-  left: s.number,
-  top: s.number,
-  width: s.number,
-  height: s.number,
-  fit: s.oneOf("none", "stretch", "tile"),
-});
-const layerSchema = s.object({
-  underneath: s.boolean,
-  order: s.integer,
-  ignoreMouse: s.optional(s.boolean),
-});
-const surfaceChangeSchema = s.union(
-  s.object({
-    op: s.literal("create"),
-    surface: s.integer,
-    name: s.bytes,
-    width: s.integer,
-    height: s.integer,
-    placement: placementSchema,
-    layer: layerSchema,
-  }),
-  s.object({
-    op: s.literal("pixels"),
-    surface: s.integer,
-    width: s.integer,
-    height: s.integer,
-    rgba: s.bytes,
-    hotspots: s.array(hotspotSchema),
-  }),
-  s.object({ op: s.literal("move"), surface: s.integer, placement: placementSchema }),
-  s.object({ op: s.literal("size"), surface: s.integer, width: s.integer, height: s.integer }),
-  s.object({ op: s.literal("show"), surface: s.integer }),
-  s.object({ op: s.literal("hide"), surface: s.integer }),
-  s.object({ op: s.literal("layer"), surface: s.integer, layer: layerSchema }),
-  s.object({ op: s.literal("delete"), surface: s.integer }),
-);
-export const surfaceSchema = s.object({
-  ...envelopeFields("surface"),
-  change: surfaceChangeSchema,
-});
-export const pointerSchema = s.object({
-  ...envelopeFields("pointer"),
-  surface: s.integer,
-  event: s.oneOf("move", "down", "up", "leave", "wheel"),
-  x: s.number,
-  y: s.number,
-  button: s.union(s.oneOf("left", "right", "middle"), s.nil),
-  double: s.boolean,
-  shift: s.boolean,
-  ctrl: s.boolean,
-  alt: s.boolean,
-  wheel: s.number,
-});
-
-export const surfaceAgree: [
-  s.Equal<s.Infer<typeof hotspotSchema>, Hotspot>,
-  s.Equal<s.Infer<typeof surfaceChangeSchema>, SurfaceChange>,
-  s.Equal<s.Infer<typeof surfaceSchema>, SurfaceMessage>,
-  s.Equal<s.Infer<typeof pointerSchema>, PointerMessage>,
-] = [true, true, true, true];

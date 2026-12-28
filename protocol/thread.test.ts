@@ -4,13 +4,11 @@
 // The thread block (thread.ts): its layout, the wake cell, a result handed
 // over in pieces with both ends in one thread (each end's sleep is where the
 // other end acts, as engine/script/window-asker.test.ts does for the answer window), the
-// page's mark for a worker that failed, the value lists, and the messages.
+// page's mark for a worker that failed, the value lists, and the run message.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { PROTOCOL_VERSION as V } from "./envelope.ts";
-import { checkMessage } from "./messages.ts";
-import * as s from "./schema.ts";
 import { ANSWER_WINDOW } from "./ask.ts";
 import { FILE_WINDOW } from "./thread-files.ts";
 import { STOP_SIGNAL } from "./stop.ts";
@@ -28,10 +26,6 @@ import {
   THREAD_STATE,
   type ThreadStartMessage,
   takeResult,
-  threadDoneSchema,
-  threadEndSchema,
-  threadRunSchema,
-  threadStartSchema,
 } from "./thread.ts";
 
 const bytes = (n: number, seed = 0): Uint8Array =>
@@ -234,37 +228,7 @@ function startMessage(overrides: Partial<ThreadStartMessage> = {}): ThreadStartM
   };
 }
 
-test("the messages are checked: fields, kinds, and the sizes of the three buffers", () => {
+test("the run message is the start message with its kind changed to threadRun", () => {
   const m = startMessage();
-  assert.deepEqual(checkMessage("engine", m), []);
-  assert.deepEqual(checkMessage("engine", { version: V, kind: "threadEnd", id: 3 }), []);
-  assert.deepEqual(s.check(threadEndSchema, { version: V, kind: "threadEnd", id: 3 }), []);
-  assert.deepEqual(s.check(threadRunSchema, runMessageFor(m)), []);
-  assert.equal(runMessageFor(m).kind, "threadRun");
-  assert.deepEqual(s.check(threadDoneSchema, { version: V, kind: "threadDone", id: 1 }), []);
-  assert.deepEqual(
-    s.check(threadDoneSchema, { version: V, kind: "threadDone", id: 1, failure: "no VM" }),
-    [],
-  );
-  assert.match(
-    s.check(threadDoneSchema, { version: V, kind: "threadDone", id: 1, failure: 4 }).join(),
-    /expected a string/,
-  );
-  assert.match(
-    checkMessage("engine", startMessage({ block: new SharedArrayBuffer(100) })).join(),
-    /\$\.block: needs at least 65600 bytes, has 100/,
-  );
-  assert.match(
-    checkMessage("engine", startMessage({ stop: new SharedArrayBuffer(4) })).join(),
-    /\$\.stop: needs at least 12 bytes/,
-  );
-  assert.match(
-    checkMessage("engine", { ...m, block: new ArrayBuffer(B.BYTES) }).join(),
-    /expected a SharedArrayBuffer/,
-  );
-  assert.match(checkMessage("engine", { ...m, extra: 1 }).join(), /not a field/);
-  assert.match(
-    s.check(threadStartSchema, { ...m, joinable: "yes" }).join(),
-    /joinable: expected a boolean/,
-  );
+  assert.deepEqual(runMessageFor(m), { ...m, kind: "threadRun" });
 });

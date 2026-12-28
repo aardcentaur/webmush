@@ -31,12 +31,7 @@ import type {
   PausedMessage,
   ResumedMessage,
 } from "./ask.ts";
-import { ANSWER_WINDOW } from "./ask.ts";
 import type { Bytes, MessageBase } from "./envelope.ts";
-import { envelopeFields } from "./envelope.ts";
-import * as s from "./schema.ts";
-import { STOP_SIGNAL } from "./stop.ts";
-import { FILE_WINDOW } from "./thread-files.ts";
 
 /**
  * The thread block: a header of 16 32-bit cells (64 bytes) and a data area.
@@ -318,61 +313,7 @@ export type ThreadToPage =
   | ResumedMessage
   | AskAckMessage;
 
-const startFields = {
-  id: s.integer,
-  owner: s.string,
-  code: s.bytes,
-  args: s.bytes,
-  block: s.shared,
-  wake: s.shared,
-  stop: s.shared,
-  answer: s.shared,
-  files: s.shared,
-  joinable: s.boolean,
-} as const;
-
-/** Checks the sizes of the buffers, which `s.shared` does not. */
-function checkSizes(value: Record<string, unknown>, path: string): string[] {
-  const out: string[] = [];
-  const size = (name: string, least: number): void => {
-    const buffer = value[name];
-    if (buffer instanceof SharedArrayBuffer && buffer.byteLength < least) {
-      out.push(`${path}.${name}: needs at least ${least} bytes, has ${buffer.byteLength}`);
-    }
-  };
-  size("block", THREAD_BLOCK.BYTES);
-  size("wake", 4);
-  size("stop", STOP_SIGNAL.BYTES);
-  size("answer", ANSWER_WINDOW.BYTES);
-  size("files", FILE_WINDOW.BYTES);
-  return out;
-}
-
-export const threadStartSchema = s.refined(
-  s.object({ ...envelopeFields("threadStart"), ...startFields }),
-  checkSizes,
-);
-export const threadEndSchema = s.object({ ...envelopeFields("threadEnd"), id: s.integer });
-export const threadRunSchema = s.refined(
-  s.object({ ...envelopeFields("threadRun"), ...startFields }),
-  checkSizes,
-);
-export const threadFilesSchema = s.object({ ...envelopeFields("threadFiles"), id: s.integer });
-export const threadDoneSchema = s.object({
-  ...envelopeFields("threadDone"),
-  id: s.integer,
-  failure: s.optional(s.string),
-});
-
 /** The run message for a start message: the same contents, the worker's own kind. */
 export function runMessageFor(m: ThreadStartMessage): ThreadRunMessage {
   return { ...m, kind: "threadRun" };
 }
-
-export const threadAgree: [
-  s.Equal<s.Infer<typeof threadStartSchema>, ThreadStartMessage>,
-  s.Equal<s.Infer<typeof threadEndSchema>, ThreadEndMessage>,
-  s.Equal<s.Infer<typeof threadRunSchema>, ThreadRunMessage>,
-  s.Equal<s.Infer<typeof threadDoneSchema>, ThreadDoneMessage>,
-  s.Equal<s.Infer<typeof threadFilesSchema>, ThreadFilesMessage>,
-] = [true, true, true, true, true];

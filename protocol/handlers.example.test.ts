@@ -13,7 +13,6 @@ import { test } from "node:test";
 import { isEnvelope, PROTOCOL_VERSION } from "./envelope.ts";
 import type { EngineHandlers, Handlers, PageHandlers } from "./handlers.ts";
 import type { EngineToPage, PageToEngine } from "./messages.ts";
-import { ENGINE_TO_PAGE, PAGE_TO_ENGINE } from "./messages.ts";
 
 /**
  * Calls the handler for a message's kind. The cast is the one place the
@@ -115,11 +114,6 @@ const engineHandlers = {
 } satisfies EngineHandlers<EngineContext>;
 
 // --- Checks ----------------------------------------------------------------
-
-test("each side's handlers cover exactly its received kinds", () => {
-  assert.deepEqual(Object.keys(pageHandlers).sort(), Object.keys(ENGINE_TO_PAGE).sort());
-  assert.deepEqual(Object.keys(engineHandlers).sort(), Object.keys(PAGE_TO_ENGINE).sort());
-});
 
 test("messages reach their handlers; unknown kinds and other versions are reported", () => {
   const page: PageContext = { seen: [] };

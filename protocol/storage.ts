@@ -5,8 +5,6 @@
 // browser agreed to keep it.
 
 import type { MessageBase } from "./envelope.ts";
-import { envelopeFields } from "./envelope.ts";
-import * as s from "./schema.ts";
 
 /**
  * How full the store is, against the browser's quota for the site:
@@ -53,23 +51,3 @@ export type RequestPersistenceMessage = MessageBase<"requestPersistence">;
 export interface PersistenceResultMessage extends MessageBase<"persistenceResult"> {
   readonly granted: boolean;
 }
-
-export const STORAGE_LEVELS = ["ok", "low", "full"] as const satisfies readonly StorageLevel[];
-
-export const storageSpaceSchema = s.object({
-  ...envelopeFields("storageSpace"),
-  used: s.number,
-  quota: s.nullable(s.number),
-  level: s.oneOf(...STORAGE_LEVELS),
-});
-export const requestPersistenceSchema = s.object({ ...envelopeFields("requestPersistence") });
-export const persistenceResultSchema = s.object({
-  ...envelopeFields("persistenceResult"),
-  granted: s.boolean,
-});
-
-export const storageAgree: [
-  s.Equal<s.Infer<typeof storageSpaceSchema>, StorageSpaceMessage>,
-  s.Equal<s.Infer<typeof requestPersistenceSchema>, RequestPersistenceMessage>,
-  s.Equal<s.Infer<typeof persistenceResultSchema>, PersistenceResultMessage>,
-] = [true, true, true];

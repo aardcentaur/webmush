@@ -5,8 +5,6 @@
 // that carries them to the page.
 
 import type { Bytes, MessageBase, Rgb } from "./envelope.ts";
-import { envelopeFields, rgbSchema } from "./envelope.ts";
-import * as s from "./schema.ts";
 
 /**
  * MUSHclient's style bits, with MUSHclient's values, from
@@ -144,68 +142,3 @@ export type LineChange =
 export interface LinesMessage extends MessageBase<"lines"> {
   readonly changes: readonly LineChange[];
 }
-
-// Schemas, checked against the types above.
-
-const linkSchema = s.object({
-  action: s.bytes,
-  hint: s.bytes,
-  type: s.oneOf("send", "url", "prompt"),
-});
-const runSchema = s.object({
-  length: s.integer,
-  fore: rgbSchema,
-  back: rgbSchema,
-  flags: s.integer,
-  link: s.nullable(linkSchema),
-});
-
-/** What is wrong with a line's breaks, against its text (its fields already fit). */
-function breakProblems(value: Record<string, unknown>, path: string): string[] {
-  const line = value as unknown as Line;
-  const breaks = line.breaks;
-  if (breaks === undefined) return [];
-  const out: string[] = [];
-  let previous = 0;
-  breaks.forEach((at, i) => {
-    if (at <= 0 || at >= line.text.length) {
-      out.push(`${path}.breaks[${i}]: ${at} is not inside the text of ${line.text.length} bytes`);
-    } else if (at <= previous) {
-      out.push(`${path}.breaks[${i}]: ${at} does not come after ${previous}`);
-    }
-    previous = Math.max(previous, at);
-  });
-  return out;
-}
-
-export const lineSchema = s.refined(
-  s.object({
-    id: s.integer,
-    kind: s.oneOf("mud", "note", "input"),
-    text: s.bytes,
-    runs: s.array(runSchema),
-    breaks: s.optional(s.array(s.integer)),
-    ended: s.boolean,
-    time: s.number,
-  }),
-  breakProblems,
-);
-const lineChangeSchema = s.union(
-  s.object({ op: s.literal("open"), line: lineSchema }),
-  s.object({ op: s.literal("finish"), line: lineSchema }),
-  s.object({ op: s.literal("drop"), id: s.integer }),
-  s.object({ op: s.literal("delete"), from: s.integer }),
-  s.object({ op: s.literal("clear") }),
-);
-export const linesSchema = s.object({
-  ...envelopeFields("lines"),
-  changes: s.array(lineChangeSchema),
-});
-
-export const linesAgree: [
-  s.Equal<s.Infer<typeof linkSchema>, Link>,
-  s.Equal<s.Infer<typeof runSchema>, Run>,
-  s.Equal<s.Infer<typeof lineSchema>, Line>,
-  s.Equal<s.Infer<typeof lineChangeSchema>, LineChange>,
-  s.Equal<s.Infer<typeof linesSchema>, LinesMessage>,
-] = [true, true, true, true, true];

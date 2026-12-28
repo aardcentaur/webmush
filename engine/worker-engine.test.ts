@@ -15,7 +15,7 @@ import { requestStop, STOP_SIGNAL } from "../protocol/stop.ts";
 import { Worker } from "node:worker_threads";
 import { encodeAnswer } from "../protocol/answer.ts";
 import { PROTOCOL_VERSION } from "../protocol/envelope.ts";
-import { checkMessage, type EngineToPage, type PageToEngine } from "../protocol/messages.ts";
+import type { EngineToPage, PageToEngine } from "../protocol/messages.ts";
 import { blockCells, decodeValueList, THREAD_BLOCK } from "../protocol/thread.ts";
 import type { PageState } from "../protocol/startup.ts";
 import type { SettingsResponse } from "../protocol/client-settings.ts";
@@ -5081,7 +5081,6 @@ test("threads: a script's thread is started on the page, with shared memory, and
   );
   assert.equal(m.block.byteLength, THREAD_BLOCK.BYTES);
   assert.ok(m.stop.byteLength >= STOP_SIGNAL.BYTES);
-  assert.equal(checkMessage("engine", m).length, 0);
   assert.equal(r.posted.filter((x) => x.kind === "threadEnd").length, 0);
   r.send({ version: V, kind: "closeWorld" });
   await r.settle();

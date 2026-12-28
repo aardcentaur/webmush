@@ -25,8 +25,6 @@
 //   new state back.
 
 import type { MessageBase } from "./envelope.ts";
-import { envelopeFields } from "./envelope.ts";
-import * as s from "./schema.ts";
 
 /** The menu commands the page may ask the engine to carry out. */
 export const PAGE_COMMANDS = ["InfoBar", "NotesWorkArea", "WrapOutput", "NoCommandEcho"] as const;
@@ -35,12 +33,3 @@ export type PageCommand = (typeof PAGE_COMMANDS)[number];
 export interface PageCommandMessage extends MessageBase<"pageCommand"> {
   readonly command: PageCommand;
 }
-
-export const pageCommandSchema = s.object({
-  ...envelopeFields("pageCommand"),
-  command: s.oneOf(...PAGE_COMMANDS),
-});
-
-export const pageCommandsAgree: [s.Equal<s.Infer<typeof pageCommandSchema>, PageCommandMessage>] = [
-  true,
-];

@@ -19,8 +19,6 @@
 // can drop an edit made on text a script has since replaced.
 
 import type { Bytes, MessageBase, Rgb } from "./envelope.ts";
-import { envelopeFields, rgbSchema } from "./envelope.ts";
-import * as s from "./schema.ts";
 
 /**
  * The most bytes the player may type into a notepad, and the most a script's
@@ -151,81 +149,3 @@ export type NotepadAction =
 export interface NotepadActionMessage extends MessageBase<"notepadAction"> {
   readonly action: NotepadAction;
 }
-
-const fontSchema = s.object({
-  name: s.bytes,
-  size: s.integer,
-  weight: s.integer,
-  italic: s.boolean,
-  underline: s.boolean,
-  strikeout: s.boolean,
-  charset: s.integer,
-});
-
-const placeSchema = s.object({
-  left: s.integer,
-  top: s.integer,
-  width: s.integer,
-  height: s.integer,
-});
-
-const propertiesSchema = s.object({
-  readOnly: s.boolean,
-  modified: s.boolean,
-  path: s.nullable(s.bytes),
-  textColour: rgbSchema,
-  backColour: rgbSchema,
-  font: fontSchema,
-  place: placeSchema,
-  asksToSave: s.boolean,
-  related: s.boolean,
-});
-
-export const notepadSchema = s.object({
-  ...envelopeFields("notepad"),
-  changes: s.array(
-    s.union(
-      s.object({
-        op: s.literal("create"),
-        id: s.integer,
-        title: s.bytes,
-        text: s.bytes,
-        properties: propertiesSchema,
-        front: s.boolean,
-      }),
-      s.object({ op: s.literal("append"), id: s.integer, revision: s.integer, text: s.bytes }),
-      s.object({ op: s.literal("replace"), id: s.integer, revision: s.integer, text: s.bytes }),
-      s.object({ op: s.literal("properties"), id: s.integer, properties: propertiesSchema }),
-      s.object({ op: s.literal("activate"), id: s.integer, focus: s.boolean }),
-      s.object({ op: s.literal("close"), id: s.integer }),
-      s.object({
-        op: s.literal("saved"),
-        id: s.integer,
-        path: s.nullable(s.bytes),
-        problem: s.nullable(s.string),
-      }),
-    ),
-  ),
-});
-
-export const notepadActionSchema = s.object({
-  ...envelopeFields("notepadAction"),
-  action: s.union(
-    s.object({
-      op: s.literal("edit"),
-      id: s.integer,
-      revision: s.integer,
-      start: s.integer,
-      end: s.integer,
-      text: s.bytes,
-    }),
-    s.object({ op: s.literal("save"), id: s.integer, path: s.bytes }),
-    s.object({ op: s.literal("close"), id: s.integer, save: s.nullable(s.bytes) }),
-  ),
-});
-
-export const notepadsAgree: [
-  s.Equal<s.Infer<typeof propertiesSchema>, NotepadProperties>,
-  s.Equal<s.Infer<typeof notepadSchema>, NotepadMessage>,
-  s.Equal<s.Infer<typeof notepadActionSchema>, NotepadActionMessage>,
-] = [true, true, true];

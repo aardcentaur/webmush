@@ -19,8 +19,6 @@
 // lines in its question and the engine's sending agree.
 
 import type { Bytes, MessageBase } from "./envelope.ts";
-import { envelopeFields } from "./envelope.ts";
-import * as s from "./schema.ts";
 
 /**
  * How the text is sent (MUSHclient's paste and send-file options, as the
@@ -129,56 +127,3 @@ export function splitLines(text: Uint8Array): Uint8Array[] {
   if (start < text.length) out.push(text.subarray(start));
   return out;
 }
-
-const settingsSchema = s.object({
-  preamble: s.bytes,
-  linePreamble: s.bytes,
-  linePostamble: s.bytes,
-  postamble: s.bytes,
-  commentedSoftcode: s.boolean,
-  delay: s.integer,
-  perLines: s.integer,
-  echo: s.boolean,
-});
-
-const sourceSchema = s.oneOf("paste", "file");
-
-export const sendToWorldSchema = s.object({
-  ...envelopeFields("sendToWorld"),
-  action: s.union(
-    s.object({
-      op: s.literal("start"),
-      source: sourceSchema,
-      text: s.bytes,
-      settings: settingsSchema,
-    }),
-    s.object({ op: s.literal("cancel") }),
-  ),
-});
-
-export const debugPacketsSchema = s.object({ ...envelopeFields("debugPackets"), on: s.boolean });
-
-export const sendProgressSchema = s.object({
-  effect: s.literal("sendProgress"),
-  source: sourceSchema,
-  state: s.oneOf("sending", "done", "cancelled", "stopped"),
-  sent: s.integer,
-  total: s.integer,
-  reason: s.nullable(s.string),
-});
-
-export const inputFontSchema = s.object({
-  effect: s.literal("inputFont"),
-  name: s.bytes,
-  points: s.integer,
-  weight: s.integer,
-  italic: s.boolean,
-});
-
-export const inputAgree: [
-  s.Equal<s.Infer<typeof settingsSchema>, SendSettings>,
-  s.Equal<s.Infer<typeof sendToWorldSchema>, SendToWorldMessage>,
-  s.Equal<s.Infer<typeof debugPacketsSchema>, DebugPacketsMessage>,
-  s.Equal<s.Infer<typeof sendProgressSchema>, SendProgressEffect>,
-  s.Equal<s.Infer<typeof inputFontSchema>, InputFontEffect>,
-] = [true, true, true, true, true];

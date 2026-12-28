@@ -7,8 +7,6 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { checkMessage } from "../protocol/messages.ts";
-import { PROTOCOL_VERSION } from "../protocol/envelope.ts";
 import type { ChoiceStore } from "./pagesettings.ts";
 import { pageStateFrom, samePageState } from "./startup.ts";
 import {
@@ -143,16 +141,4 @@ test("matching aliases as UTF-8 text is off by default, kept under its own key, 
   assert.equal(on.aliasesUtf8, true);
   assert.equal(samePageState(off, on), false, "a change is sent to the engine");
   assert.equal(samePageState(on, pageStateFrom({ ...measured, aliasesUtf8: true })), true);
-  assert.deepEqual(
-    checkMessage("page", { version: PROTOCOL_VERSION, kind: "pageState", page: on }),
-    [],
-  );
-  assert.equal(
-    checkMessage("page", {
-      version: PROTOCOL_VERSION,
-      kind: "pageState",
-      page: { ...on, aliasesUtf8: "yes" },
-    }).length,
-    1,
-  );
 });

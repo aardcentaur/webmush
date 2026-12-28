@@ -4,8 +4,6 @@
 // What every message between the engine (the worker) and the page carries,
 // and the few plain types every other file here uses.
 
-import * as s from "./schema.ts";
-
 /**
  * The protocol's version. The page and the engine are
  * served together and must agree; a mismatch means a stale cached file and is
@@ -69,12 +67,3 @@ export type Rgb = number;
  * `status`, not on each line.
  */
 export type Encoding = "utf-8" | "windows-1252";
-
-export const ENCODINGS = ["utf-8", "windows-1252"] as const satisfies readonly Encoding[];
-
-// Schemas (see schema.ts).
-
-export const envelopeFields = <const K extends string>(kind: K) =>
-  ({ version: s.literal(PROTOCOL_VERSION), kind: s.literal(kind) }) as const;
-export const encodingSchema = s.oneOf(...ENCODINGS);
-export const rgbSchema = s.integer;

@@ -13,12 +13,7 @@
 // does not wait for a result that will not come.
 
 import { isEnvelope, PROTOCOL_VERSION } from "../protocol/envelope.ts";
-import * as s from "../protocol/schema.ts";
-import {
-  type ThreadDoneMessage,
-  type ThreadRunMessage,
-  threadRunSchema,
-} from "../protocol/thread.ts";
+import type { ThreadDoneMessage, ThreadRunMessage } from "../protocol/thread.ts";
 import { runThread } from "./modules/thread-runtime.ts";
 import { loadVmHost } from "./vm-host/host.ts";
 
@@ -45,8 +40,6 @@ scope.addEventListener("message", (e: MessageEvent) => {
   if (!isEnvelope(value) || value.kind !== "threadRun") {
     return refuse("the worker was sent something that is not a thread to run");
   }
-  const problems = s.check(threadRunSchema, value);
-  if (problems.length > 0) return refuse(`the thread to run is malformed: ${problems.join("; ")}`);
   started = true;
   runThread(value as ThreadRunMessage, {
     loadHost: loadVmHost,
