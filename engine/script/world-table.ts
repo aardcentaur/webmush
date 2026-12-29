@@ -7,3455 +7,497 @@
 // functions of Fiendish's MUSHclient.
 
 import type { WorldSignature } from "../api/world.ts";
+import { xterm256 } from "../net/colours.ts";
+import { parseSignature } from "./signature-text.ts";
+import { COLOUR_NAMES } from "./xml/tables.ts";
 
-export const WORLD_SIGNATURES: readonly WorldSignature[] = [
-  {
-    table: "utils",
-    name: "activatenotepad",
-    args: [{ kind: "string", stock: true }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "utils",
-    name: "appendtonotepad",
-    args: [
-      { kind: "string", stock: true },
-      { kind: "string", stock: true },
-      {
-        kind: "optional boolean",
-        default: false,
-      },
-    ],
-    order: [1, 2, 3],
-    variadic: null,
-  },
-  { table: "utils", name: "callbackslist", args: [], order: [], variadic: null },
-  {
-    table: "utils",
-    name: "choose",
-    args: [
-      { kind: "string", stock: true },
-      { kind: "optional string", stock: true, default: "MUSHclient" },
-      { kind: "any" },
-      { kind: "any" },
-    ],
-    order: [1, 2],
-    variadic: null,
-  },
-  {
-    table: "utils",
-    name: "colourcube",
-    args: [{ kind: "number", stock: true }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "utils",
-    name: "directorypicker",
-    args: [
-      { kind: "optional string", stock: true, default: "" },
-      {
-        kind: "optional string",
-        stock: true,
-        default: "",
-      },
-    ],
-    order: [1, 2],
-    variadic: null,
-  },
-  {
-    table: "utils",
-    name: "edit_distance",
-    args: [
-      { kind: "string", stock: true },
-      { kind: "string", stock: true },
-    ],
-    order: [2, 1],
-    variadic: null,
-  },
-  {
-    table: "utils",
-    name: "editbox",
-    args: [
-      { kind: "string", stock: true },
-      { kind: "optional string", stock: true, default: "MUSHclient" },
-      { kind: "optional string", stock: true, default: "" },
-      { kind: "optional string", stock: true, default: "" },
-      { kind: "optional number", stock: true, default: 9 },
-      { kind: "any" },
-    ],
-    order: [1, 2, 3, 4, 5],
-    variadic: null,
-  },
-  {
-    table: "utils",
-    name: "filepicker",
-    args: [
-      { kind: "optional string", stock: true, default: "" },
-      { kind: "optional string", stock: true, default: "" },
-      { kind: "optional string", stock: true, default: "" },
-      { kind: "any" },
-      { kind: "optional boolean", default: false },
-    ],
-    order: [1, 2, 3, 5],
-    variadic: null,
-  },
-  {
-    table: "utils",
-    name: "filterpicker",
-    args: [
-      { kind: "any" },
-      { kind: "optional string", stock: true, default: "Filter" },
-      { kind: "optional string", stock: true, default: "" },
-      { kind: "optional boolean", default: false },
-      { kind: "any" },
-      { kind: "any" },
-    ],
-    order: [2, 3, 4],
-    variadic: null,
-  },
-  {
-    table: "utils",
-    name: "fontpicker",
-    args: [
-      { kind: "optional string", stock: true, default: "" },
-      {
-        kind: "optional number",
-        stock: true,
-        default: 10,
-      },
-      { kind: "optional number", stock: true, default: 0 },
-    ],
-    order: [1, 2, 3],
-    variadic: null,
-  },
-  { table: "utils", name: "functionargs", args: [], order: [], variadic: null },
-  { table: "utils", name: "functionlist", args: [], order: [], variadic: null },
-  { table: "utils", name: "getfontfamilies", args: [], order: [], variadic: null },
-  {
-    table: "utils",
-    name: "glyph_available",
-    args: [
-      { kind: "string", stock: true },
-      { kind: "number", stock: true },
-    ],
-    order: [1, 2],
-    variadic: null,
-  },
-  { table: "utils", name: "info", args: [], order: [], variadic: null },
-  { table: "utils", name: "infotypes", args: [], order: [], variadic: null },
-  {
-    table: "utils",
-    name: "inputbox",
-    args: [
-      { kind: "string", stock: true },
-      { kind: "optional string", stock: true, default: "MUSHclient" },
-      { kind: "optional string", stock: true, default: "" },
-      { kind: "optional string", stock: true, default: "" },
-      { kind: "optional number", stock: true, default: 9 },
-      { kind: "any" },
-    ],
-    order: [1, 2, 3, 4, 5],
-    variadic: null,
-  },
-  {
-    table: "utils",
-    name: "listbox",
-    args: [
-      { kind: "string", stock: true },
-      { kind: "optional string", stock: true, default: "MUSHclient" },
-      { kind: "any" },
-      { kind: "any" },
-    ],
-    order: [1, 2],
-    variadic: null,
-  },
-  {
-    table: "utils",
-    name: "menufontsize",
-    args: [{ kind: "optional number", stock: true, default: 0 }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "utils",
-    name: "metaphone",
-    args: [
-      { kind: "string", stock: true },
-      {
-        kind: "optional number",
-        stock: true,
-        default: 4,
-      },
-    ],
-    order: [2, 1],
-    variadic: null,
-  },
-  {
-    table: "utils",
-    name: "msgbox",
-    args: [
-      { kind: "string", stock: true },
-      { kind: "optional string", stock: true, default: "MUSHclient" },
-      { kind: "optional string", stock: true, default: "ok" },
-      { kind: "optional string", stock: true, default: "!" },
-      { kind: "optional number", stock: true, default: 1 },
-    ],
-    order: [1, 2, 3, 4, 5],
-    variadic: null,
-  },
-  {
-    table: "utils",
-    name: "multilistbox",
-    args: [
-      { kind: "string", stock: true },
-      { kind: "optional string", stock: true, default: "MUSHclient" },
-      { kind: "any" },
-      { kind: "any" },
-    ],
-    order: [1, 2],
-    variadic: null,
-  },
-  { table: "utils", name: "reload_global_prefs", args: [], order: [], variadic: null },
-  {
-    table: "utils",
-    name: "sendtofront",
-    args: [{ kind: "string", stock: true }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "utils",
-    name: "setbackgroundcolour",
-    args: [{ kind: "optional number", stock: true, default: 0 }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "utils",
-    name: "shellexecute",
-    args: [
-      { kind: "string", stock: true },
-      { kind: "optional string", stock: true, default: "" },
-      { kind: "optional string", stock: true, default: "" },
-      { kind: "optional string", stock: true, default: "open" },
-      { kind: "optional number", stock: true, default: 1 },
-    ],
-    order: [1, 2, 3, 4, 5],
-    variadic: null,
-  },
-  {
-    table: "utils",
-    name: "showdebugstatus",
-    args: [{ kind: "optional boolean", default: true }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "utils",
-    name: "spellcheckdialog",
-    args: [{ kind: "string", stock: true }, { kind: "any" }],
-    order: [1],
-    variadic: null,
-  },
-  { table: "utils", name: "timer", args: [], order: [], variadic: null },
-  {
-    table: "utils",
-    name: "umsgbox",
-    args: [
-      { kind: "string", stock: true },
-      { kind: "optional string", stock: true, default: "MUSHclient" },
-      { kind: "optional string", stock: true, default: "ok" },
-      { kind: "optional string", stock: true, default: "!" },
-      { kind: "optional number", stock: true, default: 1 },
-    ],
-    order: [1, 2, 3, 4, 5],
-    variadic: null,
-  },
-  {
-    table: "utils",
-    name: "utf8convert",
-    args: [{ kind: "string", stock: true }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "utils",
-    name: "utf8decode",
-    args: [{ kind: "string", stock: true, whole: true }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "utils",
-    name: "utf8encode",
-    args: [],
-    order: ["variadic"],
-    variadic: { kind: "repeat", from: 1, each: { kind: "any" } },
-  },
-  {
-    table: "utils",
-    name: "utf8sub",
-    args: [
-      { kind: "string", stock: true, whole: true },
-      {
-        kind: "number",
-        stock: true,
-        integer: true,
-      },
-      { kind: "optional number", stock: true, integer: true, default: -1 },
-    ],
-    order: [1, 2, 3],
-    variadic: null,
-  },
-  {
-    table: "utils",
-    name: "utf8valid",
-    args: [{ kind: "string", stock: true, whole: true }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "utils",
-    name: "xmlread",
-    args: [{ kind: "string", stock: true, whole: true }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "ANSI",
-    args: [],
-    order: ["variadic"],
-    variadic: { kind: "repeat", from: 1, each: { kind: "number" } },
-  },
-  {
-    table: "world",
-    name: "Accelerator",
-    args: [{ kind: "string" }, { kind: "string" }],
-    order: [2, 1],
-    variadic: null,
-  },
-  { table: "world", name: "AcceleratorList", args: [], order: [], variadic: null },
-  {
-    table: "world",
-    name: "AcceleratorTo",
-    args: [{ kind: "string" }, { kind: "string" }, { kind: "number" }],
-    order: [3, 2, 1],
-    variadic: null,
-  },
-  { table: "world", name: "Activate", args: [], order: [], variadic: null },
-  { table: "world", name: "ActivateClient", args: [], order: [], variadic: null },
-  {
-    table: "world",
-    name: "ActivateNotepad",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "AddAlias",
-    args: [
-      { kind: "string" },
-      { kind: "string" },
-      { kind: "string" },
-      { kind: "number" },
-      { kind: "optional string", default: "" },
-    ],
-    order: [5, 4, 3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "AddFont",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "AddMapperComment",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "AddSpellCheckWord",
-    args: [
-      { kind: "string" },
-      { kind: "string" },
-      {
-        kind: "optional string",
-        default: "",
-      },
-    ],
-    order: [3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "AddTimer",
-    args: [
-      { kind: "string", name: true },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "string" },
-      { kind: "number" },
-      { kind: "optional string", default: "" },
-    ],
-    order: [7, 6, 5, 4, 3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "AddToMapper",
-    args: [{ kind: "string" }, { kind: "optional string", default: "" }],
-    order: [2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "AddTrigger",
-    args: [
-      { kind: "string" },
-      { kind: "string" },
-      { kind: "string" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "string" },
-      { kind: "optional string", default: "" },
-    ],
-    order: [8, 7, 6, 5, 4, 3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "AddTriggerEx",
-    args: [
-      { kind: "string", name: true },
-      { kind: "string" },
-      { kind: "string" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "string" },
-      { kind: "string" },
-      { kind: "number" },
-      { kind: "optional number", default: 100 },
-    ],
-    order: [10, 9, 8, 7, 6, 5, 4, 3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "AdjustColour",
-    args: [{ kind: "number" }, { kind: "number" }],
-    order: [2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "AnsiNote",
-    args: [],
-    order: ["variadic"],
-    variadic: { kind: "concat", from: 1, separator: "" },
-  },
-  {
-    table: "world",
-    name: "AppendToNotepad",
-    args: [{ kind: "string" }],
-    order: ["variadic", 1],
-    variadic: { kind: "concat", from: 2, separator: "" },
-  },
-  {
-    table: "world",
-    name: "ArrayClear",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  { table: "world", name: "ArrayCount", args: [], order: [], variadic: null },
-  {
-    table: "world",
-    name: "ArrayCreate",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "ArrayDelete",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "ArrayDeleteKey",
-    args: [{ kind: "string" }, { kind: "string" }],
-    order: [2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "ArrayExists",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "ArrayExport",
-    args: [{ kind: "string" }, { kind: "optional string", default: "," }],
-    order: [2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "ArrayExportKeys",
-    args: [{ kind: "string" }, { kind: "optional string", default: "," }],
-    order: [2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "ArrayGet",
-    args: [{ kind: "string" }, { kind: "string" }],
-    order: [2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "ArrayGetFirstKey",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "ArrayGetLastKey",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "ArrayImport",
-    args: [{ kind: "string" }, { kind: "any" }, { kind: "any" }],
-    order: [1, 3, 2],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "ArrayKeyExists",
-    args: [{ kind: "string" }, { kind: "string" }],
-    order: [2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "ArrayList",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  { table: "world", name: "ArrayListAll", args: [], order: [], variadic: null },
-  {
-    table: "world",
-    name: "ArrayListKeys",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "ArrayListValues",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "ArraySet",
-    args: [{ kind: "string" }, { kind: "string" }, { kind: "string" }],
-    order: [3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "ArraySize",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "Base64Decode",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "Base64Encode",
-    args: [{ kind: "string" }, { kind: "optional boolean", default: false }],
-    order: [2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "BlendPixel",
-    args: [
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      {
-        kind: "optional number",
-        default: 1,
-      },
-    ],
-    order: [4, 3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "Bookmark",
-    args: [{ kind: "number" }, { kind: "optional boolean", default: true }],
-    order: [2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "BroadcastPlugin",
-    args: [{ kind: "number" }, { kind: "optional string", default: "" }],
-    order: [2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "CallPlugin",
-    args: [{ kind: "string", name: true }, { kind: "string" }, { kind: "any" }],
-    order: [1, 2],
-    variadic: { kind: "pass-through", from: 3 },
-  },
-  {
-    table: "world",
-    name: "ChangeDir",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "ChatAcceptCalls",
-    args: [{ kind: "optional number", default: 4050 }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "ChatCall",
-    args: [{ kind: "string" }, { kind: "optional number", default: 4050 }],
-    order: [2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "ChatCallzChat",
-    args: [{ kind: "string" }, { kind: "optional number", default: 4050 }],
-    order: [2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "ChatDisconnect",
-    args: [{ kind: "number" }],
-    order: [1],
-    variadic: null,
-  },
-  { table: "world", name: "ChatDisconnectAll", args: [], order: [], variadic: null },
-  {
-    table: "world",
-    name: "ChatEverybody",
-    args: [{ kind: "string" }, { kind: "optional boolean", default: false }],
-    order: [2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "ChatGetID",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "ChatGroup",
-    args: [
-      { kind: "string" },
-      { kind: "string" },
-      {
-        kind: "optional boolean",
-        default: false,
-      },
-    ],
-    order: [3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "ChatID",
-    args: [
-      { kind: "number" },
-      { kind: "string" },
-      {
-        kind: "optional boolean",
-        default: false,
-      },
-    ],
-    order: [3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "ChatMessage",
-    args: [
-      { kind: "number" },
-      { kind: "number" },
-      {
-        kind: "optional string",
-        default: "",
-      },
-    ],
-    order: [3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "ChatNameChange",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "ChatNote",
-    args: [{ kind: "number" }, { kind: "optional string", default: "" }],
-    order: [2, 1],
-    variadic: null,
-  },
-  { table: "world", name: "ChatPasteEverybody", args: [], order: [], variadic: null },
-  {
-    table: "world",
-    name: "ChatPasteText",
-    args: [{ kind: "number" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "ChatPeekConnections",
-    args: [{ kind: "number" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "ChatPersonal",
-    args: [
-      { kind: "string" },
-      { kind: "string" },
-      {
-        kind: "optional boolean",
-        default: false,
-      },
-    ],
-    order: [3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "ChatPing",
-    args: [{ kind: "number" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "ChatRequestConnections",
-    args: [{ kind: "number" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "ChatSendFile",
-    args: [{ kind: "number" }, { kind: "optional string", default: "" }],
-    order: [2, 1],
-    variadic: null,
-  },
-  { table: "world", name: "ChatStopAcceptingCalls", args: [], order: [], variadic: null },
-  {
-    table: "world",
-    name: "ChatStopFileTransfer",
-    args: [{ kind: "number" }],
-    order: [1],
-    variadic: null,
-  },
-  { table: "world", name: "CloseLog", args: [], order: [], variadic: null },
-  {
-    table: "world",
-    name: "CloseNotepad",
-    args: [{ kind: "string" }, { kind: "optional boolean", default: false }],
-    order: [2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "ColourNameToRGB",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "ColourNote",
-    args: [],
-    order: ["variadic"],
-    variadic: {
-      kind: "groups",
-      from: 1,
-      group: [
-        { kind: "optional string", default: "" },
-        {
-          kind: "optional string",
-          default: "",
-        },
-        { kind: "string" },
-      ],
-      order: [3, 2, 1],
-    },
-  },
-  {
-    table: "world",
-    name: "ColourTell",
-    args: [],
-    order: ["variadic"],
-    variadic: {
-      kind: "groups",
-      from: 1,
-      group: [
-        { kind: "optional string", default: "" },
-        {
-          kind: "optional string",
-          default: "",
-        },
-        { kind: "string" },
-      ],
-      order: [3, 2, 1],
-    },
-  },
-  { table: "world", name: "Connect", args: [], order: [], variadic: null },
-  { table: "world", name: "CreateGUID", args: [], order: [], variadic: null },
-  {
-    table: "world",
-    name: "DatabaseChanges",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "DatabaseClose",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "DatabaseColumnName",
-    args: [{ kind: "string" }, { kind: "number" }],
-    order: [2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "DatabaseColumnNames",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "DatabaseColumnText",
-    args: [{ kind: "string" }, { kind: "number" }],
-    order: [1, 2],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "DatabaseColumnType",
-    args: [{ kind: "string" }, { kind: "number" }],
-    order: [2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "DatabaseColumnValue",
-    args: [{ kind: "string" }, { kind: "number" }],
-    order: [1, 2],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "DatabaseColumnValues",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "DatabaseColumns",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "DatabaseError",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "DatabaseExec",
-    args: [{ kind: "string" }, { kind: "string" }],
-    order: [2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "DatabaseFinalize",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "DatabaseGetField",
-    args: [{ kind: "string" }, { kind: "string" }],
-    order: [1, 2],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "DatabaseInfo",
-    args: [{ kind: "string" }, { kind: "number" }],
-    order: [2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "DatabaseLastInsertRowid",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  { table: "world", name: "DatabaseList", args: [], order: [], variadic: null },
-  {
-    table: "world",
-    name: "DatabaseOpen",
-    args: [
-      { kind: "string" },
-      { kind: "string" },
-      {
-        kind: "optional number",
-        default: 6,
-      },
-    ],
-    order: [3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "DatabasePrepare",
-    args: [{ kind: "string" }, { kind: "string" }],
-    order: [2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "DatabaseReset",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "DatabaseStep",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "DatabaseTotalChanges",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "Debug",
-    args: [{ kind: "optional string", default: "" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "DeleteAlias",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "DeleteAliasGroup",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  { table: "world", name: "DeleteAllMapItems", args: [], order: [], variadic: null },
-  { table: "world", name: "DeleteCommandHistory", args: [], order: [], variadic: null },
-  {
-    table: "world",
-    name: "DeleteGroup",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  { table: "world", name: "DeleteLastMapItem", args: [], order: [], variadic: null },
-  {
-    table: "world",
-    name: "DeleteLines",
-    args: [{ kind: "number" }],
-    order: [1],
-    variadic: null,
-  },
-  { table: "world", name: "DeleteOutput", args: [], order: [], variadic: null },
-  { table: "world", name: "DeleteTemporaryAliases", args: [], order: [], variadic: null },
-  { table: "world", name: "DeleteTemporaryTimers", args: [], order: [], variadic: null },
-  {
-    table: "world",
-    name: "DeleteTemporaryTriggers",
-    args: [],
-    order: [],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "DeleteTimer",
-    args: [{ kind: "string", name: true }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "DeleteTimerGroup",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "DeleteTrigger",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "DeleteTriggerGroup",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "DeleteVariable",
-    args: [{ kind: "string", name: true }],
-    order: [1],
-    variadic: null,
-  },
-  { table: "world", name: "DiscardQueue", args: [], order: [], variadic: null },
-  { table: "world", name: "Disconnect", args: [], order: [], variadic: null },
-  {
-    table: "world",
-    name: "DoAfter",
-    args: [{ kind: "number" }, { kind: "string" }],
-    order: [2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "DoAfterNote",
-    args: [{ kind: "number" }, { kind: "string" }],
-    order: [2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "DoAfterSpecial",
-    args: [{ kind: "number" }, { kind: "string" }, { kind: "number" }],
-    order: [3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "DoAfterSpeedWalk",
-    args: [{ kind: "number" }, { kind: "string" }],
-    order: [2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "DoCommand",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "EditDistance",
-    args: [{ kind: "string" }, { kind: "string" }],
-    order: [2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "EnableAlias",
-    args: [{ kind: "string" }, { kind: "optional boolean", default: true }],
-    order: [2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "EnableAliasGroup",
-    args: [{ kind: "string" }, { kind: "optional boolean", default: true }],
-    order: [2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "EnableGroup",
-    args: [{ kind: "string" }, { kind: "optional boolean", default: true }],
-    order: [2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "EnableMapping",
-    args: [{ kind: "optional boolean", default: true }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "EnablePlugin",
-    args: [
-      { kind: "string", name: true },
-      { kind: "optional boolean", default: true },
-    ],
-    order: [2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "EnableTimer",
-    args: [
-      { kind: "string", name: true },
-      { kind: "optional boolean", default: true },
-    ],
-    order: [2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "EnableTimerGroup",
-    args: [{ kind: "string" }, { kind: "optional boolean", default: true }],
-    order: [2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "EnableTrigger",
-    args: [
-      { kind: "string", name: true },
-      { kind: "optional boolean", default: true },
-    ],
-    order: [2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "EnableTriggerGroup",
-    args: [{ kind: "string" }, { kind: "optional boolean", default: true }],
-    order: [2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "ErrorDesc",
-    args: [{ kind: "number" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "EvaluateSpeedwalk",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "Execute",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "ExportXML",
-    args: [{ kind: "number" }, { kind: "string" }],
-    order: [2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "FilterPixel",
-    args: [{ kind: "number" }, { kind: "number" }, { kind: "number" }],
-    order: [3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "FixupEscapeSequences",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "FixupHTML",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  { table: "world", name: "FlashIcon", args: [], order: [], variadic: null },
-  { table: "world", name: "FlushLog", args: [], order: [], variadic: null },
-  { table: "world", name: "GenerateName", args: [], order: [], variadic: null },
-  {
-    table: "world",
-    name: "GetAlias",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "GetAliasInfo",
-    args: [{ kind: "string" }, { kind: "number" }],
-    order: [2, 1],
-    variadic: null,
-  },
-  { table: "world", name: "GetAliasList", args: [], order: [], variadic: null },
-  {
-    table: "world",
-    name: "GetAliasOption",
-    args: [{ kind: "string" }, { kind: "string" }],
-    order: [2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "GetAliasWildcard",
-    args: [{ kind: "string" }, { kind: "string" }],
-    order: [2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "GetAlphaOption",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  { table: "world", name: "GetAlphaOptionList", args: [], order: [], variadic: null },
-  {
-    table: "world",
-    name: "GetBoldColour",
-    args: [{ kind: "number" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "GetChatInfo",
-    args: [{ kind: "number" }, { kind: "number" }],
-    order: [2, 1],
-    variadic: null,
-  },
-  { table: "world", name: "GetChatList", args: [], order: [], variadic: null },
-  {
-    table: "world",
-    name: "GetChatOption",
-    args: [{ kind: "number" }, { kind: "string" }],
-    order: [2, 1],
-    variadic: null,
-  },
-  { table: "world", name: "GetClipboard", args: [], order: [], variadic: null },
-  { table: "world", name: "GetCommand", args: [], order: [], variadic: null },
-  {
-    table: "world",
-    name: "GetCommandList",
-    args: [{ kind: "number" }],
-    order: [1],
-    variadic: null,
-  },
-  { table: "world", name: "GetConnectDuration", args: [], order: [], variadic: null },
-  {
-    table: "world",
-    name: "GetCurrentValue",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "GetCustomColourBackground",
-    args: [{ kind: "number" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "GetCustomColourName",
-    args: [{ kind: "number" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "GetCustomColourText",
-    args: [{ kind: "number" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "GetDefaultValue",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "GetDeviceCaps",
-    args: [{ kind: "number" }],
-    order: [1],
-    variadic: null,
-  },
-  { table: "world", name: "GetEchoInput", args: [], order: [], variadic: null },
-  {
-    table: "world",
-    name: "GetEntity",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  { table: "world", name: "GetFrame", args: [], order: [], variadic: null },
-  {
-    table: "world",
-    name: "GetGlobalOption",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  { table: "world", name: "GetGlobalOptionList", args: [], order: [], variadic: null },
-  {
-    table: "world",
-    name: "GetHostAddress",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "GetHostName",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "GetInfo",
-    args: [{ kind: "number" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "GetInternalCommandsList",
-    args: [],
-    order: [],
-    variadic: null,
-  },
-  { table: "world", name: "GetLineCount", args: [], order: [], variadic: null },
-  {
-    table: "world",
-    name: "GetLineInfo",
-    args: [{ kind: "number" }, { kind: "optional number", default: 0 }],
-    order: [1, 2],
-    variadic: null,
-  },
-  { table: "world", name: "GetLinesInBufferCount", args: [], order: [], variadic: null },
-  {
-    table: "world",
-    name: "GetLoadedValue",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  { table: "world", name: "GetLogInput", args: [], order: [], variadic: null },
-  { table: "world", name: "GetLogNotes", args: [], order: [], variadic: null },
-  { table: "world", name: "GetLogOutput", args: [], order: [], variadic: null },
-  {
-    table: "world",
-    name: "GetMainWindowPosition",
-    args: [{ kind: "optional boolean", default: false }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "GetMapColour",
-    args: [{ kind: "number" }],
-    order: [1],
-    variadic: null,
-  },
-  { table: "world", name: "GetMapping", args: [], order: [], variadic: null },
-  { table: "world", name: "GetMappingCount", args: [], order: [], variadic: null },
-  {
-    table: "world",
-    name: "GetMappingItem",
-    args: [{ kind: "number" }],
-    order: [1],
-    variadic: null,
-  },
-  { table: "world", name: "GetMappingString", args: [], order: [], variadic: null },
-  {
-    table: "world",
-    name: "GetNormalColour",
-    args: [{ kind: "number" }],
-    order: [1],
-    variadic: null,
-  },
-  { table: "world", name: "GetNoteColour", args: [], order: [], variadic: null },
-  { table: "world", name: "GetNoteColourBack", args: [], order: [], variadic: null },
-  { table: "world", name: "GetNoteColourFore", args: [], order: [], variadic: null },
-  { table: "world", name: "GetNoteStyle", args: [], order: [], variadic: null },
-  {
-    table: "world",
-    name: "GetNotepadLength",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "GetNotepadList",
-    args: [{ kind: "optional boolean", default: false }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "GetNotepadText",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "GetNotepadWindowPosition",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  { table: "world", name: "GetNotes", args: [], order: [], variadic: null },
-  {
-    table: "world",
-    name: "GetOption",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  { table: "world", name: "GetOptionList", args: [], order: [], variadic: null },
-  {
-    table: "world",
-    name: "GetPluginAliasInfo",
-    args: [{ kind: "string" }, { kind: "string" }, { kind: "number" }],
-    order: [3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "GetPluginAliasList",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "GetPluginAliasOption",
-    args: [{ kind: "string" }, { kind: "string" }, { kind: "string" }],
-    order: [3, 2, 1],
-    variadic: null,
-  },
-  { table: "world", name: "GetPluginID", args: [], order: [], variadic: null },
-  {
-    table: "world",
-    name: "GetPluginInfo",
-    args: [{ kind: "string", name: true }, { kind: "number" }],
-    order: [2, 1],
-    variadic: null,
-  },
-  { table: "world", name: "GetPluginList", args: [], order: [], variadic: null },
-  { table: "world", name: "GetPluginName", args: [], order: [], variadic: null },
-  {
-    table: "world",
-    name: "GetPluginTimerInfo",
-    args: [{ kind: "string" }, { kind: "string" }, { kind: "number" }],
-    order: [3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "GetPluginTimerList",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "GetPluginTimerOption",
-    args: [{ kind: "string" }, { kind: "string" }, { kind: "string" }],
-    order: [3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "GetPluginTriggerInfo",
-    args: [{ kind: "string" }, { kind: "string" }, { kind: "number" }],
-    order: [3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "GetPluginTriggerList",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "GetPluginTriggerOption",
-    args: [{ kind: "string" }, { kind: "string" }, { kind: "string" }],
-    order: [3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "GetPluginVariable",
-    args: [
-      { kind: "string", name: true },
-      { kind: "string", name: true },
-    ],
-    order: [2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "GetPluginVariableList",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  { table: "world", name: "GetQueue", args: [], order: [], variadic: null },
-  { table: "world", name: "GetReceivedBytes", args: [], order: [], variadic: null },
-  {
-    table: "world",
-    name: "GetRecentLines",
-    args: [{ kind: "number" }],
-    order: [1],
-    variadic: null,
-  },
-  { table: "world", name: "GetRemoveMapReverses", args: [], order: [], variadic: null },
-  { table: "world", name: "GetScriptTime", args: [], order: [], variadic: null },
-  { table: "world", name: "GetSelectionEndColumn", args: [], order: [], variadic: null },
-  { table: "world", name: "GetSelectionEndLine", args: [], order: [], variadic: null },
-  {
-    table: "world",
-    name: "GetSelectionStartColumn",
-    args: [],
-    order: [],
-    variadic: null,
-  },
-  { table: "world", name: "GetSelectionStartLine", args: [], order: [], variadic: null },
-  { table: "world", name: "GetSentBytes", args: [], order: [], variadic: null },
-  {
-    table: "world",
-    name: "GetSoundStatus",
-    args: [{ kind: "number" }],
-    order: [1],
-    variadic: null,
-  },
-  { table: "world", name: "GetSpeedWalkDelay", args: [], order: [], variadic: null },
-  {
-    table: "world",
-    name: "GetStyleInfo",
-    args: [
-      { kind: "number" },
-      { kind: "optional number", default: 0 },
-      {
-        kind: "optional number",
-        default: 0,
-      },
-    ],
-    order: [1, 2, 3],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "GetSysColor",
-    args: [{ kind: "number" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "GetSystemMetrics",
-    args: [{ kind: "number" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "GetTimer",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "GetTimerInfo",
-    args: [{ kind: "string" }, { kind: "number" }],
-    order: [2, 1],
-    variadic: null,
-  },
-  { table: "world", name: "GetTimerList", args: [], order: [], variadic: null },
-  {
-    table: "world",
-    name: "GetTimerOption",
-    args: [{ kind: "string" }, { kind: "string" }],
-    order: [2, 1],
-    variadic: null,
-  },
-  { table: "world", name: "GetTrace", args: [], order: [], variadic: null },
-  {
-    table: "world",
-    name: "GetTrigger",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "GetTriggerInfo",
-    args: [{ kind: "string" }, { kind: "number" }],
-    order: [2, 1],
-    variadic: null,
-  },
-  { table: "world", name: "GetTriggerList", args: [], order: [], variadic: null },
-  {
-    table: "world",
-    name: "GetTriggerOption",
-    args: [{ kind: "string" }, { kind: "string" }],
-    order: [2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "GetTriggerWildcard",
-    args: [{ kind: "string" }, { kind: "string" }],
-    order: [2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "GetUdpPort",
-    args: [{ kind: "number" }, { kind: "number" }],
-    order: [2, 1],
-    variadic: null,
-  },
-  { table: "world", name: "GetUniqueID", args: [], order: [], variadic: null },
-  { table: "world", name: "GetUniqueNumber", args: [], order: [], variadic: null },
-  {
-    table: "world",
-    name: "GetVariable",
-    args: [{ kind: "string", name: true }],
-    order: [1],
-    variadic: null,
-  },
-  { table: "world", name: "GetVariableList", args: [], order: [], variadic: null },
-  {
-    table: "world",
-    name: "GetWorld",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "GetWorldById",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  { table: "world", name: "GetWorldID", args: [], order: [], variadic: null },
-  { table: "world", name: "GetWorldIdList", args: [], order: [], variadic: null },
-  { table: "world", name: "GetWorldList", args: [], order: [], variadic: null },
-  {
-    table: "world",
-    name: "GetWorldWindowPosition",
-    args: [
-      { kind: "optional number", default: 1 },
-      {
-        kind: "optional boolean",
-        default: false,
-      },
-      { kind: "optional boolean", default: false },
-    ],
-    order: [1, 2, 3],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "GetXMLEntity",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "Hash",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "Help",
-    args: [{ kind: "optional string", default: "" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "Hyperlink",
-    args: [
-      { kind: "string" },
-      { kind: "string" },
-      { kind: "string" },
-      { kind: "string" },
-      { kind: "string" },
-      { kind: "optional boolean", default: false },
-      { kind: "optional boolean", default: false },
-    ],
-    order: [7, 6, 5, 4, 3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "ImportXML",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "Info",
-    args: [],
-    order: ["variadic"],
-    variadic: { kind: "concat", from: 1, separator: "" },
-  },
-  {
-    table: "world",
-    name: "InfoBackground",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  { table: "world", name: "InfoClear", args: [], order: [], variadic: null },
-  {
-    table: "world",
-    name: "InfoColour",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "InfoFont",
-    args: [{ kind: "string" }, { kind: "number" }, { kind: "number" }],
-    order: [3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "IsAlias",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  { table: "world", name: "IsConnected", args: [], order: [], variadic: null },
-  { table: "world", name: "IsLogOpen", args: [], order: [], variadic: null },
-  {
-    table: "world",
-    name: "IsPluginInstalled",
-    args: [{ kind: "string", name: true }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "IsTimer",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "IsTrigger",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "LoadPlugin",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "LogSend",
-    args: [],
-    order: ["variadic"],
-    variadic: { kind: "concat", from: 1, separator: "" },
-  },
-  {
-    table: "world",
-    name: "MakeRegularExpression",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "MapColour",
-    args: [{ kind: "number" }, { kind: "number" }],
-    order: [2, 1],
-    variadic: null,
-  },
-  { table: "world", name: "MapColourList", args: [], order: [], variadic: null },
-  {
-    table: "world",
-    name: "Menu",
-    args: [{ kind: "string" }, { kind: "optional string", default: "" }],
-    order: [2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "Metaphone",
-    args: [{ kind: "string" }, { kind: "optional number", default: 4 }],
-    order: [2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "MoveMainWindow",
-    args: [
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      {
-        kind: "number",
-      },
-    ],
-    order: [4, 3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "MoveNotepadWindow",
-    args: [
-      { kind: "string" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-    ],
-    order: [5, 4, 3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "MoveWorldWindow",
-    args: [
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "optional number", default: 1 },
-    ],
-    order: [5, 4, 3, 2, 1],
-    variadic: null,
-  },
-  { table: "world", name: "MtRand", args: [], order: [], variadic: null },
-  {
-    table: "world",
-    name: "MtSrand",
-    args: [{ kind: "any" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "Note",
-    args: [],
-    order: ["variadic"],
-    variadic: { kind: "concat", from: 1, separator: "" },
-  },
-  {
-    table: "world",
-    name: "NoteColourName",
-    args: [{ kind: "string" }, { kind: "string" }],
-    order: [2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "NoteColourRGB",
-    args: [{ kind: "number" }, { kind: "number" }],
-    order: [2, 1],
-    variadic: null,
-  },
-  { table: "world", name: "NoteHr", args: [], order: [], variadic: null },
-  {
-    table: "world",
-    name: "NoteStyle",
-    args: [{ kind: "number" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "NotepadColour",
-    args: [{ kind: "string" }, { kind: "string" }, { kind: "string" }],
-    order: [3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "NotepadFont",
-    args: [
-      { kind: "string" },
-      { kind: "string" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "optional number", default: 0 },
-    ],
-    order: [5, 4, 3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "NotepadReadOnly",
-    args: [{ kind: "string" }, { kind: "optional boolean", default: true }],
-    order: [2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "NotepadSaveMethod",
-    args: [{ kind: "string" }, { kind: "number" }],
-    order: [2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "Open",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "OpenBrowser",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "OpenLog",
-    args: [{ kind: "string" }, { kind: "optional boolean", default: false }],
-    order: [2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "PasteCommand",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "Pause",
-    args: [{ kind: "optional boolean", default: true }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "PickColour",
-    args: [{ kind: "number" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "PlaySound",
-    args: [
-      { kind: "number" },
-      { kind: "optional string", default: "" },
-      { kind: "optional boolean", default: false },
-      { kind: "optional number", default: 0 },
-      { kind: "optional number", default: 0 },
-    ],
-    order: [5, 4, 3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "PlaySoundMemory",
-    args: [
-      { kind: "number" },
-      { kind: "string", stock: true, whole: true },
-      { kind: "optional boolean", default: false },
-      { kind: "optional number", default: 0 },
-      { kind: "optional number", default: 0 },
-    ],
-    order: [2, 5, 4, 3, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "PluginSupports",
-    args: [{ kind: "string" }, { kind: "string" }],
-    order: [2, 1],
-    variadic: null,
-  },
-  { table: "world", name: "PushCommand", args: [], order: [], variadic: null },
-  {
-    table: "world",
-    name: "Queue",
-    args: [{ kind: "string" }, { kind: "optional boolean", default: true }],
-    order: [2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "RGBColourToName",
-    args: [{ kind: "number" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "ReadNamesFile",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  { table: "world", name: "Redraw", args: [], order: [], variadic: null },
-  {
-    table: "world",
-    name: "ReloadPlugin",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "RemoveBacktracks",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  { table: "world", name: "Repaint", args: [], order: [], variadic: null },
-  {
-    table: "world",
-    name: "Replace",
-    args: [
-      { kind: "string" },
-      { kind: "string" },
-      { kind: "string" },
-      {
-        kind: "optional boolean",
-        default: true,
-      },
-    ],
-    order: [4, 3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "ReplaceNotepad",
-    args: [{ kind: "string" }],
-    order: ["variadic", 1],
-    variadic: { kind: "concat", from: 2, separator: "" },
-  },
-  { table: "world", name: "Reset", args: [], order: [], variadic: null },
-  { table: "world", name: "ResetIP", args: [], order: [], variadic: null },
-  { table: "world", name: "ResetStatusTime", args: [], order: [], variadic: null },
-  {
-    table: "world",
-    name: "ResetTimer",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  { table: "world", name: "ResetTimers", args: [], order: [], variadic: null },
-  {
-    table: "world",
-    name: "ReverseSpeedwalk",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "Save",
-    args: [{ kind: "any" }, { kind: "optional boolean", default: false }],
-    order: [2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "SaveNotepad",
-    args: [
-      { kind: "string" },
-      { kind: "string" },
-      {
-        kind: "optional boolean",
-        default: false,
-      },
-    ],
-    order: [3, 2, 1],
-    variadic: null,
-  },
-  { table: "world", name: "SaveState", args: [], order: [], variadic: null },
-  { table: "world", name: "SelectCommand", args: [], order: [], variadic: null },
-  {
-    table: "world",
-    name: "Send",
-    args: [],
-    order: ["variadic"],
-    variadic: { kind: "concat", from: 1, separator: "" },
-  },
-  {
-    table: "world",
-    name: "SendImmediate",
-    args: [],
-    order: ["variadic"],
-    variadic: { kind: "concat", from: 1, separator: "" },
-  },
-  {
-    table: "world",
-    name: "SendNoEcho",
-    args: [],
-    order: ["variadic"],
-    variadic: { kind: "concat", from: 1, separator: "" },
-  },
-  {
-    table: "world",
-    name: "SendPkt",
-    args: [{ kind: "any" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "SendPush",
-    args: [],
-    order: ["variadic"],
-    variadic: { kind: "concat", from: 1, separator: "" },
-  },
-  {
-    table: "world",
-    name: "SendSpecial",
-    args: [
-      { kind: "string" },
-      { kind: "optional boolean", default: false },
-      { kind: "optional boolean", default: false },
-      { kind: "optional boolean", default: false },
-      { kind: "optional boolean", default: false },
-    ],
-    order: [5, 4, 3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "SendToNotepad",
-    args: [{ kind: "string" }],
-    order: ["variadic", 1],
-    variadic: { kind: "concat", from: 2, separator: "" },
-  },
-  {
-    table: "world",
-    name: "SetAliasOption",
-    args: [{ kind: "string" }, { kind: "string" }, { kind: "any" }],
-    order: [3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "SetAlphaOption",
-    args: [{ kind: "string" }, { kind: "string" }],
-    order: [2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "SetBackgroundColour",
-    args: [{ kind: "number" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "SetBackgroundImage",
-    args: [{ kind: "string" }, { kind: "number" }],
-    order: [2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "SetBoldColour",
-    args: [{ kind: "number" }, { kind: "number" }],
-    order: [2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "SetChanged",
-    args: [{ kind: "optional boolean", default: true }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "SetChatOption",
-    args: [{ kind: "number" }, { kind: "string" }, { kind: "any" }],
-    order: [3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "SetClipboard",
-    args: [],
-    order: ["variadic"],
-    variadic: { kind: "concat", from: 1, separator: "" },
-  },
-  {
-    table: "world",
-    name: "SetCommand",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "SetCommandSelection",
-    args: [{ kind: "number" }, { kind: "number" }],
-    order: [2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "SetCommandWindowHeight",
-    args: [{ kind: "number" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "SetCursor",
-    args: [{ kind: "optional number", default: 0 }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "SetCustomColourBackground",
-    args: [{ kind: "number" }, { kind: "number" }],
-    order: [2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "SetCustomColourName",
-    args: [{ kind: "number" }, { kind: "string" }],
-    order: [2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "SetCustomColourText",
-    args: [{ kind: "number" }, { kind: "number" }],
-    order: [2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "SetEchoInput",
-    args: [{ kind: "optional boolean", default: true }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "SetEntity",
-    args: [{ kind: "string" }, { kind: "optional string", default: "" }],
-    order: [2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "SetForegroundImage",
-    args: [{ kind: "string" }, { kind: "number" }],
-    order: [2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "SetFrameBackgroundColour",
-    args: [{ kind: "number" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "SetInputFont",
-    args: [
-      { kind: "string" },
-      { kind: "number" },
-      { kind: "number" },
-      {
-        kind: "optional number",
-        default: 0,
-      },
-    ],
-    order: [4, 3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "SetLogInput",
-    args: [{ kind: "optional boolean", default: true }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "SetLogNotes",
-    args: [{ kind: "optional boolean", default: true }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "SetLogOutput",
-    args: [{ kind: "optional boolean", default: true }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "SetMainTitle",
-    args: [],
-    order: ["variadic"],
-    variadic: { kind: "concat", from: 1, separator: "" },
-  },
-  {
-    table: "world",
-    name: "SetMapping",
-    args: [{ kind: "optional boolean", default: true }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "SetNormalColour",
-    args: [{ kind: "number" }, { kind: "number" }],
-    order: [2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "SetNoteColour",
-    args: [{ kind: "number" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "SetNoteColourBack",
-    args: [{ kind: "number" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "SetNoteColourFore",
-    args: [{ kind: "number" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "SetNotes",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "SetOption",
-    args: [{ kind: "string" }, { kind: "any" }],
-    order: [2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "SetOutputFont",
-    args: [{ kind: "string" }, { kind: "number" }],
-    order: [2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "SetRemoveMapReverses",
-    args: [{ kind: "number" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "SetScroll",
-    args: [{ kind: "number" }, { kind: "optional boolean", default: true }],
-    order: [2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "SetSelection",
-    args: [
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      {
-        kind: "number",
-      },
-    ],
-    order: [4, 3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "SetSpeedWalkDelay",
-    args: [{ kind: "number" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "SetStatus",
-    args: [],
-    order: ["variadic"],
-    variadic: { kind: "concat", from: 1, separator: "" },
-  },
-  {
-    table: "world",
-    name: "SetTimerOption",
-    args: [{ kind: "string" }, { kind: "string" }, { kind: "any" }],
-    order: [3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "SetTitle",
-    args: [],
-    order: ["variadic"],
-    variadic: { kind: "concat", from: 1, separator: "" },
-  },
-  {
-    table: "world",
-    name: "SetToolBarPosition",
-    args: [
-      { kind: "number" },
-      { kind: "optional boolean", default: false },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-    ],
-    order: [5, 4, 3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "SetTrace",
-    args: [{ kind: "optional boolean", default: true }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "SetTriggerOption",
-    args: [{ kind: "string" }, { kind: "string" }, { kind: "any" }],
-    order: [3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "SetUnseenLines",
-    args: [{ kind: "number" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "SetVariable",
-    args: [{ kind: "string", name: true }, { kind: "string" }],
-    order: [2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "SetWorldWindowStatus",
-    args: [{ kind: "number" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "ShiftTabCompleteItem",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "ShowInfoBar",
-    args: [{ kind: "optional boolean", default: true }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "Simulate",
-    args: [],
-    order: ["variadic"],
-    variadic: { kind: "concat", from: 1, separator: "" },
-  },
-  {
-    table: "world",
-    name: "Sound",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "SpellCheck",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "SpellCheckCommand",
-    args: [
-      { kind: "optional number", default: -1 },
-      {
-        kind: "optional number",
-        default: -1,
-      },
-    ],
-    order: [2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "SpellCheckDlg",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "StopEvaluatingTriggers",
-    args: [{ kind: "optional boolean", default: false }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "StopSound",
-    args: [{ kind: "optional number", default: 0 }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "StripANSI",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "Tell",
-    args: [],
-    order: ["variadic"],
-    variadic: { kind: "concat", from: 1, separator: "" },
-  },
-  {
-    table: "world",
-    name: "TextRectangle",
-    args: [
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-    ],
-    order: [9, 8, 7, 6, 5, 4, 3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "TraceOut",
-    args: [],
-    order: ["variadic"],
-    variadic: { kind: "concat", from: 1, separator: "" },
-  },
-  {
-    table: "world",
-    name: "TranslateDebug",
-    args: [{ kind: "optional string", default: "" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "TranslateGerman",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "Transparency",
-    args: [{ kind: "number" }, { kind: "number" }],
-    order: [2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "Trim",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "UdpListen",
-    args: [{ kind: "string" }, { kind: "number" }, { kind: "string" }],
-    order: [3, 2, 1],
-    variadic: null,
-  },
-  { table: "world", name: "UdpPortList", args: [], order: [], variadic: null },
-  {
-    table: "world",
-    name: "UdpSend",
-    args: [{ kind: "string" }, { kind: "number" }, { kind: "string" }],
-    order: [3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "UnloadPlugin",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  { table: "world", name: "Version", args: [], order: [], variadic: null },
-  {
-    table: "world",
-    name: "WindowAddHotspot",
-    args: [
-      { kind: "string", name: true },
-      { kind: "string", name: true },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "optional string", default: "" },
-      { kind: "optional string", default: "" },
-      { kind: "optional string", default: "" },
-      { kind: "optional string", default: "" },
-      { kind: "optional string", default: "" },
-      { kind: "optional string", default: "" },
-      { kind: "optional number", default: 0 },
-      { kind: "optional number", default: 0 },
-    ],
-    order: [14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "WindowArc",
-    args: [
-      { kind: "string" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-    ],
-    order: [12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "WindowBezier",
-    args: [
-      { kind: "string" },
-      { kind: "string" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-    ],
-    order: [5, 4, 3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "WindowBlendImage",
-    args: [
-      { kind: "string", name: true },
-      { kind: "string", name: true },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "optional number", default: 1 },
-      { kind: "optional number", default: 0 },
-      { kind: "optional number", default: 0 },
-      { kind: "optional number", default: 0 },
-      { kind: "optional number", default: 0 },
-    ],
-    order: [12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "WindowCircleOp",
-    args: [
-      { kind: "string", name: true },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "optional number", default: 0 },
-      { kind: "optional number", default: 0 },
-      { kind: "optional number", default: 0 },
-      { kind: "optional number", default: 0 },
-      { kind: "optional number", default: 0 },
-    ],
-    order: [15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "WindowCreate",
-    args: [
-      { kind: "string", name: true },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-    ],
-    order: [8, 7, 6, 5, 4, 3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "WindowCreateImage",
-    args: [
-      { kind: "string" },
-      { kind: "string" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-    ],
-    order: [10, 9, 8, 7, 6, 5, 4, 3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "WindowDelete",
-    args: [{ kind: "string", name: true }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "WindowDeleteAllHotspots",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "WindowDeleteHotspot",
-    args: [
-      { kind: "string", name: true },
-      { kind: "string", name: true },
-    ],
-    order: [2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "WindowDragHandler",
-    args: [
-      { kind: "string", name: true },
-      { kind: "string", name: true },
-      { kind: "optional string", default: "" },
-      { kind: "optional string", default: "" },
-      { kind: "optional number", default: 0 },
-    ],
-    order: [5, 4, 3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "WindowDrawImage",
-    args: [
-      { kind: "string", name: true },
-      { kind: "string", name: true },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "optional number", default: 1 },
-      { kind: "optional number", default: 0 },
-      { kind: "optional number", default: 0 },
-      { kind: "optional number", default: 0 },
-      { kind: "optional number", default: 0 },
-    ],
-    order: [11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "WindowDrawImageAlpha",
-    args: [
-      { kind: "string" },
-      { kind: "string" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "optional number", default: 1 },
-      { kind: "optional number", default: 0 },
-      { kind: "optional number", default: 0 },
-      { kind: "optional number" },
-      { kind: "optional number" },
-    ],
-    order: [11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "WindowFilter",
-    args: [
-      { kind: "string", name: true },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-    ],
-    order: [7, 6, 5, 4, 3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "WindowFont",
-    args: [
-      { kind: "string", name: true },
-      { kind: "string", name: true },
-      { kind: "string" },
-      { kind: "number" },
-      { kind: "optional boolean", default: false },
-      { kind: "optional boolean", default: false },
-      { kind: "optional boolean", default: false },
-      { kind: "optional boolean", default: false },
-      { kind: "optional number", default: 1 },
-      { kind: "optional number", default: 0 },
-    ],
-    order: [10, 9, 8, 7, 6, 5, 4, 3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "WindowFontInfo",
-    args: [
-      { kind: "string", name: true },
-      { kind: "string", name: true },
-      {
-        kind: "number",
-      },
-    ],
-    order: [3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "WindowFontList",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "WindowGetImageAlpha",
-    args: [
-      { kind: "string" },
-      { kind: "string" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "optional number", default: 0 },
-      { kind: "optional number", default: 0 },
-    ],
-    order: [8, 7, 6, 5, 4, 3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "WindowGetPixel",
-    args: [{ kind: "string" }, { kind: "number" }, { kind: "number" }],
-    order: [3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "WindowGradient",
-    args: [
-      { kind: "string" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-    ],
-    order: [8, 7, 6, 5, 4, 3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "WindowHotspotInfo",
-    args: [
-      { kind: "string", name: true },
-      { kind: "string", name: true },
-      {
-        kind: "number",
-      },
-    ],
-    order: [3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "WindowHotspotList",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "WindowHotspotTooltip",
-    args: [{ kind: "string" }, { kind: "string" }, { kind: "string" }],
-    order: [3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "WindowImageFromWindow",
-    args: [
-      { kind: "string", name: true },
-      { kind: "string", name: true },
-      {
-        kind: "string",
-        name: true,
-      },
-    ],
-    order: [3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "WindowImageInfo",
-    args: [
-      { kind: "string", name: true },
-      { kind: "string", name: true },
-      {
-        kind: "number",
-      },
-    ],
-    order: [3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "WindowImageList",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "WindowImageOp",
-    args: [
-      { kind: "string" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "string" },
-      { kind: "optional number", default: 0 },
-      { kind: "optional number", default: 0 },
-    ],
-    order: [13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "WindowInfo",
-    args: [{ kind: "string", name: true }, { kind: "number" }],
-    order: [2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "WindowLine",
-    args: [
-      { kind: "string", name: true },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-    ],
-    order: [8, 7, 6, 5, 4, 3, 2, 1],
-    variadic: null,
-  },
-  { table: "world", name: "WindowList", args: [], order: [], variadic: null },
-  {
-    table: "world",
-    name: "WindowLoadImage",
-    args: [
-      { kind: "string", name: true },
-      { kind: "string", name: true },
-      {
-        kind: "string",
-      },
-    ],
-    order: [3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "WindowLoadImageMemory",
-    args: [
-      { kind: "string" },
-      { kind: "string" },
-      {
-        kind: "string",
-        stock: true,
-        whole: true,
-      },
-      { kind: "optional boolean", default: false },
-    ],
-    order: [3, 4, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "WindowMenu",
-    args: [
-      { kind: "string", name: true },
-      { kind: "number" },
-      { kind: "number" },
-      {
-        kind: "string",
-      },
-    ],
-    order: [4, 3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "WindowMergeImageAlpha",
-    args: [
-      { kind: "string" },
-      { kind: "string" },
-      { kind: "string" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "optional number", default: 1 },
-      { kind: "optional number", default: 0 },
-      { kind: "optional number", default: 0 },
-      { kind: "optional number", default: 0 },
-      { kind: "optional number", default: 0 },
-    ],
-    order: [13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "WindowMoveHotspot",
-    args: [
-      { kind: "string", name: true },
-      { kind: "string", name: true },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-    ],
-    order: [6, 5, 4, 3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "WindowPolygon",
-    args: [
-      { kind: "string" },
-      { kind: "string" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "optional number", default: 0 },
-      { kind: "optional boolean", default: false },
-      { kind: "optional boolean", default: false },
-    ],
-    order: [9, 8, 7, 6, 5, 4, 3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "WindowPosition",
-    args: [
-      { kind: "string", name: true },
-      { kind: "number" },
-      { kind: "number" },
-      {
-        kind: "number",
-      },
-      { kind: "number" },
-    ],
-    order: [5, 4, 3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "WindowRectOp",
-    args: [
-      { kind: "string", name: true },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "optional number", default: 0 },
-    ],
-    order: [8, 7, 6, 5, 4, 3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "WindowResize",
-    args: [
-      { kind: "string", name: true },
-      { kind: "number" },
-      { kind: "number" },
-      {
-        kind: "number",
-      },
-    ],
-    order: [4, 3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "WindowScrollwheelHandler",
-    args: [
-      { kind: "string" },
-      { kind: "string" },
-      {
-        kind: "optional string",
-        default: "",
-      },
-    ],
-    order: [3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "WindowSetPixel",
-    args: [
-      { kind: "string" },
-      { kind: "number" },
-      { kind: "number" },
-      {
-        kind: "number",
-      },
-    ],
-    order: [4, 3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "WindowSetZOrder",
-    args: [{ kind: "string" }, { kind: "number" }],
-    order: [2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "WindowShow",
-    args: [
-      { kind: "string", name: true },
-      { kind: "optional boolean", default: true },
-    ],
-    order: [2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "WindowText",
-    args: [
-      { kind: "string", name: true },
-      { kind: "string", name: true },
-      { kind: "string" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "optional boolean", default: false },
-    ],
-    order: [9, 8, 7, 6, 5, 4, 3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "WindowTextWidth",
-    args: [
-      { kind: "string", name: true },
-      { kind: "string", name: true },
-      {
-        kind: "string",
-      },
-      { kind: "optional boolean", default: false },
-    ],
-    order: [4, 3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "WindowTransformImage",
-    args: [
-      { kind: "string" },
-      { kind: "string" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-      { kind: "number" },
-    ],
-    order: [9, 8, 7, 6, 5, 4, 3, 2, 1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "WindowWrite",
-    args: [{ kind: "string", name: true }, { kind: "string" }],
-    order: [2, 1],
-    variadic: null,
-  },
-  { table: "world", name: "WorldAddress", args: [], order: [], variadic: null },
-  { table: "world", name: "WorldName", args: [], order: [], variadic: null },
-  { table: "world", name: "WorldPort", args: [], order: [], variadic: null },
-  {
-    table: "world",
-    name: "WriteLog",
-    args: [],
-    order: ["variadic"],
-    variadic: { kind: "concat", from: 1, separator: "" },
-  },
-  {
-    table: "world",
-    name: "BufferedRepaint",
-    args: [{ kind: "optional number", default: 0.1 }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "GetCommandCursorLine",
-    args: [],
-    order: [],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "GetCommandCursorPosition",
-    args: [],
-    order: [],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "GetCommandLineStarts",
-    args: [],
-    order: [],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "GetCommandWindowDesiredHeight",
-    args: [{ kind: "number" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "RestoreAccelerator",
-    args: [{ kind: "string" }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "SetBufferedRepaintPaused",
-    args: [{ kind: "optional boolean", default: false }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "SetCommandWindowAutoResizeSuppressed",
-    args: [{ kind: "optional boolean", default: false }],
-    order: [1],
-    variadic: null,
-  },
-  {
-    table: "world",
-    name: "SetCommandWindowWidth",
-    args: [{ kind: "number" }],
-    order: [1],
-    variadic: null,
-  },
-];
+/** One function per line, in the notation signature-text.ts reads. */
+const SIGNATURE_LINES = `
+utils.activatenotepad(s!)
+utils.appendtonotepad(s!, s!, b?=false)
+utils.callbackslist()
+utils.choose(s!, s!?="MUSHclient", _, _)
+utils.colourcube(n!)
+utils.directorypicker(s!?="", s!?="")
+utils.edit_distance(s!, s!) <
+utils.editbox(s!, s!?="MUSHclient", s!?="", s!?="", n!?=9, _)
+utils.filepicker(s!?="", s!?="", s!?="", _, b?=false)
+utils.filterpicker(_, s!?="Filter", s!?="", b?=false, _, _)
+utils.fontpicker(s!?="", n!?=10, n!?=0)
+utils.functionargs()
+utils.functionlist()
+utils.getfontfamilies()
+utils.glyph_available(s!, n!)
+utils.info()
+utils.infotypes()
+utils.inputbox(s!, s!?="MUSHclient", s!?="", s!?="", n!?=9, _)
+utils.listbox(s!, s!?="MUSHclient", _, _)
+utils.menufontsize(n!?=0)
+utils.metaphone(s!, n!?=4) <
+utils.msgbox(s!, s!?="MUSHclient", s!?="ok", s!?="!", n!?=1)
+utils.multilistbox(s!, s!?="MUSHclient", _, _)
+utils.reload_global_prefs()
+utils.sendtofront(s!)
+utils.setbackgroundcolour(n!?=0)
+utils.shellexecute(s!, s!?="", s!?="", s!?="open", n!?=1)
+utils.showdebugstatus(b?=true)
+utils.spellcheckdialog(s!, _)
+utils.timer()
+utils.umsgbox(s!, s!?="MUSHclient", s!?="ok", s!?="!", n!?=1)
+utils.utf8convert(s!)
+utils.utf8decode(sW!)
+utils.utf8encode(each a)
+utils.utf8sub(sW!, n!i, n!i?=-1)
+utils.utf8valid(sW!)
+utils.xmlread(sW!)
+world.ANSI(each n)
+world.Accelerator(s, s) <
+world.AcceleratorList()
+world.AcceleratorTo(s, s, n) <
+world.Activate()
+world.ActivateClient()
+world.ActivateNotepad(s)
+world.AddAlias(s, s, s, n, s?="") <
+world.AddFont(s)
+world.AddMapperComment(s)
+world.AddSpellCheckWord(s, s, s?="") <
+world.AddTimer(sN, n, n, n, s, n, s?="") <
+world.AddToMapper(s, s?="") <
+world.AddTrigger(s, s, s, n, n, n, s, s?="") <
+world.AddTriggerEx(sN, s, s, n, n, n, s, s, n, n?=100) <
+world.AdjustColour(n, n) <
+world.AnsiNote(concat)
+world.AppendToNotepad(s, concat) <
+world.ArrayClear(s)
+world.ArrayCount()
+world.ArrayCreate(s)
+world.ArrayDelete(s)
+world.ArrayDeleteKey(s, s) <
+world.ArrayExists(s)
+world.ArrayExport(s, s?=",") <
+world.ArrayExportKeys(s, s?=",") <
+world.ArrayGet(s, s) <
+world.ArrayGetFirstKey(s)
+world.ArrayGetLastKey(s)
+world.ArrayImport(s, a, a) @1,3,2
+world.ArrayKeyExists(s, s) <
+world.ArrayList(s)
+world.ArrayListAll()
+world.ArrayListKeys(s)
+world.ArrayListValues(s)
+world.ArraySet(s, s, s) <
+world.ArraySize(s)
+world.Base64Decode(s)
+world.Base64Encode(s, b?=false) <
+world.BlendPixel(n, n, n, n?=1) <
+world.Bookmark(n, b?=true) <
+world.BroadcastPlugin(n, s?="") <
+world.CallPlugin(sN, s, _, rest@3)
+world.ChangeDir(s)
+world.ChatAcceptCalls(n?=4050)
+world.ChatCall(s, n?=4050) <
+world.ChatCallzChat(s, n?=4050) <
+world.ChatDisconnect(n)
+world.ChatDisconnectAll()
+world.ChatEverybody(s, b?=false) <
+world.ChatGetID(s)
+world.ChatGroup(s, s, b?=false) <
+world.ChatID(n, s, b?=false) <
+world.ChatMessage(n, n, s?="") <
+world.ChatNameChange(s)
+world.ChatNote(n, s?="") <
+world.ChatPasteEverybody()
+world.ChatPasteText(n)
+world.ChatPeekConnections(n)
+world.ChatPersonal(s, s, b?=false) <
+world.ChatPing(n)
+world.ChatRequestConnections(n)
+world.ChatSendFile(n, s?="") <
+world.ChatStopAcceptingCalls()
+world.ChatStopFileTransfer(n)
+world.CloseLog()
+world.CloseNotepad(s, b?=false) <
+world.ColourNameToRGB(s)
+world.ColourNote(groups(s?="", s?="", s)<)
+world.ColourTell(groups(s?="", s?="", s)<)
+world.Connect()
+world.CreateGUID()
+world.DatabaseChanges(s)
+world.DatabaseClose(s)
+world.DatabaseColumnName(s, n) <
+world.DatabaseColumnNames(s)
+world.DatabaseColumnText(s, n)
+world.DatabaseColumnType(s, n) <
+world.DatabaseColumnValue(s, n)
+world.DatabaseColumnValues(s)
+world.DatabaseColumns(s)
+world.DatabaseError(s)
+world.DatabaseExec(s, s) <
+world.DatabaseFinalize(s)
+world.DatabaseGetField(s, s)
+world.DatabaseInfo(s, n) <
+world.DatabaseLastInsertRowid(s)
+world.DatabaseList()
+world.DatabaseOpen(s, s, n?=6) <
+world.DatabasePrepare(s, s) <
+world.DatabaseReset(s)
+world.DatabaseStep(s)
+world.DatabaseTotalChanges(s)
+world.Debug(s?="")
+world.DeleteAlias(s)
+world.DeleteAliasGroup(s)
+world.DeleteAllMapItems()
+world.DeleteCommandHistory()
+world.DeleteGroup(s)
+world.DeleteLastMapItem()
+world.DeleteLines(n)
+world.DeleteOutput()
+world.DeleteTemporaryAliases()
+world.DeleteTemporaryTimers()
+world.DeleteTemporaryTriggers()
+world.DeleteTimer(sN)
+world.DeleteTimerGroup(s)
+world.DeleteTrigger(s)
+world.DeleteTriggerGroup(s)
+world.DeleteVariable(sN)
+world.DiscardQueue()
+world.Disconnect()
+world.DoAfter(n, s) <
+world.DoAfterNote(n, s) <
+world.DoAfterSpecial(n, s, n) <
+world.DoAfterSpeedWalk(n, s) <
+world.DoCommand(s)
+world.EditDistance(s, s) <
+world.EnableAlias(s, b?=true) <
+world.EnableAliasGroup(s, b?=true) <
+world.EnableGroup(s, b?=true) <
+world.EnableMapping(b?=true)
+world.EnablePlugin(sN, b?=true) <
+world.EnableTimer(sN, b?=true) <
+world.EnableTimerGroup(s, b?=true) <
+world.EnableTrigger(sN, b?=true) <
+world.EnableTriggerGroup(s, b?=true) <
+world.ErrorDesc(n)
+world.EvaluateSpeedwalk(s)
+world.Execute(s)
+world.ExportXML(n, s) <
+world.FilterPixel(n, n, n) <
+world.FixupEscapeSequences(s)
+world.FixupHTML(s)
+world.FlashIcon()
+world.FlushLog()
+world.GenerateName()
+world.GetAlias(s)
+world.GetAliasInfo(s, n) <
+world.GetAliasList()
+world.GetAliasOption(s, s) <
+world.GetAliasWildcard(s, s) <
+world.GetAlphaOption(s)
+world.GetAlphaOptionList()
+world.GetBoldColour(n)
+world.GetChatInfo(n, n) <
+world.GetChatList()
+world.GetChatOption(n, s) <
+world.GetClipboard()
+world.GetCommand()
+world.GetCommandList(n)
+world.GetConnectDuration()
+world.GetCurrentValue(s)
+world.GetCustomColourBackground(n)
+world.GetCustomColourName(n)
+world.GetCustomColourText(n)
+world.GetDefaultValue(s)
+world.GetDeviceCaps(n)
+world.GetEchoInput()
+world.GetEntity(s)
+world.GetFrame()
+world.GetGlobalOption(s)
+world.GetGlobalOptionList()
+world.GetHostAddress(s)
+world.GetHostName(s)
+world.GetInfo(n)
+world.GetInternalCommandsList()
+world.GetLineCount()
+world.GetLineInfo(n, n?=0)
+world.GetLinesInBufferCount()
+world.GetLoadedValue(s)
+world.GetLogInput()
+world.GetLogNotes()
+world.GetLogOutput()
+world.GetMainWindowPosition(b?=false)
+world.GetMapColour(n)
+world.GetMapping()
+world.GetMappingCount()
+world.GetMappingItem(n)
+world.GetMappingString()
+world.GetNormalColour(n)
+world.GetNoteColour()
+world.GetNoteColourBack()
+world.GetNoteColourFore()
+world.GetNoteStyle()
+world.GetNotepadLength(s)
+world.GetNotepadList(b?=false)
+world.GetNotepadText(s)
+world.GetNotepadWindowPosition(s)
+world.GetNotes()
+world.GetOption(s)
+world.GetOptionList()
+world.GetPluginAliasInfo(s, s, n) <
+world.GetPluginAliasList(s)
+world.GetPluginAliasOption(s, s, s) <
+world.GetPluginID()
+world.GetPluginInfo(sN, n) <
+world.GetPluginList()
+world.GetPluginName()
+world.GetPluginTimerInfo(s, s, n) <
+world.GetPluginTimerList(s)
+world.GetPluginTimerOption(s, s, s) <
+world.GetPluginTriggerInfo(s, s, n) <
+world.GetPluginTriggerList(s)
+world.GetPluginTriggerOption(s, s, s) <
+world.GetPluginVariable(sN, sN) <
+world.GetPluginVariableList(s)
+world.GetQueue()
+world.GetReceivedBytes()
+world.GetRecentLines(n)
+world.GetRemoveMapReverses()
+world.GetScriptTime()
+world.GetSelectionEndColumn()
+world.GetSelectionEndLine()
+world.GetSelectionStartColumn()
+world.GetSelectionStartLine()
+world.GetSentBytes()
+world.GetSoundStatus(n)
+world.GetSpeedWalkDelay()
+world.GetStyleInfo(n, n?=0, n?=0)
+world.GetSysColor(n)
+world.GetSystemMetrics(n)
+world.GetTimer(s)
+world.GetTimerInfo(s, n) <
+world.GetTimerList()
+world.GetTimerOption(s, s) <
+world.GetTrace()
+world.GetTrigger(s)
+world.GetTriggerInfo(s, n) <
+world.GetTriggerList()
+world.GetTriggerOption(s, s) <
+world.GetTriggerWildcard(s, s) <
+world.GetUdpPort(n, n) <
+world.GetUniqueID()
+world.GetUniqueNumber()
+world.GetVariable(sN)
+world.GetVariableList()
+world.GetWorld(s)
+world.GetWorldById(s)
+world.GetWorldID()
+world.GetWorldIdList()
+world.GetWorldList()
+world.GetWorldWindowPosition(n?=1, b?=false, b?=false)
+world.GetXMLEntity(s)
+world.Hash(s)
+world.Help(s?="")
+world.Hyperlink(s, s, s, s, s, b?=false, b?=false) <
+world.ImportXML(s)
+world.Info(concat)
+world.InfoBackground(s)
+world.InfoClear()
+world.InfoColour(s)
+world.InfoFont(s, n, n) <
+world.IsAlias(s)
+world.IsConnected()
+world.IsLogOpen()
+world.IsPluginInstalled(sN)
+world.IsTimer(s)
+world.IsTrigger(s)
+world.LoadPlugin(s)
+world.LogSend(concat)
+world.MakeRegularExpression(s)
+world.MapColour(n, n) <
+world.MapColourList()
+world.Menu(s, s?="") <
+world.Metaphone(s, n?=4) <
+world.MoveMainWindow(n, n, n, n) <
+world.MoveNotepadWindow(s, n, n, n, n) <
+world.MoveWorldWindow(n, n, n, n, n?=1) <
+world.MtRand()
+world.MtSrand(a)
+world.Note(concat)
+world.NoteColourName(s, s) <
+world.NoteColourRGB(n, n) <
+world.NoteHr()
+world.NoteStyle(n)
+world.NotepadColour(s, s, s) <
+world.NotepadFont(s, s, n, n, n?=0) <
+world.NotepadReadOnly(s, b?=true) <
+world.NotepadSaveMethod(s, n) <
+world.Open(s)
+world.OpenBrowser(s)
+world.OpenLog(s, b?=false) <
+world.PasteCommand(s)
+world.Pause(b?=true)
+world.PickColour(n)
+world.PlaySound(n, s?="", b?=false, n?=0, n?=0) <
+world.PlaySoundMemory(n, sW!, b?=false, n?=0, n?=0) @2,5,4,3,1
+world.PluginSupports(s, s) <
+world.PushCommand()
+world.Queue(s, b?=true) <
+world.RGBColourToName(n)
+world.ReadNamesFile(s)
+world.Redraw()
+world.ReloadPlugin(s)
+world.RemoveBacktracks(s)
+world.Repaint()
+world.Replace(s, s, s, b?=true) <
+world.ReplaceNotepad(s, concat) <
+world.Reset()
+world.ResetIP()
+world.ResetStatusTime()
+world.ResetTimer(s)
+world.ResetTimers()
+world.ReverseSpeedwalk(s)
+world.Save(a, b?=false) <
+world.SaveNotepad(s, s, b?=false) <
+world.SaveState()
+world.SelectCommand()
+world.Send(concat)
+world.SendImmediate(concat)
+world.SendNoEcho(concat)
+world.SendPkt(a)
+world.SendPush(concat)
+world.SendSpecial(s, b?=false, b?=false, b?=false, b?=false) <
+world.SendToNotepad(s, concat) <
+world.SetAliasOption(s, s, a) <
+world.SetAlphaOption(s, s) <
+world.SetBackgroundColour(n)
+world.SetBackgroundImage(s, n) <
+world.SetBoldColour(n, n) <
+world.SetChanged(b?=true)
+world.SetChatOption(n, s, a) <
+world.SetClipboard(concat)
+world.SetCommand(s)
+world.SetCommandSelection(n, n) <
+world.SetCommandWindowHeight(n)
+world.SetCursor(n?=0)
+world.SetCustomColourBackground(n, n) <
+world.SetCustomColourName(n, s) <
+world.SetCustomColourText(n, n) <
+world.SetEchoInput(b?=true)
+world.SetEntity(s, s?="") <
+world.SetForegroundImage(s, n) <
+world.SetFrameBackgroundColour(n)
+world.SetInputFont(s, n, n, n?=0) <
+world.SetLogInput(b?=true)
+world.SetLogNotes(b?=true)
+world.SetLogOutput(b?=true)
+world.SetMainTitle(concat)
+world.SetMapping(b?=true)
+world.SetNormalColour(n, n) <
+world.SetNoteColour(n)
+world.SetNoteColourBack(n)
+world.SetNoteColourFore(n)
+world.SetNotes(s)
+world.SetOption(s, a) <
+world.SetOutputFont(s, n) <
+world.SetRemoveMapReverses(n)
+world.SetScroll(n, b?=true) <
+world.SetSelection(n, n, n, n) <
+world.SetSpeedWalkDelay(n)
+world.SetStatus(concat)
+world.SetTimerOption(s, s, a) <
+world.SetTitle(concat)
+world.SetToolBarPosition(n, b?=false, n, n, n) <
+world.SetTrace(b?=true)
+world.SetTriggerOption(s, s, a) <
+world.SetUnseenLines(n)
+world.SetVariable(sN, s) <
+world.SetWorldWindowStatus(n)
+world.ShiftTabCompleteItem(s)
+world.ShowInfoBar(b?=true)
+world.Simulate(concat)
+world.Sound(s)
+world.SpellCheck(s)
+world.SpellCheckCommand(n?=-1, n?=-1) <
+world.SpellCheckDlg(s)
+world.StopEvaluatingTriggers(b?=false)
+world.StopSound(n?=0)
+world.StripANSI(s)
+world.Tell(concat)
+world.TextRectangle(n, n, n, n, n, n, n, n, n) <
+world.TraceOut(concat)
+world.TranslateDebug(s?="")
+world.TranslateGerman(s)
+world.Transparency(n, n) <
+world.Trim(s)
+world.UdpListen(s, n, s) <
+world.UdpPortList()
+world.UdpSend(s, n, s) <
+world.UnloadPlugin(s)
+world.Version()
+world.WindowAddHotspot(sN, sN, n, n, n, n, s?="", s?="", s?="", s?="", s?="", s?="", n?=0, n?=0) <
+world.WindowArc(s, n, n, n, n, n, n, n, n, n, n, n) <
+world.WindowBezier(s, s, n, n, n) <
+world.WindowBlendImage(sN, sN, n, n, n, n, n, n?=1, n?=0, n?=0, n?=0, n?=0) <
+world.WindowCircleOp(sN, n, n, n, n, n, n, n, n, n, n?=0, n?=0, n?=0, n?=0, n?=0) <
+world.WindowCreate(sN, n, n, n, n, n, n, n) <
+world.WindowCreateImage(s, s, n, n, n, n, n, n, n, n) <
+world.WindowDelete(sN)
+world.WindowDeleteAllHotspots(s)
+world.WindowDeleteHotspot(sN, sN) <
+world.WindowDragHandler(sN, sN, s?="", s?="", n?=0) <
+world.WindowDrawImage(sN, sN, n, n, n, n, n?=1, n?=0, n?=0, n?=0, n?=0) <
+world.WindowDrawImageAlpha(s, s, n, n, n, n, n?=1, n?=0, n?=0, n?, n?) <
+world.WindowFilter(sN, n, n, n, n, n, n) <
+world.WindowFont(sN, sN, s, n, b?=false, b?=false, b?=false, b?=false, n?=1, n?=0) <
+world.WindowFontInfo(sN, sN, n) <
+world.WindowFontList(s)
+world.WindowGetImageAlpha(s, s, n, n, n, n, n?=0, n?=0) <
+world.WindowGetPixel(s, n, n) <
+world.WindowGradient(s, n, n, n, n, n, n, n) <
+world.WindowHotspotInfo(sN, sN, n) <
+world.WindowHotspotList(s)
+world.WindowHotspotTooltip(s, s, s) <
+world.WindowImageFromWindow(sN, sN, sN) <
+world.WindowImageInfo(sN, sN, n) <
+world.WindowImageList(s)
+world.WindowImageOp(s, n, n, n, n, n, n, n, n, n, s, n?=0, n?=0) <
+world.WindowInfo(sN, n) <
+world.WindowLine(sN, n, n, n, n, n, n, n) <
+world.WindowList()
+world.WindowLoadImage(sN, sN, s) <
+world.WindowLoadImageMemory(s, s, sW!, b?=false) @3,4,2,1
+world.WindowMenu(sN, n, n, s) <
+world.WindowMergeImageAlpha(s, s, s, n, n, n, n, n, n?=1, n?=0, n?=0, n?=0, n?=0) <
+world.WindowMoveHotspot(sN, sN, n, n, n, n) <
+world.WindowPolygon(s, s, n, n, n, n, n?=0, b?=false, b?=false) <
+world.WindowPosition(sN, n, n, n, n) <
+world.WindowRectOp(sN, n, n, n, n, n, n, n?=0) <
+world.WindowResize(sN, n, n, n) <
+world.WindowScrollwheelHandler(s, s, s?="") <
+world.WindowSetPixel(s, n, n, n) <
+world.WindowSetZOrder(s, n) <
+world.WindowShow(sN, b?=true) <
+world.WindowText(sN, sN, s, n, n, n, n, n, b?=false) <
+world.WindowTextWidth(sN, sN, s, b?=false) <
+world.WindowTransformImage(s, s, n, n, n, n, n, n, n) <
+world.WindowWrite(sN, s) <
+world.WorldAddress()
+world.WorldName()
+world.WorldPort()
+world.WriteLog(concat)
+world.BufferedRepaint(n?=0.1)
+world.GetCommandCursorLine()
+world.GetCommandCursorPosition()
+world.GetCommandLineStarts()
+world.GetCommandWindowDesiredHeight(n)
+world.RestoreAccelerator(s)
+world.SetBufferedRepaintPaused(b?=false)
+world.SetCommandWindowAutoResizeSuppressed(b?=false)
+world.SetCommandWindowWidth(n)
+`;
+
+export const WORLD_SIGNATURES: readonly WorldSignature[] = SIGNATURE_LINES.trim()
+  .split("\n")
+  .map(parseSignature);
 
 /** Functions implemented in C inside the module (lua_compress.c), not bound. */
 export const WORLD_IN_MODULE: readonly string[] = [
@@ -3950,418 +992,7 @@ export const WORLD_CONSTANTS: readonly (readonly [
       ["wheel_scroll_back", 256],
     ],
   ],
-  [
-    "colour_names",
-    [
-      ["aliceblue", 16775408],
-      ["antiquewhite", 14150650],
-      ["aqua", 16776960],
-      ["aquamarine", 13959039],
-      ["azure", 16777200],
-      ["beige", 14480885],
-      ["bisque", 12903679],
-      ["black", 0],
-      ["blanchedalmond", 13495295],
-      ["blue", 16711680],
-      ["blueviolet", 14822282],
-      ["brown", 2763429],
-      ["burlywood", 8894686],
-      ["cadetblue", 10526303],
-      ["chartreuse", 65407],
-      ["chocolate", 1993170],
-      ["coral", 5275647],
-      ["cornflowerblue", 15570276],
-      ["cornsilk", 14481663],
-      ["crimson", 3937500],
-      ["cyan", 16776960],
-      ["darkblue", 9109504],
-      ["darkcyan", 9145088],
-      ["darkgoldenrod", 755384],
-      ["darkgray", 11119017],
-      ["darkgrey", 11119017],
-      ["darkgreen", 25600],
-      ["darkkhaki", 7059389],
-      ["darkmagenta", 9109643],
-      ["darkolivegreen", 3107669],
-      ["darkorange", 36095],
-      ["darkorchid", 13382297],
-      ["darkred", 139],
-      ["darksalmon", 8034025],
-      ["darkseagreen", 9419919],
-      ["darkslateblue", 9125192],
-      ["darkslategray", 5197615],
-      ["darkslategrey", 5197615],
-      ["darkturquoise", 13749760],
-      ["darkviolet", 13828244],
-      ["deeppink", 9639167],
-      ["deepskyblue", 16760576],
-      ["dimgray", 6908265],
-      ["dimgrey", 6908265],
-      ["dodgerblue", 16748574],
-      ["firebrick", 2237106],
-      ["floralwhite", 15792895],
-      ["forestgreen", 2263842],
-      ["fuchsia", 16711935],
-      ["gainsboro", 14474460],
-      ["ghostwhite", 16775416],
-      ["gold", 55295],
-      ["goldenrod", 2139610],
-      ["gray", 8421504],
-      ["grey", 8421504],
-      ["green", 32768],
-      ["greenyellow", 3145645],
-      ["honeydew", 15794160],
-      ["hotpink", 11823615],
-      ["indianred", 6053069],
-      ["indigo", 8519755],
-      ["ivory", 15794175],
-      ["khaki", 9234160],
-      ["lavender", 16443110],
-      ["lavenderblush", 16118015],
-      ["lawngreen", 64636],
-      ["lemonchiffon", 13499135],
-      ["lightblue", 15128749],
-      ["lightcoral", 8421616],
-      ["lightcyan", 16777184],
-      ["lightgoldenrodyellow", 13826810],
-      ["lightgreen", 9498256],
-      ["lightgrey", 13882323],
-      ["lightgray", 13882323],
-      ["lightpink", 12695295],
-      ["lightsalmon", 8036607],
-      ["lightseagreen", 11186720],
-      ["lightskyblue", 16436871],
-      ["lightslategray", 10061943],
-      ["lightslategrey", 10061943],
-      ["lightsteelblue", 14599344],
-      ["lightyellow", 14745599],
-      ["lime", 65280],
-      ["limegreen", 3329330],
-      ["linen", 15134970],
-      ["magenta", 16711935],
-      ["maroon", 128],
-      ["mediumaquamarine", 11193702],
-      ["mediumblue", 13434880],
-      ["mediumorchid", 13850042],
-      ["mediumpurple", 14381203],
-      ["mediumseagreen", 7451452],
-      ["mediumslateblue", 15624315],
-      ["mediumspringgreen", 10156544],
-      ["mediumturquoise", 13422920],
-      ["mediumvioletred", 8721863],
-      ["midnightblue", 7346457],
-      ["mintcream", 16449525],
-      ["mistyrose", 14804223],
-      ["moccasin", 11920639],
-      ["navajowhite", 11394815],
-      ["navy", 8388608],
-      ["oldlace", 15136253],
-      ["olive", 32896],
-      ["olivedrab", 2330219],
-      ["orange", 42495],
-      ["orangered", 17919],
-      ["orchid", 14053594],
-      ["palegoldenrod", 11200750],
-      ["palegreen", 10025880],
-      ["paleturquoise", 15658671],
-      ["palevioletred", 9662683],
-      ["papayawhip", 14020607],
-      ["peachpuff", 12180223],
-      ["peru", 4163021],
-      ["pink", 13353215],
-      ["plum", 14524637],
-      ["powderblue", 15130800],
-      ["purple", 8388736],
-      ["rebeccapurple", 10040166],
-      ["red", 255],
-      ["rosybrown", 9408444],
-      ["royalblue", 14772545],
-      ["saddlebrown", 1262987],
-      ["salmon", 7504122],
-      ["sandybrown", 6333684],
-      ["seagreen", 5737262],
-      ["seashell", 15660543],
-      ["sienna", 2970272],
-      ["silver", 12632256],
-      ["skyblue", 15453831],
-      ["slateblue", 13458026],
-      ["slategray", 9470064],
-      ["slategrey", 9470064],
-      ["snow", 16448255],
-      ["springgreen", 8388352],
-      ["steelblue", 11829830],
-      ["tan", 9221330],
-      ["teal", 8421376],
-      ["thistle", 14204888],
-      ["tomato", 4678655],
-      ["turquoise", 13688896],
-      ["violet", 15631086],
-      ["wheat", 11788021],
-      ["white", 16777215],
-      ["whitesmoke", 16119285],
-      ["yellow", 65535],
-      ["yellowgreen", 3329434],
-    ],
-  ],
-  [
-    "extended_colours",
-    [
-      [0, 0],
-      [1, 128],
-      [2, 32768],
-      [3, 32896],
-      [4, 8388608],
-      [5, 8388736],
-      [6, 8421376],
-      [7, 12632256],
-      [8, 8421504],
-      [9, 255],
-      [10, 65280],
-      [11, 65535],
-      [12, 16711680],
-      [13, 16711935],
-      [14, 16776960],
-      [15, 16777215],
-      [16, 0],
-      [17, 6225920],
-      [18, 8847360],
-      [19, 11468800],
-      [20, 14090240],
-      [21, 16711680],
-      [22, 24320],
-      [23, 6250240],
-      [24, 8871680],
-      [25, 11493120],
-      [26, 14114560],
-      [27, 16736000],
-      [28, 34560],
-      [29, 6260480],
-      [30, 8881920],
-      [31, 11503360],
-      [32, 14124800],
-      [33, 16746240],
-      [34, 44800],
-      [35, 6270720],
-      [36, 8892160],
-      [37, 11513600],
-      [38, 14135040],
-      [39, 16756480],
-      [40, 55040],
-      [41, 6280960],
-      [42, 8902400],
-      [43, 11523840],
-      [44, 14145280],
-      [45, 16766720],
-      [46, 65280],
-      [47, 6291200],
-      [48, 8912640],
-      [49, 11534080],
-      [50, 14155520],
-      [51, 16776960],
-      [52, 95],
-      [53, 6226015],
-      [54, 8847455],
-      [55, 11468895],
-      [56, 14090335],
-      [57, 16711775],
-      [58, 24415],
-      [59, 6250335],
-      [60, 8871775],
-      [61, 11493215],
-      [62, 14114655],
-      [63, 16736095],
-      [64, 34655],
-      [65, 6260575],
-      [66, 8882015],
-      [67, 11503455],
-      [68, 14124895],
-      [69, 16746335],
-      [70, 44895],
-      [71, 6270815],
-      [72, 8892255],
-      [73, 11513695],
-      [74, 14135135],
-      [75, 16756575],
-      [76, 55135],
-      [77, 6281055],
-      [78, 8902495],
-      [79, 11523935],
-      [80, 14145375],
-      [81, 16766815],
-      [82, 65375],
-      [83, 6291295],
-      [84, 8912735],
-      [85, 11534175],
-      [86, 14155615],
-      [87, 16777055],
-      [88, 135],
-      [89, 6226055],
-      [90, 8847495],
-      [91, 11468935],
-      [92, 14090375],
-      [93, 16711815],
-      [94, 24455],
-      [95, 6250375],
-      [96, 8871815],
-      [97, 11493255],
-      [98, 14114695],
-      [99, 16736135],
-      [100, 34695],
-      [101, 6260615],
-      [102, 8882055],
-      [103, 11503495],
-      [104, 14124935],
-      [105, 16746375],
-      [106, 44935],
-      [107, 6270855],
-      [108, 8892295],
-      [109, 11513735],
-      [110, 14135175],
-      [111, 16756615],
-      [112, 55175],
-      [113, 6281095],
-      [114, 8902535],
-      [115, 11523975],
-      [116, 14145415],
-      [117, 16766855],
-      [118, 65415],
-      [119, 6291335],
-      [120, 8912775],
-      [121, 11534215],
-      [122, 14155655],
-      [123, 16777095],
-      [124, 175],
-      [125, 6226095],
-      [126, 8847535],
-      [127, 11468975],
-      [128, 14090415],
-      [129, 16711855],
-      [130, 24495],
-      [131, 6250415],
-      [132, 8871855],
-      [133, 11493295],
-      [134, 14114735],
-      [135, 16736175],
-      [136, 34735],
-      [137, 6260655],
-      [138, 8882095],
-      [139, 11503535],
-      [140, 14124975],
-      [141, 16746415],
-      [142, 44975],
-      [143, 6270895],
-      [144, 8892335],
-      [145, 11513775],
-      [146, 14135215],
-      [147, 16756655],
-      [148, 55215],
-      [149, 6281135],
-      [150, 8902575],
-      [151, 11524015],
-      [152, 14145455],
-      [153, 16766895],
-      [154, 65455],
-      [155, 6291375],
-      [156, 8912815],
-      [157, 11534255],
-      [158, 14155695],
-      [159, 16777135],
-      [160, 215],
-      [161, 6226135],
-      [162, 8847575],
-      [163, 11469015],
-      [164, 14090455],
-      [165, 16711895],
-      [166, 24535],
-      [167, 6250455],
-      [168, 8871895],
-      [169, 11493335],
-      [170, 14114775],
-      [171, 16736215],
-      [172, 34775],
-      [173, 6260695],
-      [174, 8882135],
-      [175, 11503575],
-      [176, 14125015],
-      [177, 16746455],
-      [178, 45015],
-      [179, 6270935],
-      [180, 8892375],
-      [181, 11513815],
-      [182, 14135255],
-      [183, 16756695],
-      [184, 55255],
-      [185, 6281175],
-      [186, 8902615],
-      [187, 11524055],
-      [188, 14145495],
-      [189, 16766935],
-      [190, 65495],
-      [191, 6291415],
-      [192, 8912855],
-      [193, 11534295],
-      [194, 14155735],
-      [195, 16777175],
-      [196, 255],
-      [197, 6226175],
-      [198, 8847615],
-      [199, 11469055],
-      [200, 14090495],
-      [201, 16711935],
-      [202, 24575],
-      [203, 6250495],
-      [204, 8871935],
-      [205, 11493375],
-      [206, 14114815],
-      [207, 16736255],
-      [208, 34815],
-      [209, 6260735],
-      [210, 8882175],
-      [211, 11503615],
-      [212, 14125055],
-      [213, 16746495],
-      [214, 45055],
-      [215, 6270975],
-      [216, 8892415],
-      [217, 11513855],
-      [218, 14135295],
-      [219, 16756735],
-      [220, 55295],
-      [221, 6281215],
-      [222, 8902655],
-      [223, 11524095],
-      [224, 14145535],
-      [225, 16766975],
-      [226, 65535],
-      [227, 6291455],
-      [228, 8912895],
-      [229, 11534335],
-      [230, 14155775],
-      [231, 16777215],
-      [232, 526344],
-      [233, 1184274],
-      [234, 1842204],
-      [235, 2500134],
-      [236, 3158064],
-      [237, 3815994],
-      [238, 4473924],
-      [239, 5131854],
-      [240, 5789784],
-      [241, 6447714],
-      [242, 7105644],
-      [243, 7763574],
-      [244, 8421504],
-      [245, 9079434],
-      [246, 9737364],
-      [247, 10395294],
-      [248, 11053224],
-      [249, 11711154],
-      [250, 12369084],
-      [251, 13027014],
-      [252, 13684944],
-      [253, 14342874],
-      [254, 15000804],
-      [255, 15658734],
-    ],
-  ],
+  ["colour_names", COLOUR_NAMES],
+  // The 256-color table as a new world has it, by index.
+  ["extended_colours", xterm256().map((colour, index) => [index, colour] as const)],
 ];

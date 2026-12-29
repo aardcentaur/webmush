@@ -63,7 +63,7 @@ export function setColourCube(which: number): boolean {
 }
 
 /** MUSHclient's `Generate256colours`: 16 ANSI-like colours, a 6x6x6 cube, 24 greys. */
-function xterm256(): Rgb[] {
+export function xterm256(): Rgb[] {
   const t: Rgb[] = [
     rgb(0, 0, 0),
     rgb(128, 0, 0),
