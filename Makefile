@@ -30,10 +30,6 @@
 #                       TARGET is required; from git HEAD unless SOURCE)
 #   make midgaardcheck HOST=<host>
 #                       HTTPS checks against the deployed service
-#   make record MUD=host:port [LAN=1] [PORT=n]
-#                       record a MUD session into session-recordings/
-#   make replay [ARGS=..]
-#                       replay session-recordings/ through the decoder
 #   make external [CHECK=1]
 #                       fetch the pinned sources in external.json into external/
 #   make toolchain      install the pinned Emscripten into .toolchain/emsdk
@@ -49,7 +45,7 @@
 
 SHELL := /bin/sh
 .DEFAULT_GOAL := check
-.PHONY: check build build-dev serve client midgaardlocal midgaardrelease midgaardservice midgaardcheck skeleton-run skeleton-measure skeleton-storage record replay external toolchain deps clean
+.PHONY: check build build-dev serve client midgaardlocal midgaardrelease midgaardservice midgaardcheck skeleton-run skeleton-measure skeleton-storage external toolchain deps clean
 
 STAGE := tools/gate/stage.sh
 NODE := node --disable-warning=ExperimentalWarning
@@ -156,13 +152,6 @@ midgaardservice:
 
 midgaardcheck:
 	@sh tools/release/check.sh '$(HOST)'
-
-record:
-	@if [ -z "$(MUD)" ]; then echo "usage: make record MUD=host:port [LAN=1] [PORT=n]"; exit 2; fi
-	@$(NODE) tools/record/relay.mjs --mud '$(MUD)' $(if $(LAN),--lan,) $(if $(PORT),--port $(PORT),)
-
-replay:
-	@$(NODE) tools/record/replay.mjs $(ARGS)
 
 # NODE_USE_ENV_PROXY: Node's fetch goes through the proxy that HTTPS_PROXY
 # names, as curl and git do.

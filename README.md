@@ -153,7 +153,6 @@ Other targets:
 |---|---|
 | `make build` | VM, browser modules and bundle into `dist/web`, plus a release proxy |
 | `make build-dev` | The same client with the measurements in `bench/` beside it, into `dist/dev` |
-| `make record MUD=host:port` / `make replay` | Record a live MUD session and replay it through the decoder |
 | `make skeleton-run` / `skeleton-measure` / `skeleton-storage` | Runs and measurements in real browsers (`BROWSERS="firefox safari chrome"`) |
 | `make -C vm lpeg-full` | Full lpeg regression sweep (several minutes) |
 | `make clean` | Remove build outputs |
