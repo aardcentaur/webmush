@@ -15,6 +15,7 @@ import { requestStop, STOP_SIGNAL } from "../protocol/stop.ts";
 import { Worker } from "node:worker_threads";
 import { encodeAnswer } from "../protocol/answer.ts";
 import { PROTOCOL_VERSION } from "../protocol/envelope.ts";
+import { FILE_BLOCK } from "../protocol/file-block.ts";
 import type { EngineToPage, PageToEngine } from "../protocol/messages.ts";
 import { blockCells, decodeValueList, THREAD_BLOCK } from "../protocol/thread.ts";
 import type { PageState } from "../protocol/startup.ts";
@@ -40,6 +41,7 @@ import {
   closeReason,
   EngineWorker,
   listWorlds,
+  type FileWorkerLink,
   type WorkerEdge,
   worldName,
 } from "./worker-engine.ts";
@@ -185,6 +187,7 @@ function rig(
     storage?: (
       bundle: readonly BundleEntry[],
       options: StorageStartOptions,
+      files: FileWorkerLink | null,
     ) => Promise<StorageStartResult>;
     /** The memory backend to start the store on (to open the same store again, or fill it). */
     backend?: MemoryBackend;
@@ -246,8 +249,8 @@ function rig(
       clientAsked++;
       return Promise.resolve(answers[Math.min(clientAsked, answers.length) - 1]!);
     },
-    startStorage: async (options) => {
-      if (o.storage) return o.storage(options.bundle, options);
+    startStorage: async (options, files) => {
+      if (o.storage) return o.storage(options.bundle, options, files);
       const started = await startStorage(
         { ...options, backend: "memory" },
         o.backend === undefined ? {} : { memory: o.backend },
@@ -1238,6 +1241,100 @@ test("refusals are plain sentences, without the C library's words or an exceptio
     "Another file of this import has the same name (Windows does not tell upper and lower case " +
       "apart).",
   ]);
+});
+
+test("storage that has stopped stays stopped when a check of its level ends afterwards", async () => {
+  const block = new SharedArrayBuffer(FILE_BLOCK.BYTES);
+  let link: FileWorkerLink | null = null;
+  let noSpace = (): void => {};
+  let release = (): void => {};
+  let hold = false;
+  const held = new Promise<void>((done) => {
+    release = done;
+  });
+  const storage = async (
+    entries: readonly BundleEntry[],
+    options: StorageStartOptions,
+    files: FileWorkerLink | null,
+  ) => {
+    link = files;
+    noSpace = options.onNoSpace ?? noSpace;
+    const started = await startStorage({ ...options, bundle: entries, backend: "memory" });
+    if (started.kind !== "started") return started;
+    const real = started.storage;
+    // the store, with its usage kept waiting while `hold` is set
+    const slow = new Proxy(real, {
+      get(target, name) {
+        if (name === "usage") {
+          return async () => {
+            const u = await target.usage();
+            if (hold) await held;
+            return u;
+          };
+        }
+        const value: unknown = Reflect.get(target, name, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    return { ...started, storage: slow };
+  };
+  const r = rig({ storage });
+  r.send({ ...start(), fileBlock: block } as PageToEngine);
+  await r.settle();
+  assert.ok(last(r, "ready"));
+  // a check of the level is under way when the file worker falls silent
+  hold = true;
+  noSpace();
+  (link as FileWorkerLink | null)?.onSilent();
+  assert.equal(last(r, "storageSpace")?.level, "stopped");
+  release();
+  await r.settle();
+  assert.equal(last(r, "storageSpace")?.level, "stopped");
+  assert.equal(r.posted.filter((m) => m.kind === "storageSpace").length, 1);
+});
+
+test("the page's file block reaches the storage's start, and its silence is logged as an error", async () => {
+  const block = new SharedArrayBuffer(FILE_BLOCK.BYTES);
+  const given: (FileWorkerLink | null)[] = [];
+  const storage = async (
+    entries: readonly BundleEntry[],
+    options: StorageStartOptions,
+    files: FileWorkerLink | null,
+  ) => {
+    given.push(files);
+    return await startStorage({ ...options, bundle: entries, backend: "memory" });
+  };
+  const run = async (message: PageToEngine, forced?: readonly "no-storage"[]) => {
+    const r = rig({ storage, ...(forced === undefined ? {} : { forced }) });
+    r.send(message);
+    await r.settle();
+    assert.ok(last(r, "ready"));
+    return r;
+  };
+  const r = await run({ ...start(), fileBlock: block } as PageToEngine);
+  assert.equal(given[0]?.block, block);
+  const errors = () => r.posted.filter((m) => m.kind === "log" && m.level === "error");
+  assert.deepEqual(errors(), []);
+  given[0].onSilent();
+  assert.deepEqual(
+    errors().map((m) => (m.kind === "log" ? m.text : "")),
+    [
+      "storage has stopped answering. Reload the page to start it again. " +
+        "Nothing already saved is lost.",
+    ],
+  );
+  // and the page is told, so that it can say so where the player looks
+  assert.deepEqual(last(r, "storageSpace"), {
+    version: PROTOCOL_VERSION,
+    kind: "storageSpace",
+    used: 0,
+    quota: null,
+    level: "stopped",
+  });
+  await run(start());
+  await run({ ...start(), fileBlock: null } as PageToEngine);
+  await run({ ...start(), fileBlock: block } as PageToEngine, ["no-storage"]);
+  assert.deepEqual(given.slice(1), [null, null, null], "no block, or memory asked for: no link");
 });
 
 test("a store kept in memory by a test hook: ready says it was forced", async () => {

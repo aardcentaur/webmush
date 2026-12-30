@@ -240,6 +240,14 @@ import {
 // ---------------------------------------------------------------------------
 // The edge
 
+/** The file worker the page started, as the edge needs it to store through it. */
+export interface FileWorkerLink {
+  /** The file block (protocol/file-block.ts). */
+  readonly block: SharedArrayBuffer;
+  /** Called once, when the file worker has stopped answering. */
+  readonly onSilent: () => void;
+}
+
 /** What only the browser provides. */
 export interface WorkerEdge {
   /** Posts a message to the page, handing over its large buffers. */
@@ -252,7 +260,11 @@ export interface WorkerEdge {
    * why there was none (a time limit included). Read by client-settings.ts.
    */
   fetchClient(): Promise<SettingsResponse>;
-  startStorage(options: StorageStartOptions): Promise<StorageStartResult>;
+  /** Opens the store, through the file worker when there is one (`files`). */
+  startStorage(
+    options: StorageStartOptions,
+    files: FileWorkerLink | null,
+  ): Promise<StorageStartResult>;
   /** Loads a fresh VM module instance (engine/vm-host `loadVmHost`). */
   loadHost(options: VmHostOptions): Promise<VmHost>;
   /**
@@ -736,22 +748,47 @@ export class EngineWorker {
     const forced = this.edge.forced ?? [];
     const forceMemory = forced.includes("no-storage");
     if (forceMemory) this.log("warning", "the store is kept in memory because a test hook asked");
+    const files: FileWorkerLink | null =
+      forceMemory || m.fileBlock === undefined || m.fileBlock === null
+        ? null
+        : {
+            block: m.fileBlock,
+            onSilent: () => {
+              this.log(
+                "error",
+                "storage has stopped answering. Reload the page to start it again. " +
+                  "Nothing already saved is lost.",
+              );
+              // the page says so where the player sees it
+              this.#level = "stopped";
+              this.#post({
+                version: V,
+                kind: "storageSpace",
+                used: 0,
+                quota: null,
+                level: "stopped",
+              });
+            },
+          };
     let started: StorageStartResult;
     try {
-      started = await this.edge.startStorage({
-        backend: forceMemory ? "memory" : "browser",
-        bundle,
-        onNoSpace: () => {
-          this.#noSpace = true;
-          this.#checkSpace(true);
+      started = await this.edge.startStorage(
+        {
+          backend: forceMemory ? "memory" : "browser",
+          bundle,
+          onNoSpace: () => {
+            this.#noSpace = true;
+            this.#checkSpace(true);
+          },
+          onWrite: () => {
+            this.#wrote = true;
+          },
+          // The browser's limit on files open at once, met or learned, and
+          // new files refused for the budget below it.
+          onLimit: (line) => this.log("warning", `storage: ${line}`),
         },
-        onWrite: () => {
-          this.#wrote = true;
-        },
-        // The browser's limit on files open at once, met or learned, and
-        // new files refused for the budget below it.
-        onLimit: (line) => this.log("warning", `storage: ${line}`),
-      });
+        files,
+      );
     } catch (e) {
       started = { kind: "failed", message: `The browser said: ${thrownText(e)}.` };
     }
@@ -941,7 +978,7 @@ export class EngineWorker {
    */
   #checkSpace(now = false): void {
     const storage = this.#storage;
-    if (storage === null || this.#spaceCheck !== null) return;
+    if (storage === null || this.#spaceCheck !== null || this.#level === "stopped") return;
     if (!now && (!this.#wrote || this.edge.clock.now() - this.#lastSpaceCheck < SPACE_CHECK_MS)) {
       return;
     }
@@ -951,6 +988,8 @@ export class EngineWorker {
       .usage()
       .then(
         (u) => {
+          // storage stopped while this check was under way: that is what the page shows
+          if (this.#level === "stopped") return;
           const used = u.browserUsage ?? u.storedBytes;
           const quota = u.browserQuota;
           let level = storageLevel(used, quota, this.#noSpace);

@@ -2,11 +2,57 @@
 // SPDX-License-Identifier: MIT
 
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { copyVmModule, toBrowserModule, VM_MODULE, VM_TEST_BUILD } from "./strip-types.mjs";
+import { REPO_ROOT } from "../lib/repo-files.mjs";
+import {
+  copyVmModule,
+  STORAGE_MODES,
+  toBrowserModule,
+  VM_MODULE,
+  VM_TEST_BUILD,
+  withStorageMode,
+} from "./strip-types.mjs";
+
+test("the storage mode is written into the page's meta, and nothing else changes", () => {
+  const html = readFileSync(path.join(REPO_ROOT, "ui/index.html"), "utf8");
+  const meta = (mode) => `<meta name="webmush-storage" content="${mode}">`;
+  assert.ok(html.includes(meta("file-worker")), "the source page names the default");
+  for (const mode of STORAGE_MODES) {
+    const made = withStorageMode(html, mode);
+    assert.equal(made.error, null);
+    assert.equal(made.html, html.replace(meta("file-worker"), meta(mode)));
+  }
+});
+
+test("an unknown storage mode, or a page without the meta, is an error", () => {
+  const html = '<meta name="webmush-storage" content="file-worker">';
+  for (const mode of ["", "slow", "Fast"]) {
+    assert.match(withStorageMode(html, mode).error ?? "", /^--storage is file-worker or fast, not/);
+  }
+  assert.match(withStorageMode("<title>x</title>", "fast").error ?? "", /no <meta/);
+});
+
+test("the build stops on an unknown storage mode before it writes anything", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "strip-types-"));
+  try {
+    const kept = path.join(dir, "kept.txt");
+    writeFileSync(kept, "x");
+    const r = spawnSync(
+      process.execPath,
+      [path.join(REPO_ROOT, "tools/build/strip-types.mjs"), dir, "--storage=slow"],
+      { encoding: "utf8" },
+    );
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /--storage is file-worker or fast, not "slow"/);
+    assert.equal(readFileSync(kept, "utf8"), "x");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 test("types are stripped and relative .ts specifiers become .js", () => {
   const src = [

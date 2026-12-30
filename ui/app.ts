@@ -34,6 +34,8 @@ import { DomNotices } from "./dom-notices.ts";
 import { WATCH_MS } from "./runwatch.ts";
 import { DomSound } from "./dom-sound.ts";
 import { DomSurfaces } from "./dom-surfaces.ts";
+import { closeFileBlock } from "../protocol/file-block.ts";
+import { startFileWorker, type StorageMode } from "./fileworker.ts";
 import { createSharedBlocks, findingsFrom, pageStateFrom } from "./startup.ts";
 import { ThreadWorkers } from "./threads.ts";
 import { cssFamily, fontAvailable, outputColumns, outputStyle } from "./outputfont.ts";
@@ -273,6 +275,8 @@ export interface BootOptions {
   readonly clientUrl?: URL;
   /** The client's root, where the build puts build.json and the notices. */
   readonly rootUrl?: URL;
+  /** How the engine reaches its files; through the file worker when absent. */
+  readonly storage?: StorageMode;
 }
 
 /** One request for the server's client settings, as it came back. */
@@ -1185,7 +1189,36 @@ async function assemble(
     c.fail("This browser cannot run WebMUSH: it does not offer module workers.");
     return c;
   }
-  const shared = createSharedBlocks(found);
+  // The file worker comes first, so that the engine finds it ready.
+  const fileUrl = new URL("file-worker.js", workerUrl);
+  const fileBlock = await startFileWorker({
+    mode: options.storage ?? "file-worker",
+    isolated: found.crossOriginIsolated,
+    spawn: (events) => {
+      const w = new Worker(fileUrl, { type: "module", name: "WebMUSH files" });
+      w.addEventListener("message", (e: MessageEvent) => events.message(e.data));
+      w.addEventListener("messageerror", () => events.error("a message could not be read"));
+      w.addEventListener("error", (e: Event) => {
+        e.preventDefault();
+        const text = e instanceof ErrorEvent && typeof e.message === "string" ? e.message : "";
+        events.error(text !== "" ? text : `${fileUrl.href} did not load, or stopped`);
+      });
+      return { post: (message) => w.postMessage(message), end: () => w.terminate() };
+    },
+    timer: (run, ms) => {
+      const t = setTimeout(run, ms);
+      return () => clearTimeout(t);
+    },
+    log: (level, text) => c.addLog(level, text),
+  });
+  // A page that is left for good closes the block, and the file worker then
+  // closes every file: the next page of the site finds none of them held.
+  if (fileBlock !== null) {
+    addEventListener("pagehide", (e) => {
+      if (!e.persisted) closeFileBlock(fileBlock);
+    });
+  }
+  const shared = { ...createSharedBlocks(found), fileBlock };
   try {
     worker = new Worker(workerUrl, { type: "module", name: "WebMUSH engine" });
   } catch (e) {

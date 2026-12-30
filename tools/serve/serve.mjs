@@ -11,6 +11,10 @@
 // 8500 to 8599 that are checked free first.
 //
 //   node tools/serve/serve.mjs [--seconds N] [--bin PATH] [--storage] [--web-access URLS]
+//                              [--fast-storage]
+//
+// With `--fast-storage` the test page's addresses ask for the engine's worker
+// to open its files itself, with no file worker (`make serve STORAGE=fast`).
 //
 // `--web-access` lists the sites scripts may request, as the proxy's
 // `web_access` (URLs separated by spaces or commas; none by default).
@@ -108,12 +112,14 @@ function arg(name) {
 export const RESULTS_DIR = path.join(ROOT, "skeleton-results");
 
 /** The ready-made addresses of the test page, with every parameter in them. */
-export function skeletonAddresses(base, reportPort) {
+export function skeletonAddresses(base, reportPort, fastStorage = false) {
   const page = `${base}/ui/dev/skeleton/index.html`;
+  // the engine's worker opens its files itself, with no file worker
+  const fast = fastStorage ? "&faststorage" : "";
   return {
-    auto: `${page}?restart&wait60&secondtab&attacks&kill&measure&report=${reportPort}`,
-    hand: `${page}?restart&mode=hand&report=${reportPort}`,
-    measure: `${page}?restart&measurerun&report=${reportPort}`,
+    auto: `${page}?restart&wait60&secondtab&attacks&kill&measure${fast}&report=${reportPort}`,
+    hand: `${page}?restart&mode=hand${fast}&report=${reportPort}`,
+    measure: `${page}?restart&measurerun${fast}&report=${reportPort}`,
     storage: `${base}/bench/handles/index.html?report=${reportPort}`,
   };
 }
@@ -129,6 +135,7 @@ export function skeletonAddresses(base, reportPort) {
  *   log?: (line: string) => void,
  *   pagePort?: number | null,
  *   webAccess?: string[],
+ *   fastStorage?: boolean,
  * }} options
  */
 export async function startServe({
@@ -138,6 +145,7 @@ export async function startServe({
   log = console.log,
   pagePort = null,
   webAccess = [],
+  fastStorage = false,
 }) {
   if (!existsSync(bin)) throw new Error(`no proxy binary at ${bin}: run make build`);
   if (!existsSync(path.join(WEB, "ui", "index.html"))) {
@@ -186,7 +194,7 @@ export async function startServe({
   };
   proxy.on("exit", (code) => void stop(`the proxy ended with ${code}`));
   if (seconds > 0) timer = setTimeout(() => void stop(`${seconds} s are up`), seconds * 1000);
-  const addresses = skeletonAddresses(base, reportPort);
+  const addresses = skeletonAddresses(base, reportPort, fastStorage);
   log(`serve: fake MUD on 127.0.0.1:${mudPort} (proxy target "skeleton")`);
   log(
     `serve: results receiver on 127.0.0.1:${reportPort}, writing to ${path.relative(
@@ -221,6 +229,7 @@ async function main() {
     bin: arg("bin") ?? DEFAULT_BIN,
     pagePort: process.argv.includes("--storage") ? STORAGE_PORT : null,
     webAccess: parseWebAccess(arg("web-access")),
+    fastStorage: process.argv.includes("--fast-storage"),
   });
   process.on("SIGINT", () => void serve.stop("Ctrl-C"));
   process.on("SIGTERM", () => void serve.stop("terminated"));

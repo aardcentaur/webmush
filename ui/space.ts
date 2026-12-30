@@ -42,6 +42,8 @@ export interface SpaceState {
 export interface SpaceNotice {
   readonly tone: "warning" | "problem";
   readonly text: string;
+  /** Whether the notice offers a download of everything. */
+  readonly download: boolean;
 }
 
 function usedOf(s: SpaceState): string {
@@ -50,12 +52,26 @@ function usedOf(s: SpaceState): string {
     : `${formatBytes(s.used)} of ${formatBytes(s.quota)} used`;
 }
 
-/** The notice for the store's level: none at `ok`, a warning at `low`, a problem at `full`. */
+/**
+ * The notice for the store's level: none at `ok`, a warning at `low`, a
+ * problem at `full`, and at `stopped` a problem that lasts until the page is
+ * reloaded.
+ */
 export function spaceNotice(s: SpaceState | null): SpaceNotice | null {
   if (s === null || s.level === "ok") return null;
+  if (s.level === "stopped") {
+    return {
+      tone: "problem",
+      download: false,
+      text:
+        "Storage has stopped answering. Worlds and scripts cannot read or save their files " +
+        "until you reload this page. Nothing already saved is lost.",
+    };
+  }
   if (s.level === "low") {
     return {
       tone: "warning",
+      download: true,
       text:
         `Storage for your worlds is getting full (${usedOf(s)}). Once it is full, ` +
         "worlds and scripts can no longer save. Download a copy of your worlds, and delete " +
@@ -64,6 +80,7 @@ export function spaceNotice(s: SpaceState | null): SpaceNotice | null {
   }
   return {
     tone: "problem",
+    download: true,
     text:
       `Storage for your worlds is full (${usedOf(s)}). Saving is failing now: worlds ` +
       "and scripts cannot write their files. Download a copy of your worlds, then delete " +

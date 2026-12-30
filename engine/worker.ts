@@ -40,7 +40,8 @@ import { type GlyphScope, glyphSourceFor } from "./miniwin/fonts-runtime.ts";
 import { SETTINGS_TIMEOUT_MS } from "../protocol/client-settings.ts";
 import { createWireConnector } from "./net/wire.ts";
 import { setBuildFacts } from "./script/functions/info-engine.ts";
-import { startStorage } from "./storage/start.ts";
+import { browserEnvironment } from "./storage/opfs-backend.ts";
+import { startStorage, throughFileWorker } from "./storage/start.ts";
 import { loadVmHost } from "./vm-host/host.ts";
 import { loadKillableVmHost, loadTestBuildVmHost } from "./vm-host/test-build.ts";
 import { EngineWorker } from "./worker-engine.ts";
@@ -92,6 +93,9 @@ void fetch(new URL("../build.json", here), { cache: "no-cache" })
   .then((r) => (r.ok ? r.text() : null))
   .then(setBuildFacts, () => setBuildFacts(null));
 
+const wait = (i32: Int32Array, index: number, value: number, timeoutMs?: number): void =>
+  void Atomics.wait(i32, index, value, timeoutMs);
+
 const engine = new EngineWorker({
   post: (message: EngineToPage) => scope.postMessage(message, { transfer: transferables(message) }),
   fetchBundle: async () => {
@@ -118,7 +122,14 @@ const engine = new EngineWorker({
       clearTimeout(timer);
     }
   },
-  startStorage: (options) => startStorage(options),
+  startStorage: (options, files) => {
+    const local = files === null ? null : browserEnvironment();
+    if (files === null || local === null) return startStorage(options);
+    return startStorage(
+      options,
+      throughFileWorker(files.block, local, { wait, onSilent: files.onSilent }),
+    );
+  },
   loadHost: (given) => {
     const options = forcedUserAgent === null ? given : { ...given, userAgent: forcedUserAgent };
     if (killable) return loadKillableVmHost(options);
@@ -131,7 +142,7 @@ const engine = new EngineWorker({
   connector: () => createWireConnector({ base: new URL("../", here) }),
   clock: { now: () => Date.now() },
   loop: workerLoop(),
-  wait: (i32, index, value, timeoutMs) => void Atomics.wait(i32, index, value, timeoutMs),
+  wait,
   glyphs: () => glyphSourceFor(globalThis as unknown as GlyphScope, []),
   ...(testHooks ? { modules: SELFTEST_MODULES } : {}),
   ...(noStorage ? { forced: ["no-storage"] as const } : {}),

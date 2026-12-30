@@ -540,6 +540,9 @@ export class PageCore {
       kind: "start",
       stopSignal: shared.stopSignal,
       answerWindow: shared.answerWindow,
+      ...(shared.fileBlock === undefined || shared.fileBlock === null
+        ? {}
+        : { fileBlock: shared.fileBlock }),
       servedFrom,
       found,
       page,

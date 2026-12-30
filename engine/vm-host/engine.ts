@@ -15,13 +15,16 @@ export interface DetectedEngine {
 
 /**
  * - Every browser on iPhone, iPad and iPod (WebKit underneath, whatever the
- *   name: CriOS, FxiOS, EdgiOS) takes `other`.
- * - Firefox (`Firefox/<n>`), on desktop or Android, takes `firefox`.
+ *   name: CriOS, FxiOS, EdgiOS) is reported as `other`.
+ * - Firefox (`Firefox/<n>`), on desktop or Android, is reported as `firefox`.
  * - Chrome, Edge, Opera and other Chromium browsers (`Chrome/<n>` or
- *   `Chromium/<n>`), on desktop or Android, take `chromium`.
- * - Node.js (`Node.js/<n>`, Node's `navigator.userAgent`) takes `chromium`:
- *   it runs V8. This is the test environment, not a browser.
- * - Everything else, Safari included, takes `other`.
+ *   `Chromium/<n>`), on desktop or Android, are reported as
+ *   `chromium`.
+ * - Ladybird lists Chrome in its user agent and is reported as `chromium`
+ *   despite not being a Chromium-based browser.
+ * - Node.js (`Node.js/<n>`, Node's `navigator.userAgent`) is reported as
+ *   `chromium` because it runs V8. This is the test environment.
+ * - Everything else, Safari included, is reported as `other`.
  */
 export function detectEngine(userAgent: string): DetectedEngine {
   if (/\b(iPhone|iPad|iPod)\b/.test(userAgent)) return { column: "other", detected: "other" };

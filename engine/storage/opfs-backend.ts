@@ -133,6 +133,12 @@ export interface SyncHandleLike {
   getSize(): number;
   flush(): void;
   close(): void;
+  /**
+   * Where the file is opened only when first used: opens it now, and throws
+   * as `createSyncAccessHandle()` would where the browser refuses. Absent:
+   * the file is open already.
+   */
+  ready?(): void;
 }
 
 /** The part of `File` (a `Blob`) the backend uses. */
@@ -159,6 +165,11 @@ export interface DirectoryLike {
   getDirectoryHandle(name: string, options: { create: boolean }): Promise<DirectoryLike>;
   removeEntry(name: string): Promise<void>;
   keys(): AsyncIterable<string>;
+  /**
+   * Makes (or finds) file `name` and returns it open, without waiting.
+   * Absent in a browser's own folder, where making a file always waits.
+   */
+  createFileNow?(name: string): SyncHandleLike;
 }
 
 /** The part of `LockManager` the backend uses. */
@@ -214,6 +225,12 @@ export interface OpfsOptions {
   readonly clock?: WaitClock;
   /** How many files are asked for at once at start: default `GROUP`. */
   readonly group?: number;
+  /**
+   * The environment never refuses a file for want of a place (it keeps few
+   * open itself): no limit is remembered, read, tested or learned, and
+   * `handleLimit` gives null.
+   */
+  readonly unlimited?: boolean;
   /** Told each step of the start and how long it took (ms): for the storage measurement. */
   readonly onMark?: (step: string, ms: number) => void;
 }
@@ -402,6 +419,19 @@ class OpfsFile implements BackendFile {
       throw this.failed(err, "flush");
     }
   }
+
+  ready(): void {
+    if (this.handle.ready === undefined) return;
+    try {
+      this.handle.ready();
+    } catch (err) {
+      throw new BackendFailure(err, {
+        op: "open",
+        file: this.name,
+        openHandles: this.openHandles(),
+      });
+    }
+  }
 }
 
 /** Takes the one-tab lock, or throws StoreInUseError after `waitMs` awake. Returns the release. */
@@ -498,6 +528,7 @@ export async function openOpfsBackend(
   const lockWaitMs = options.lockWaitMs ?? 5000;
   const timeoutMs = options.timeoutMs ?? 20000;
   const group = Math.max(1, options.group ?? GROUP);
+  const unlimited = options.unlimited === true;
   // Every wait counts only time the machine was awake (`afterAwake`).
   const clock = options.clock ?? SYSTEM_CLOCK;
   const timed = <T>(p: Promise<T>, ms: number, what: string): Promise<T> =>
@@ -672,6 +703,7 @@ export async function openOpfsBackend(
 
   /** The record beside the store's folder. */
   const readRecord = async (): Promise<void> => {
+    if (unlimited) return;
     try {
       const own = await peek(root, limitName);
       if (own !== null) {
@@ -690,6 +722,7 @@ export async function openOpfsBackend(
    * below the figure. Otherwise it waits for that moment.
    */
   const writeRecord = async (r: LimitRecord): Promise<void> => {
+    if (unlimited) return;
     pending = r;
     record = asRead(r);
     if (refused.has(limitName)) return;
@@ -1030,7 +1063,7 @@ export async function openOpfsBackend(
       const all = await listed();
       mark("list");
       await readRecord();
-      await sweepProbes();
+      if (!unlimited) await sweepProbes();
       mark("figure");
       // Empty files a refused creation left: not opened (each request may
       // be refused again) and not counted while they read as empty.
@@ -1063,7 +1096,7 @@ export async function openOpfsBackend(
       // A first meeting asks for one probe before any file of the store's:
       // where another holder has every place, not even the record could be
       // written afterwards, and the next start would spoil the same group.
-      if (!tested && order.length > 0) {
+      if (!tested && !unlimited && order.length > 0) {
         const p = await askProbes(1);
         for (const h of p.got) closeQuietly(h);
         if (p.refused) probeRefusedAt = 0;
@@ -1234,6 +1267,23 @@ export async function openOpfsBackend(
       held();
       return new OpfsFile(h, name, openCount);
     },
+    ...(raw.createFileNow === undefined
+      ? {}
+      : {
+          createNow(k: number): BackendFile {
+            const name = slotName(k);
+            if (dir.createFileNow === undefined) throw new ReadOnlySession("create", name);
+            let h: SyncHandleLike;
+            try {
+              h = dir.createFileNow(name);
+            } catch (err) {
+              throw new BackendFailure(err, { op: "create", file: name, openHandles: open.size });
+            }
+            open.set(k, h);
+            held();
+            return new OpfsFile(h, name, openCount);
+          },
+        }),
     async delete(k: number): Promise<void> {
       // Only a file held now and read now through its handle as holding
       // nothing is removed; anything else is refused and kept, still held.

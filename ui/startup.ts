@@ -24,13 +24,20 @@ export function findingsFrom(offer: {
   };
 }
 
-/** The stop signal and the answer window, or null each when there is no shared memory. */
+/**
+ * The stop signal and the answer window, or null each when there is no shared
+ * memory; and the file block, when a file worker is ready (fileworker.ts).
+ */
 export interface SharedBlocks {
   readonly stopSignal: SharedArrayBuffer | null;
   readonly answerWindow: SharedArrayBuffer | null;
+  readonly fileBlock?: SharedArrayBuffer | null;
 }
 
-/** Creates both blocks at the sizes protocol/ lays out, if the page is cross-origin isolated. */
+/**
+ * Creates the stop signal and the answer window at the sizes set in
+ * protocol/, if the page is cross-origin isolated.
+ */
 export function createSharedBlocks(found: PageFindings): SharedBlocks {
   if (!found.crossOriginIsolated) return { stopSignal: null, answerWindow: null };
   return {

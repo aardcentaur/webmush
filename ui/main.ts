@@ -8,12 +8,15 @@
 // `<meta name="webmush-client">` where the server says how this client is set
 // up (for any number of worlds, or for one MUD), and `<meta
 // name="webmush-root">` where the client's root is (the About box's files).
+// `<meta name="webmush-storage">` says how the engine reaches its files
+// (fileworker.ts); the build writes it.
 // A development page with `<meta name="webmush-platform-query">` names a
 // parameter of its address (`?platform=mac`, `?platform=windows`) that sets
 // which platform's keys the page uses, so both can be seen in one browser.
 
 import type { BootOptions } from "./app.ts";
 import { boot } from "./app.ts";
+import { storageMode } from "./fileworker.ts";
 import { forcePlatform, platformNamed } from "./platform.ts";
 
 const metaContent = (name: string): string =>
@@ -39,6 +42,7 @@ if (root === null || meta === null || meta.content === "") {
   if (client !== "") options.clientUrl = new URL(client, location.href);
   const rootPath = metaContent("webmush-root");
   if (rootPath !== "") options.rootUrl = new URL(rootPath, location.href);
+  options.storage = storageMode(metaContent("webmush-storage"));
   const page = boot(root, new URL(meta.content, location.href), options);
   (globalThis as { webmush?: unknown }).webmush = page;
 }

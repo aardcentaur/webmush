@@ -19,6 +19,8 @@ export const MAX_BYTES = 1024 * 1024;
 /** The browser engine named by a user agent, as one of a fixed set of words. */
 export function engineOf(userAgent) {
   const ua = typeof userAgent === "string" ? userAgent : "";
+  // Ladybird names Chrome and Safari too, so it is looked for first.
+  if (/\bLadybird\/\d/.test(ua)) return "ladybird";
   if (/\bFirefox\/\d/.test(ua)) return "firefox";
   if (/\b(Chrome|Chromium|Edg)\/\d/.test(ua)) return "chromium";
   if (/\bSafari\/\d/.test(ua) && /\bVersion\/\d/.test(ua)) return "safari";
@@ -329,8 +331,9 @@ export function summarise(results) {
     typeof figures.dieLimits === "number"
       ? ` (dielimits: step 11 kills the module on purpose)`
       : "";
+  const storage = typeof figures.storage === "string" ? `, storage ${figures.storage}` : "";
   const head =
-    `${engineOf(results?.userAgent)} ${modeOf(results)}${forced}${died}: ${count("PASS")} ` +
+    `${engineOf(results?.userAgent)} ${modeOf(results)}${storage}${forced}${died}: ${count("PASS")} ` +
     `PASS, ${count("FAIL")} FAIL, ${count("UNTESTED")} UNTESTED` +
     (results?.phase === "done" ? "" : ` (the run stopped early: ${String(results?.stopped)})`) +
     (measured === null ? "" : `; measured: ${measured}`);

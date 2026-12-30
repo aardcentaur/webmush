@@ -33,6 +33,7 @@ import {
   type OpfsOptions,
   StoreInUseError,
 } from "./opfs-backend.ts";
+import { type RemoteOptions, remoteFiles } from "./remote-files.ts";
 import { Store, type StoreOptions } from "./store.ts";
 
 /** What tests (and the engine, if it must) can change. */
@@ -43,6 +44,26 @@ export interface StartDependencies {
   readonly store?: StoreOptions;
   /** The memory backend to use (a test's, to look at it afterwards). */
   readonly memory?: MemoryBackend;
+}
+
+/** How many free backend files to keep between sessions when no spare files are made ahead. */
+export const FREE_KEPT = 16;
+
+/**
+ * The options that make `startStorage` use a file worker. Files are reached
+ * through `block`, with no limit on open files and no spare files made ahead.
+ * `local` is the engine worker's own browser, for the lock and the estimate.
+ */
+export function throughFileWorker(
+  block: SharedArrayBuffer,
+  local: Pick<OpfsEnvironment, "locks" | "estimate" | "persisted" | "browser">,
+  options: RemoteOptions,
+): StartDependencies {
+  return {
+    opfs: remoteFiles(block, local, options).env,
+    opfsOptions: { unlimited: true },
+    store: { poolTarget: 0, maxSpare: FREE_KEPT },
+  };
 }
 
 /** The browser's exception, its name and what the backend was doing. */

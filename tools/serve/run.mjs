@@ -15,10 +15,13 @@
 // same port (`STORAGE_PORT`) so that its browser data is at one site address;
 // refused with a plain message when that port is in use.
 //
-//   node tools/serve/run.mjs [--measure | --storage] [--browsers "firefox safari chrome"]
-//                            [--per-browser-seconds N] [--seconds N]
+//   node tools/serve/run.mjs [--measure | --storage] [--browsers "firefox safari chrome ladybird"]
+//                            [--per-browser-seconds N] [--seconds N] [--fast-storage]
 //
-// Default: every one of Firefox, Safari and Chrome that is installed. A name
+// With `--fast-storage` the test page runs with the engine's worker opening
+// its files itself, with no file worker (`make skeleton-run STORAGE=fast`).
+//
+// Default: every one of Firefox, Safari, Chrome and Ladybird that is installed. A name
 // that is unknown or not installed is reported and skipped. Each browser has
 // a time limit, and the whole run has one; it always ends by itself. Both
 // limits count running time only: an unattended Mac sleeps, every process
@@ -38,6 +41,7 @@ export const BROWSERS = {
   firefox: { app: "Firefox", engine: "firefox" },
   safari: { app: "Safari", engine: "safari" },
   chrome: { app: "Google Chrome", engine: "chromium" },
+  ladybird: { app: "Ladybird", engine: "ladybird" },
 };
 
 /** Whether macOS has the application installed in one of the usual folders. */
@@ -255,7 +259,7 @@ async function main() {
     );
   }, clock.beatMs);
   if (names.length === 0) {
-    console.log(`${me}: none of Firefox, Safari or Chrome is installed`);
+    console.log(`${me}: none of Firefox, Safari, Chrome or Ladybird is installed`);
     process.exit(1);
   }
   const queue = resultsQueue(clock);
@@ -266,6 +270,7 @@ async function main() {
     onResults: (saved) => queue.push(saved),
     // the storage measurement's origin is the same at every run
     pagePort: storage ? STORAGE_PORT : null,
+    fastStorage: process.argv.includes("--fast-storage"),
   });
   const stopAll = (code) => serve.stop("finished").then(() => process.exit(code));
   process.on("SIGINT", () => void stopAll(130));

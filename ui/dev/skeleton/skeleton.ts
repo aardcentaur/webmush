@@ -38,6 +38,8 @@
 //   nostorage     the worker keeps the store in memory, as a private window
 //                 does (its `ready` says the missing storage was forced);
 //                 step 6 is then UNTESTED, since nothing can survive a reload
+//   faststorage   the engine's worker opens its files itself, as a build made
+//                 with STORAGE=fast does, and no file worker is started
 //   restart       forget a run in progress and start again
 //   report=PORT   when the run ends, post the results to the receiver that
 //                 `make serve` runs on this port of 127.0.0.1
@@ -190,6 +192,9 @@ const DIE_LIMITS = params.has("dielimits");
 const FORCE_OTHER = params.has("forceother");
 /** The worker keeps the store in memory, as a private window does. */
 const NO_STORAGE = params.has("nostorage");
+const FAST_STORAGE = params.has("faststorage");
+/** How the engine is to reach its files in this run. */
+const STORAGE_MODE = FAST_STORAGE ? "fast" : "file-worker";
 /** How many nested captures the `dielimits` run matches: past what the VM's
  * 4 MB data stack holds (about 3,900 levels), so every engine dies. */
 const DIE_CAPTURES = 5000;
@@ -636,7 +641,7 @@ async function startEngine(
     `../../../engine/worker.js?skeleton${build === "module" ? "" : `&${build}`}` +
     (FORCE_OTHER ? "&forceother" : "") +
     (NO_STORAGE ? "&nostorage" : "");
-  const core = await boot(root, new URL(worker, location.href));
+  const core = await boot(root, new URL(worker, location.href), { storage: STORAGE_MODE });
   watch(core);
   await until(
     "ready or failed",
@@ -660,6 +665,7 @@ function limitsCheck(): Promise<void> {
       unknown
     >;
     progress.figures["limits"] = limits;
+    progress.figures["storage"] = STORAGE_MODE;
     if (FORCE_OTHER) progress.figures["forcedColumn"] = "other";
     if (DIE_LIMITS) progress.figures["dieLimits"] = DIE_CAPTURES;
     const expect = pageEngine();
@@ -922,9 +928,18 @@ async function checkAfterReload(core: PageCore): Promise<void> {
     const r = await command(core, "skel check", /^file=(\S+) row=(\S+)$/);
     const storage = storageWords();
     const ok = r.match[1] === progress.token && r.match[2] === progress.token;
+    // Where it failed, what the engine said about it since the reload.
+    const said = seen
+      .map((s) => s.m)
+      .filter((m) => m.kind === "log" && (m.level === "warning" || m.level === "error"))
+      .map((m) => (m as { text: string }).text);
     const what =
       `after the reload the file holds "${r.match[1]}" and the newest row ` +
-      `"${r.match[2]}" (written: "${progress.token}"); ${storage.words}`;
+      `"${r.match[2]}" (written: "${progress.token}"); ${storage.words}` +
+      (ok
+        ? ""
+        : `; the engine's warnings since the reload: ` +
+          (said.length === 0 ? "none" : said.slice(0, 8).join(" | ")));
     if (storage.none) {
       record("6", "UNTESTED", `there is no storage to survive a reload; ${what}`);
       return;
@@ -1606,7 +1621,7 @@ async function longWait(core: PageCore): Promise<void> {
 async function secondPage(): Promise<void> {
   await step("O2", async () => {
     const frame = document.createElement("iframe");
-    frame.src = `${location.pathname}?role=second`;
+    frame.src = `${location.pathname}?role=second${FAST_STORAGE ? "&faststorage" : ""}`;
     frame.className = "second";
     const answer = new Promise<{ reason: string; message: string; phase: string }>((resolve) => {
       addEventListener("message", (e: MessageEvent) => {
@@ -1707,7 +1722,9 @@ async function killModule(core: PageCore): Promise<void> {
 
 async function runSecond(): Promise<void> {
   const root = document.getElementById("webmush") as HTMLElement;
-  const core = await boot(root, new URL("../../../engine/worker.js?skeleton", location.href));
+  const core = await boot(root, new URL("../../../engine/worker.js?skeleton", location.href), {
+    storage: STORAGE_MODE,
+  });
   const failed: { reason: string; message: string }[] = [];
   const original = core.receive.bind(core);
   core.receive = (value: unknown) => {
@@ -2472,6 +2489,7 @@ async function measureRun(t0: number): Promise<void> {
       failures: [],
     };
     progress.figures["measureRun"] = m;
+    progress.figures["storage"] = STORAGE_MODE;
     if (FORCE_OTHER) progress.figures["forcedColumn"] = "other";
   }
   if (m.next >= m.plan.length) return finishMeasure(m, t0);

@@ -7,8 +7,12 @@
 #                       every stage in order, stopping at the first failure.
 #                       STRICT=1 counts SKIP as failure; VERBOSE=1 shows the
 #                       output of passing stages
-#   make build          VM module, browser modules and bundle into dist/web,
-#                       release proxy
+#   make build [STORAGE=file-worker|fast]
+#                       VM module, browser modules and bundle into dist/web,
+#                       release proxy. STORAGE is how the client's engine
+#                       reaches its files: through a second worker that holds
+#                       them (file-worker, the default), or by opening them
+#                       itself (fast)
 #   make build-dev      build, then the same client with bench/ beside it into
 #                       dist/dev, which serve and the skeleton runs use
 #   make serve [SECONDS=n] [WEB_ACCESS="https://a.example/ https://b.example/"]
@@ -40,7 +44,7 @@
 #
 # Not part of `make check`:
 #   make skeleton-run | skeleton-measure | skeleton-storage
-#                       [BROWSERS="firefox safari chrome"]
+#                       [BROWSERS="firefox safari chrome ladybird"]
 #                       runs and measurements in real browsers
 
 SHELL := /bin/sh
@@ -64,7 +68,12 @@ BUNDLE_SOURCE := ui/dev/skeleton/world
 pack_bundle = $(NODE) tools/bundle/pack.mjs $(BUNDLE_SOURCE) $(1)/bundle/webmush.bundle \
                 --notices tools/bundle/test-bundle-notices.txt
 PACK_BUNDLE := $(call pack_bundle,dist/web)
-BUILD_DEV := $(NODE) tools/build/strip-types.mjs dist/dev --dev
+# How the built client stores: file-worker or fast.
+STORAGE ?= file-worker
+# The test page's runs ask for fast mode when the build is one.
+FAST_STORAGE := $(if $(filter fast,$(STORAGE)),--fast-storage,)
+BUILD_WEB := $(NODE) tools/build/strip-types.mjs dist/web --storage=$(STORAGE)
+BUILD_DEV := $(NODE) tools/build/strip-types.mjs dist/dev --dev --storage=$(STORAGE)
 
 # Runs `make -C $(1) check` if $(1)/Makefile exists, otherwise skips.
 sub_check = sh -c 'if [ -f $(1)/Makefile ]; then exec $(MAKE) --no-print-directory -C $(1) check; \
@@ -85,7 +94,7 @@ check:
 	@$(STAGE) "types: tools/ (JavaScript, checkJs)" $(TSC) -p tools
 	@$(STAGE) "vm: make -C vm check" $(call sub_check,vm)
 	@$(STAGE) "tests: protocol, engine, ui, bench, integration (node --test)" $(NODE) --test $(TEST_GLOBS)
-	@$(STAGE) "build: strip types into dist/web" $(NODE) tools/build/strip-types.mjs
+	@$(STAGE) "build: strip types into dist/web" $(BUILD_WEB)
 	@$(STAGE) "build: the same with bench/ into dist/dev" $(BUILD_DEV)
 	@$(STAGE) "build: pack the bundle into dist/web" $(PACK_BUNDLE)
 	@$(STAGE) "proxy: cargo fmt --check" sh -c 'cd proxy && cargo fmt --all -- --check'
@@ -97,7 +106,7 @@ check:
 
 build:
 	$(MAKE) --no-print-directory -C vm build
-	$(NODE) tools/build/strip-types.mjs dist/web
+	$(BUILD_WEB)
 	$(PACK_BUNDLE)
 	cd proxy && cargo build $(CARGO_FLAGS) --release
 
@@ -106,13 +115,13 @@ build-dev: build
 	$(call pack_bundle,dist/dev)
 
 serve: build-dev
-	$(NODE) tools/serve/serve.mjs $(if $(SECONDS),--seconds $(SECONDS),) $(if $(WEB_ACCESS),--web-access "$(WEB_ACCESS)",)
+	$(NODE) tools/serve/serve.mjs $(if $(SECONDS),--seconds $(SECONDS),) $(if $(WEB_ACCESS),--web-access "$(WEB_ACCESS)",) $(FAST_STORAGE)
 
 skeleton-run: build-dev
-	$(NODE) tools/serve/run.mjs $(if $(BROWSERS),--browsers "$(BROWSERS)",)
+	$(NODE) tools/serve/run.mjs $(if $(BROWSERS),--browsers "$(BROWSERS)",) $(FAST_STORAGE)
 
 skeleton-measure: build-dev
-	$(NODE) tools/serve/run.mjs --measure $(if $(BROWSERS),--browsers "$(BROWSERS)",)
+	$(NODE) tools/serve/run.mjs --measure $(if $(BROWSERS),--browsers "$(BROWSERS)",) $(FAST_STORAGE)
 
 skeleton-storage: build-dev
 	$(NODE) tools/serve/run.mjs --storage $(if $(BROWSERS),--browsers "$(BROWSERS)",)

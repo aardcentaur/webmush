@@ -163,6 +163,11 @@ export interface StartMessage extends MessageBase<"start"> {
   readonly stopSignal: SharedArrayBuffer | null;
   /** The answer window (ask.ts, `ANSWER_WINDOW`). */
   readonly answerWindow: SharedArrayBuffer | null;
+  /**
+   * The file block (file-block.ts), when a file worker is ready to answer in
+   * it. Absent or null: the engine opens its files itself.
+   */
+  readonly fileBlock?: SharedArrayBuffer | null;
   /** The page's own address (`location.href`). */
   readonly servedFrom: string;
   readonly found: PageFindings;

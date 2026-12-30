@@ -41,6 +41,18 @@ test("no notice at ok; a warning at low and a stronger one at full, with used an
   assert.match(full?.text ?? "", /is full \(60 MB of 60 MB used\)\. Saving is failing now/);
   const noQuota = spaceNotice({ level: "full", used: 3 * MB, quota: null });
   assert.match(noQuota?.text ?? "", /\(3.0 MB used\)/);
+  assert.equal(low?.download, true);
+  assert.equal(full?.download, true);
+});
+
+test("storage that has stopped answering: a problem that says to reload, with no download offered", () => {
+  const stopped = spaceNotice({ level: "stopped", used: 0, quota: null });
+  assert.equal(stopped?.tone, "problem");
+  assert.equal(stopped?.download, false);
+  assert.match(
+    stopped?.text ?? "",
+    /stopped answering.*reload this page.*Nothing already saved is lost/,
+  );
 });
 
 test("asking the browser: the question, then each answer and what it means", () => {

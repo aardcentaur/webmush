@@ -162,6 +162,11 @@ test("engine detection picks the column from the browser's description", () => {
       "chromium",
       "chromium",
     ],
+    [
+      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Ladybird/2026.52.1 AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+      "chromium",
+      "chromium",
+    ],
     [UA.firefox, "firefox", "firefox"],
     ["Mozilla/5.0 (Android 14; Mobile; rv:161.0) Gecko/161.0 Firefox/161.0", "firefox", "firefox"],
     [UA.other, "other", "other"],

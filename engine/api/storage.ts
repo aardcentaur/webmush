@@ -583,6 +583,11 @@ export interface BackendFile {
   size(): number;
   /** On the backend's disk when it returns. */
   flush(): void;
+  /**
+   * Where the backend opens a file only when it is first used: opens it now,
+   * and throws where the browser refuses. Absent: every file is open already.
+   */
+  ready?(): void;
 }
 
 /**
@@ -613,6 +618,12 @@ export interface Backend {
   started?(): Promise<void>;
   /** Creates (or opens, if it exists) file `n`, empty if new. */
   create(n: number): Promise<BackendFile>;
+  /**
+   * `create` without waiting, where the backend can: the store then makes a
+   * new file in the middle of a script when it has no spare one. Absent: a
+   * new file always waits, and only spare files serve a script.
+   */
+  createNow?(n: number): BackendFile;
   /**
    * Deletes file `n`, which must be held and hold nothing. A
    * `RemovalRefused` (engine/storage/errors.ts) means the file was let go

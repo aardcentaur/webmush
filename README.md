@@ -10,15 +10,16 @@ triggers, aliases, timers, and miniwindows run in it unchanged.
 miniwindows around the main output.*
 
 That works because the libraries MUSHclient's plugins depend on (Lua 5.1,
-PCRE, SQLite, lpeg, zlib, libpng, and bc) are compiled to WebAssembly. Your
-scripts run in your browser, on your own machine, as they did in MUSHclient.
+PCRE, SQLite, lpeg, zlib, libpng, and bc) are compiled to WebAssembly. A
+player's scripts run in their browser, on their own machine, as they did in
+MUSHclient.
 
-A browser can't connect to a MUD by itself, so WebMUSH has a second part: a
-small proxy, run by whoever hosts the client, that relays bytes between the
+A browser can't connect to most MUDs by itself, so WebMUSH has a second part:
+a small proxy, run by whoever hosts the client, that relays bytes between the
 browser and the MUD and does nothing else.
 
-It runs in current versions of Chrome, Edge, Firefox, Ladybird, and Safari,
-with nothing to install.
+Once hosted, WebMUSH runs in current versions of the Chrome, Edge, Firefox,
+Ladybird, and Safari web browsers, with nothing for players to install.
 
 ## Demo
 
@@ -153,9 +154,22 @@ Other targets:
 |---|---|
 | `make build` | VM, browser modules and bundle into `dist/web`, plus a release proxy |
 | `make build-dev` | The same client with the measurements in `bench/` beside it, into `dist/dev` |
-| `make skeleton-run` / `skeleton-measure` / `skeleton-storage` | Runs and measurements in real browsers (`BROWSERS="firefox safari chrome"`) |
+| `make skeleton-run` / `skeleton-measure` / `skeleton-storage` | Runs and measurements in real browsers (`BROWSERS="firefox safari chrome ladybird"`) |
 | `make -C vm lpeg-full` | Full lpeg regression sweep (several minutes) |
 | `make clean` | Remove build outputs |
+
+WebMUSH builds can store the player's files in one of two ways, either with a
+dedicated file worker (default) or the engine's worker (`STORAGE=fast`).
+
+- `make build` (default, `STORAGE=file-worker`): With the dedicated file
+  worker, files are opened when they are first needed, and up to 128 files are
+  allowed to be open at a time. This approach is recommended for the broadest
+  compatibility with modern web browsers.
+- `make build STORAGE=fast`: the engine's worker opens every file at start and
+  keeps them all open. Reads and writes are a little quicker, but a browser
+  that limits open files (e.g., Safari's 253 file handle limit) will limit how
+  many files a player can load or import. Used for desktop application or
+  mobile application builds.
 
 ## Content Security Policy
 

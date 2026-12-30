@@ -14,9 +14,12 @@ import type { MessageBase } from "./envelope.ts";
  * - `low`: at or above `STORAGE_LOW_FRACTION` of the quota;
  * - `full`: at or above `STORAGE_FULL_FRACTION` of the quota, or a write has
  *   failed because the quota was reached (scripts then see "No space left on
- *   device" and SQLite "database or disk is full").
+ *   device" and SQLite "database or disk is full");
+ * - `stopped`: the file worker that holds the store's files no longer
+ *   answers, so nothing can be read or written until the page is loaded
+ *   again. `used` is then 0 and `quota` null.
  */
-export type StorageLevel = "ok" | "low" | "full";
+export type StorageLevel = "ok" | "low" | "full" | "stopped";
 
 /** The share of the quota in use at which the level becomes `low`. */
 export const STORAGE_LOW_FRACTION = 0.8;

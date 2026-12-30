@@ -477,6 +477,22 @@ test("the page asks to be resized, not slid up, by an on-screen keyboard", () =>
   );
 });
 
+test("start carries the file block only when there is one", () => {
+  const sent = (shared: Parameters<PageCore["start"]>[1]) => {
+    const env = new FakeEnv();
+    const found = { crossOriginIsolated: true, privateFileSystem: true, workers: true };
+    new PageCore(env).start(found, shared, PAGE, "http://127.0.0.1:8400/ui/");
+    return env.take().find((m) => m.kind === "start");
+  };
+  const none = { stopSignal: null, answerWindow: null };
+  const block = new SharedArrayBuffer(8);
+  assert.equal(sent({ ...none, fileBlock: block })?.fileBlock, block);
+  for (const shared of [none, { ...none, fileBlock: null }]) {
+    const m = sent(shared);
+    assert.ok(m !== undefined && !("fileBlock" in m));
+  }
+});
+
 const settleCore = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
 
 test("SetClipboard's text: written at once, or offered with a Copy button when the browser refuses", async () => {

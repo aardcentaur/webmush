@@ -34,6 +34,9 @@ const UA = {
   chrome:
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like " +
     "Gecko) Chrome/131.0.0.0 Safari/537.36",
+  ladybird:
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Ladybird/2026.52.1 AppleWebKit/537.36 " +
+    "(KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
 };
 
 const run = (over = {}) => ({
@@ -55,6 +58,7 @@ describe("names and summaries", () => {
     assert.equal(engineOf(UA.firefox), "firefox");
     assert.equal(engineOf(UA.safari), "safari");
     assert.equal(engineOf(UA.chrome), "chromium");
+    assert.equal(engineOf(UA.ladybird), "ladybird");
     assert.equal(engineOf("../../etc/passwd"), "other");
     assert.equal(engineOf(undefined), "other");
   });

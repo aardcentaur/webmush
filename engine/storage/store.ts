@@ -748,8 +748,14 @@ export class Store implements Storage {
       }
     }
     mark("tree");
-    // Spare files above the pool go first; then the pool is filled.
-    await this.trimSpares(Math.min(this.maxSpare, this.spareTarget()));
+    // Spare files above the pool go first; then the pool is filled. A
+    // backend that makes a file without waiting needs no pool: the files
+    // deletions left free are kept, up to the most spare ones allowed.
+    await this.trimSpares(
+      this.backend.createNow === undefined
+        ? Math.min(this.maxSpare, this.spareTarget())
+        : this.maxSpare,
+    );
     mark("trim");
     try {
       await this.fill();
@@ -938,7 +944,7 @@ export class Store implements Storage {
         keep = this.sqliteFree(b);
       }
     }
-    if (n + keep > this.free.length) {
+    if (!this.spareNow(n + keep)) {
       this.scheduleTopUp();
       if (this.placesShort) return refuse(EMFILE, placesSentence());
       // the last attempt to make spare files failed: that is the reason
@@ -1002,6 +1008,7 @@ export class Store implements Storage {
    * store: it is let go of unchanged and its number skipped.
    */
   private async newSlot(): Promise<Slot> {
+    if (this.backend.createNow !== undefined) return this.newSlotNow();
     const make = async (n: number): Promise<BackendFile> => {
       for (let skipped = 0; ; skipped++) {
         try {
@@ -1043,6 +1050,53 @@ export class Store implements Storage {
     this.slots.set(n, slot);
     this.lastTopUpError = null;
     return slot;
+  }
+
+  /** `newSlot` where the backend makes a file without waiting. */
+  private newSlotNow(): Slot {
+    const backend = this.backend;
+    let n = this.nextSlot;
+    let file: BackendFile;
+    for (let skipped = 0; ; skipped++) {
+      file = backend.createNow!(n);
+      this.nextSlot = n + 1;
+      if (file.size() === 0) break;
+      backend.release?.(n);
+      if (skipped === 8) throw new Error(`backend files up to ${n} were not empty when made`);
+      n = this.nextSlot;
+    }
+    const slot: Slot = { n, file, seq: 0 };
+    try {
+      this.writeHeader(slot, T_FREE, false, 0, 0, 0, 0, "");
+    } catch (err) {
+      // kept: a later start reads it
+      backend.release?.(n);
+      throw err;
+    }
+    this.slots.set(n, slot);
+    this.lastTopUpError = null;
+    return slot;
+  }
+
+  /**
+   * Whether `want` spare slots are free. Where the backend makes a file
+   * without waiting, the missing ones are made now; a failure is kept as
+   * the reason the next refusal gives.
+   */
+  private spareNow(want: number): boolean {
+    if (this.free.length >= want) return true;
+    if (this.backend.createNow === undefined) return false;
+    try {
+      while (this.free.length < want) {
+        this.free.push(this.newSlotNow());
+        this.placesShort = false;
+      }
+      return true;
+    } catch (err) {
+      if (placesRefusal(err)) this.short(err);
+      else this.lastTopUpError = this.thrown(err, "making a new backend file");
+      return false;
+    }
   }
 
   /** Between script runs: fills the spare pool. */
@@ -1187,6 +1241,23 @@ export class Store implements Storage {
         return uid;
       }
     }
+  }
+
+  /**
+   * Opens the node's backend file where the backend opens one only when it
+   * is first used, so that a refusal fails the open, not a later read. The
+   * error is "Too many open files" where the browser gave no place.
+   */
+  private wake(node: PNode): undefined | StorageError {
+    const file = node.slot?.file;
+    if (file?.ready === undefined) return undefined;
+    try {
+      file.ready();
+    } catch (err) {
+      if (placesRefusal(err)) return this.short(err);
+      return this.thrown(err, `opening ${this.pathOf(node)}`);
+    }
+    return undefined;
   }
 
   private takeSlot(): Slot | StorageError {
@@ -1603,6 +1674,8 @@ export class Store implements Storage {
     } else {
       const node = m.write ? this.fileForWriting(f, !m.truncate) : f.p!;
       if (isError(node)) return node;
+      const woken = this.wake(node);
+      if (woken !== undefined) return woken;
       if (m.write) this.touched(node);
       if (m.truncate && node.size > 0) {
         const r = this.setSize(node, 0);
@@ -1650,6 +1723,8 @@ export class Store implements Storage {
       const r = this.setSize(node, 0);
       if (r !== undefined) return r;
     }
+    const woken = this.wake(node);
+    if (woken !== undefined) return woken;
     return this.addOpen({ kind: "player", node }, m);
   }
 
@@ -2496,7 +2571,7 @@ export class Store implements Storage {
   private saveCopy(node: PNode, bytes: Uint8Array): undefined | StorageError | typeof IN_PLACE {
     if (node.opens > 0 || lockHeld(node.lock)) return IN_PLACE;
     const b = this.limits();
-    if (this.free.length <= (b === null ? 0 : this.sqliteFree(b))) {
+    if (!this.spareNow((b === null ? 0 : this.sqliteFree(b)) + 1)) {
       this.scheduleTopUp();
       return IN_PLACE;
     }
@@ -2693,6 +2768,8 @@ export class Store implements Storage {
     const node = m.write ? this.fileForWriting(f, true, isSqliteOwnName(f.name)) : f.p!;
     if (isError(node)) return node;
     if (m.write) this.touched(node);
+    const woken = this.wake(node);
+    if (woken !== undefined) return woken;
     return this.addOpen({ kind: "player", node }, m);
   }
 
@@ -2875,7 +2952,7 @@ export class Store implements Storage {
     if (isError(f) || f.w === null) need++;
     const b = this.limits();
     if (b !== null && this.ownEntries() + need > b.files) return false;
-    if (this.free.length < need + (b === null ? 0 : this.sqliteFree(b))) {
+    if (!this.spareNow(need + (b === null ? 0 : this.sqliteFree(b)))) {
       this.scheduleTopUp();
       return false;
     }
@@ -3008,7 +3085,7 @@ export class Store implements Storage {
   private quietRoom(need: number): boolean {
     const b = this.limits();
     if (b !== null && this.ownEntries() + need > b.files) return false;
-    return this.free.length >= need + (b === null ? 0 : this.sqliteFree(b));
+    return this.spareNow(need + (b === null ? 0 : this.sqliteFree(b)));
   }
 
   /**

@@ -86,7 +86,9 @@ export class DomSpace {
       dismiss.setAttribute("aria-label", "Dismiss the storage notice");
       this.#space.replaceChildren(
         el("span", "", s.text),
-        button("Download everything", "space-download", () => this.#downloadEverything()),
+        ...(s.download
+          ? [button("Download everything", "space-download", () => this.#downloadEverything())]
+          : []),
         dismiss,
       );
     }

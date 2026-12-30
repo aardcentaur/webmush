@@ -8,7 +8,8 @@
 // TypeScript compiler: tsc only checks.
 //
 //   protocol/x.ts  ->  dist/web/protocol/x.js      (same tree, .ts -> .js)
-//   ui/*.html|css|svg|png|woff2  are copied unchanged
+//   ui/*.html|css|svg|png|woff2  are copied unchanged, but for the storage
+//   mode in ui/index.html (--storage, below)
 //   *.test.ts and *.d.ts are not built
 //   bench/ (developers' measurements) is built only with --dev, into a
 //   folder of its own choosing, so the client's dist/web never holds it
@@ -35,7 +36,12 @@
 // build fails if an output file names a relative module that was not built,
 // or imports through a specifier computed at run time.
 //
+// --storage=file-worker or --storage=fast says how the built client's engine
+// reaches its files: it is written into the `<meta name="webmush-storage">` of
+// the built ui/index.html. Without the option the page keeps what its source says.
+//
 // Usage: node --disable-warning=ExperimentalWarning tools/build/strip-types.mjs [outDir] [--dev]
+//            [--storage=file-worker|fast]
 
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
@@ -97,8 +103,44 @@ export function copyVmModule(root, out, files = VM_MODULE) {
   return { copied, errors };
 }
 
+/** The ways a built client can store. */
+export const STORAGE_MODES = ["file-worker", "fast"];
+
+/**
+ * The page `html` with `mode` in its storage meta.
+ * @param {string} html
+ * @param {string} mode one of `STORAGE_MODES`
+ * @returns {{ html: string, error: string | null }}
+ */
+export function withStorageMode(html, mode) {
+  if (!STORAGE_MODES.includes(mode)) {
+    return {
+      html,
+      error: `--storage is ${STORAGE_MODES.join(" or ")}, not ${JSON.stringify(mode)}`,
+    };
+  }
+  const meta = /(<meta name="webmush-storage" content=")[^"]*(">)/;
+  if (!meta.test(html)) {
+    return { html, error: `${PAGE} has no <meta name="webmush-storage" content="...">` };
+  }
+  return { html: html.replace(meta, `$1${mode}$2`), error: null };
+}
+
+/** The client's page. */
+const PAGE = "ui/index.html";
+
 function main() {
   const args = process.argv.slice(2);
+  const storage = args.find((a) => a.startsWith("--storage="))?.slice("--storage=".length);
+  let page = null;
+  if (storage !== undefined) {
+    page = withStorageMode(readFileSync(path.join(REPO_ROOT, PAGE), "utf8"), storage);
+    if (page.error !== null) {
+      console.error(page.error);
+      process.exitCode = 1;
+      return;
+    }
+  }
   const dev = args.includes("--dev");
   const out = path.resolve(REPO_ROOT, args.find((a) => !a.startsWith("--")) ?? "dist/web");
   const roots = dev ? [...ROOTS, ...DEV_ROOTS] : ROOTS;
@@ -122,7 +164,8 @@ function main() {
       !/(^|\/)tsconfig[^/]*\.json$/.test(f)
     ) {
       mkdirSync(path.dirname(path.join(out, f)), { recursive: true });
-      copyFileSync(path.join(REPO_ROOT, f), path.join(out, f));
+      if (f === PAGE && page !== null) writeFileSync(path.join(out, f), page.html);
+      else copyFileSync(path.join(REPO_ROOT, f), path.join(out, f));
       built.add(f);
       assets++;
     }
